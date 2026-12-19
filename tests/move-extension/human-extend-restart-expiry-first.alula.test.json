@@ -1,0 +1,206 @@
+{
+  "kind": "test",
+  "machine": "Move",
+  "name": "human-extend-restart-expiry-first",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "expect": {
+        "state": "Ready"
+      },
+      "event": {
+        "kind": "start"
+      }
+    },
+    {
+      "do": "feed",
+      "expect": {
+        "state": "Waiting",
+        "sent": [],
+        "open": [],
+        "data": {
+          "pending": "7"
+        },
+        "outcome": "none"
+      },
+      "event": {
+        "kind": "signal",
+        "input": "7",
+        "name": "drop"
+      }
+    },
+    {
+      "do": "advance",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      },
+      "ms": 3000
+    },
+    {
+      "do": "feed",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      },
+      "event": {
+        "kind": "signal",
+        "name": "extend"
+      }
+    },
+    {
+      "do": "restart",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      }
+    },
+    {
+      "do": "advance",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      },
+      "ms": 2000
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      }
+    },
+    {
+      "do": "advance",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      },
+      "ms": 5000
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      }
+    },
+    {
+      "do": "advance",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      },
+      "ms": 100000
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Waiting",
+        "outcome": "none",
+        "data": {
+          "pending": "7"
+        },
+        "open": [],
+        "queue": []
+      }
+    },
+    {
+      "do": "feed",
+      "expect": {
+        "state": "Expired",
+        "outcome": "answer:expired",
+        "data": {
+          "pending": ""
+        },
+        "open": [],
+        "queue": []
+      },
+      "event": {
+        "kind": "signal",
+        "name": "expiry"
+      }
+    },
+    {
+      "do": "restart",
+      "expect": {
+        "state": "Expired",
+        "outcome": "answer:expired",
+        "data": {
+          "pending": ""
+        },
+        "open": [],
+        "queue": []
+      }
+    },
+    {
+      "do": "feed",
+      "expect": {
+        "state": "Expired",
+        "outcome": "answer:expired",
+        "data": {
+          "pending": ""
+        },
+        "open": [],
+        "queue": []
+      },
+      "event": {
+        "kind": "signal",
+        "name": "confirm"
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Expired",
+        "outcome": "answer:expired",
+        "data": {
+          "pending": ""
+        },
+        "open": [],
+        "queue": []
+      }
+    }
+  ]
+}
