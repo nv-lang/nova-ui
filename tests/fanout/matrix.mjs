@@ -23,6 +23,7 @@ function scenario(mask, sequence, restart) {
   const steps = [{do:'feed', event:{kind:'start', request:'up-1', input:{order}}, expect:snapshot()}]
   for (let turn = 0; turn < order.length; turn++) {
     const index = active.length === 1 ? 0 : (sequence >> turn) & 1
+    const pending = active.map(id)
     const [party] = active.splice(index, 1)
     const failed = (mask & (1 << order.indexOf(party))) !== 0
     const event = failed ? {kind:'failure', code:'ConnectionLost'} : {kind:'answer', input:'r'+party}
@@ -30,12 +31,17 @@ function scenario(mask, sequence, restart) {
       also:{parent:{queue:[failed ? 'in failure' : 'in answer']}}})
     if (restart === 'queued' && turn === 1) {
       // The child finished, but the parent has not processed its reply yet.
-      steps.push({do:'restart'}, {do:'dispatch'})
+      const queue = [...pending.map(r => 'send '+r), failed ? 'in failure' : 'in answer']
+      steps.push({do:'restart',expect:{queue,open:pending}},
+        {do:'dispatch',expect:{sent:[...order.slice(0,3).map(id),...pending]},
+          also:Object.fromEntries(pending.map(r => [r,{sent:['agent-1']}]))})
     }
     if (failed) lost.push(party)
     else answered.push(party)
     if (waiting.length) active.push(waiting.shift())
-    steps.push({do:'pump', expect:snapshot()})
+    const entry = failed ? {code:'lens_lost', params:{party,code:'no_result'}}
+      : {code:'lens_answered', params:{party,answer:'r'+party}}
+    steps.push({do:'pump', expect:{...snapshot(), journal:[entry]}})
     if (restart === 'processed' && turn === 1) {
       steps.push({do:'restart', expect:{...snapshot(), queue:active.map(p => 'send '+id(p))}})
       steps.push({do:'dispatch', expect:snapshot(),

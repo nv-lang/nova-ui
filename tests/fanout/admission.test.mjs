@@ -15,6 +15,7 @@ test('invalid input cannot open a group', () => {
   }
   assert.throws(() => submit({card:'',checks:required}), /missing card/)
   assert.throws(() => reviewGate(['a','b','a'],submit), /duplicate/)
+  assert.throws(() => reviewGate(['design','code','docs '],submit), /invalid/)
   assert.equal(calls,0)
 })
 
