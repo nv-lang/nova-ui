@@ -1,0 +1,13 @@
+[package]
+name = "daemons"
+version = "0.1.0"
+
+[lib]
+src = "src"
+
+[[bin]]
+name = "daemons"
+path = "src/daemons.nv"
+
+[dependencies]
+ui = { path = "../../.." }

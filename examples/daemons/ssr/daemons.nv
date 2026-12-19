@@ -1,0 +1,70 @@
+// daemons — server-side render of the daemon list on the real ui package.
+//
+// The module only maps typed props to a View tree. It does not read host
+// state, does not decide anything and does not compare revisions: the host
+// passes ready rows and receives HTML fragments.
+module daemons
+
+import ui.{View, modifiers, row, column, text, button, render}
+
+/// Connection state of one daemon as the host observed it.
+export type Status enum
+    | Online
+    | Offline
+    | Checking
+
+/// One row of input. Every field comes from the host.
+export type Daemon {
+    id str,
+    name Option[str],
+    status Status,
+    update_mode Option[str],
+}
+
+/// Russian caption of the status.
+export fn status_caption(s Status) -> str {
+    match s {
+        Online   => "В сети"
+        Offline  => "Не в сети"
+        Checking => "Проверка"
+    }
+}
+
+/// Caption of the name slot. A named daemon shows its name. A daemon without
+/// a name that has an update mode is the local one. Otherwise the id is used.
+export fn name_caption(d Daemon) -> str {
+    if Some(n) = d.name {
+        return n
+    }
+    if Some(_) = d.update_mode {
+        return "Локальный демон"
+    }
+    return d.id
+}
+
+/// One root Column for one daemon. data-key is the id, the slots carry
+/// data-ref for the client, the toggle button carries data-action.
+export fn daemon_row(d Daemon) -> View {
+    column(
+        modifiers().component("Daemon").key(d.id),
+        [
+            row(modifiers(), [
+                text(modifiers().reference("name"), name_caption(d)),
+                text(modifiers().reference("status"), status_caption(d.status)),
+                button(modifiers().action("toggle").reference("toggle"), "Подробнее"),
+            ]),
+            text(modifiers().reference("details"), "ID ".concat(d.id)),
+        ],
+    )
+}
+
+fn main() {
+    ro daemons = [
+        Daemon { id: "local", name: None, status: Online, update_mode: Some("hub-binary") },
+        Daemon { id: "build-1", name: Some("Сборка"), status: Offline, update_mode: None },
+        Daemon { id: "edge", name: None, status: Checking, update_mode: None },
+    ]
+    for d in daemons {
+        println(render(daemon_row(d)))
+    }
+}
