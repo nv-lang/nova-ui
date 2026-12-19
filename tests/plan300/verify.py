@@ -13,6 +13,8 @@ def read(name):
 
 
 def source(features):
+    if "captures" in features:
+        return read("captured.nv.in")
     common = read("components.nv.in")
     if "511" in features:
         common = common.replace("type View {", "#from_items\ntype View {")
@@ -53,6 +55,27 @@ def verify(stage, features, nova):
             if result.returncode:
                 raise RuntimeError(f"{args[0]} failed, see {log.name}")
     out = subprocess.check_output([package / "board"], cwd=package, timeout=10)
+    if "captures" in features:
+        columns = [('Todo', 'К работе'), ('InProgress', 'В работе'), ('Done', 'Готово')]
+        rows = out.decode().splitlines()
+        if len(rows) != 2:
+            raise AssertionError("Expected two board snapshots")
+        for row, counts in zip(rows, [(3, 3, 2), (0, 0, 8)]):
+            parts = row.split('class="ui-column"')[1:]
+            if len(parts) != 3:
+                raise AssertionError("Unexpected number of columns")
+            first = 0
+            for (key, caption), part, count in zip(columns, parts, counts):
+                if f'data-ref="{key}"' not in part or caption not in part:
+                    raise AssertionError(f"Wrong captured heading or phase: {part}")
+                if part.count('data-action="open"') != count:
+                    raise AssertionError(f"Wrong count in {key}")
+                for card in range(first, first + count):
+                    if part.count(f'data-key="{card}"') != 1:
+                        raise AssertionError(f"Wrong card {card} in {key}")
+                first += count
+        (stage / "result.html").write_bytes(out)
+        return
     expected = read("expected.html")
     if "513" in features:
         expected += read("save.js") + "\n"
@@ -67,12 +90,12 @@ def verify(stage, features, nova):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("stage", type=Path, help="new scratch directory")
-    parser.add_argument("features", nargs="*", help="511 512 513 names")
+    parser.add_argument("features", nargs="*", help="511 512 513 names, or captures alone")
     parser.add_argument("--nova", default="nova")
     args = parser.parse_args()
     stage = args.stage.resolve()
     features = set(args.features)
-    if features - {"511", "512", "513", "names"}:
+    if features != {"captures"} and features - {"511", "512", "513", "names"}:
         parser.error("unknown feature")
     stage.mkdir(parents=True, exist_ok=False)
     subprocess.run(["git", "init", "-q", str(stage)], check=True)

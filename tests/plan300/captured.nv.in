@@ -1,0 +1,53 @@
+module kanban_min
+import ui.{View, modifiers, row, column, text, button, render}
+
+fn titles() -> []str => [
+    "Согласовать макеты доски",
+    "Обновить документацию API",
+    "Проверить мобильную версию",
+    "Связать события с Алулой",
+    "Добавить сохранение задач",
+    "Подготовить демо NovaUI",
+    "Настроить тесты переходов",
+    "Собрать прототип на Nova",
+]
+
+#from_items
+type Children { nodes []View }
+
+fn Children.new(cap int = 0) -> Self => { nodes: [] }
+
+fn Children mut @push(node View) -> @ {
+    @nodes.push(node)
+}
+
+fn Board(content fn() -> Children) -> View =>
+    row(modifiers().component("board").key("main"), content().nodes)
+
+fn Lane(phase str, content fn() -> Children) -> View =>
+    column(modifiers().key(phase).reference(phase), content().nodes)
+
+fn TaskLane(phase str, heading str, items []str) -> View {
+    ro names = titles()
+    Lane(phase) {
+        text(modifiers().class("heading"), heading)
+        for i in 0..items.len() {
+            if items[i] == phase {
+                button(modifiers().key(i.to_str()).action("open"), names[i])
+            }
+        }
+    }
+}
+
+fn App(items []str) -> View {
+    Board {
+        TaskLane("Todo", "К работе", items)
+        TaskLane("InProgress", "В работе", items)
+        TaskLane("Done", "Готово", items)
+    }
+}
+
+fn main() {
+    println(render(App(["Todo", "Todo", "Todo", "InProgress", "InProgress", "InProgress", "Done", "Done"])))
+    println(render(App(["Done", "Done", "Done", "Done", "Done", "Done", "Done", "Done"])))
+}

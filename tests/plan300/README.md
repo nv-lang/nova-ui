@@ -51,3 +51,11 @@ Both LF and CRLF source files must compile and print identical JavaScript
 bytes including the literal indentation. The test uses a 20 second check
 timeout to catch a stalled scanner. It leaves both output modules in the
 stage for inspection.
+
+## Captures in the board slot
+
+Run `python3 tests/plan300/verify.py "$SCRATCH/captures" captures` with the
+D511, D512 and D43 capture changes. The fixture renders two snapshots with
+a loop inside a trailing slot. The counts must be 3/3/2 and 0/0/8, with
+each task ID in its expected column. This is a native regression test
+and does not use the single-button browser test.
