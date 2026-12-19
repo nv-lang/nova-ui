@@ -60,10 +60,10 @@ host: `Waiting` has no idle term and the host delivers the signal `expiry`.
 | card | require(pending) |
 
 | Event | Condition | Actions | To |
-| Event | Condition | Actions | To | rerun |
-| response(answer) |  | reply = answer | Applied |  |
-| failure(reason in [FailCode.Timeout]) |  | retries += 1 | RetryDecision |  |
-| failure(reason) |  |  | Exhausted |  |
+|---|---|---|---|
+| response(answer) |  | reply = answer | Applied |
+| failure(reason in [FailCode.Timeout]) |  | retries += 1 | RetryDecision |
+| failure(reason) |  |  | Exhausted |
 
 ### RetryDecision — fork
 
