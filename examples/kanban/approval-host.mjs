@@ -76,7 +76,7 @@ createServer(async (req, res) => {
       entries: view.entries.map(entry => receipts[entry.id]?.body ?? entry)
     })
   }
-  const route = /^\/approvals\/(\d+)\/(confirm|cancel)$/.exec(req.url)
+  const route = /^\/approvals\/(\d+)\/(confirm|cancel|extend)$/.exec(req.url)
   if (req.method !== 'POST' || !(route || req.url === '/approvals')) return send(res, 404, {})
   if (req.headers['content-type'] !== 'application/json') return send(res, 415, {})
   let input
@@ -93,7 +93,9 @@ createServer(async (req, res) => {
   }
 
   try {
-    const answer = route ? settle(Number(route[1]), route[2]) : propose(input)
+    const answer = !route ? propose(input)
+      : route[2] === 'extend' ? extend(Number(route[1]), input)
+      : settle(Number(route[1]), route[2])
     scheduleExpiry()
     send(res, answer.code, answer.body)
   } catch (err) {
@@ -125,7 +127,7 @@ function propose(input) {
       !['Start','Complete','Return','Reopen'].includes(input.event)) return {code:400, body:{}}
   return commit(() => {
     const body = store.propose(input.revision, input.card, input.event)
-    if (ttl) deadlines = {...deadlines, [body.id]: Date.now() + ttl}
+    if (ttl) deadlines = {...deadlines, [body.id]: {deadline:Date.now() + ttl, timer_rev:1}}
     return {code:201, body}
   })
 }
@@ -139,7 +141,7 @@ function settle(id, requested) {
   if (!Number.isSafeInteger(id) || id < 1 || store.snapshot().entries[id - 1]?.status !== 'pending') {
     return {code:409, body:{}}
   }
-  const expired = deadlines[id] !== undefined && Date.now() >= deadlines[id]
+  const expired = isExpired(id)
   if (requested === 'expiry' && !expired) return {code:409, body:{}}
   return commit(() => {
     const signal = expired ? 'expiry' : requested
@@ -165,19 +167,51 @@ function settle(id, requested) {
   })
 }
 
+function extend(id, input) {
+  if (!Number.isSafeInteger(input.ttl_ms) || input.ttl_ms <= 0 || input.ttl_ms > 86400000) return {code:400, body:{}}
+  const limit = terms(id)
+  if (!Number.isSafeInteger(id) || id < 1 || !limit ||
+      store.snapshot().entries[id - 1]?.status !== 'pending') return {code:409, body:{}}
+  // One clock reading: an approval already past its deadline expires here instead of extending.
+  const now = Date.now()
+  if (now >= limit.deadline) return settle(id, 'expiry')
+  const deadline = now + input.ttl_ms
+  // An extension only ever moves the deadline later, and the revision must stay exact.
+  if (input.timer_rev !== limit.timer_rev ||
+      deadline <= limit.deadline || limit.timer_rev >= Number.MAX_SAFE_INTEGER) return {code:409, body:{}}
+  return commit(() => {
+    const extended = {deadline, timer_rev:limit.timer_rev + 1}
+    deadlines = {...deadlines, [id]: extended}
+    return {code:200, body:{id, ...extended}}
+  })
+}
+
+// A legacy deadline number is revision 1.
+function terms(id) {
+  const deadline = deadlines[id]
+  return Number.isSafeInteger(deadline) ? {deadline, timer_rev:1} : deadline
+}
+
+function isExpired(id) {
+  const limit = terms(id)
+  return limit !== undefined && Date.now() >= limit.deadline
+}
+
 let expiryTimer
 function scheduleExpiry(backoff = 0) {
   clearTimeout(expiryTimer)
   let next
   const pending = new Set(store.snapshot().entries.filter(entry => entry.status === 'pending').map(entry => entry.id))
-  for (const [key, deadline] of Object.entries(deadlines)) {
-    if (!pending.has(Number(key)) || !Number.isSafeInteger(deadline)) continue
-    if (!next || deadline < next.deadline) next = {id:Number(key), deadline}
+  for (const key of Object.keys(deadlines)) {
+    const limit = terms(Number(key))
+    if (!pending.has(Number(key)) || !Number.isSafeInteger(limit?.deadline)) continue
+    if (!next || limit.deadline < next.deadline) next = {id:Number(key), ...limit}
   }
   if (!next) return
   expiryTimer = setTimeout(() => {
     try {
-      settle(next.id, 'expiry')
+      // A delivery captured before an extension must not expire the approval.
+      if (terms(next.id)?.timer_rev === next.timer_rev) settle(next.id, 'expiry')
       scheduleExpiry()
     } catch (err) {
       console.error('Approval expiry could not be saved:', err.message)
