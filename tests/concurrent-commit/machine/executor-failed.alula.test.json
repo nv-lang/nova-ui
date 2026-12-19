@@ -1,0 +1,11 @@
+{
+  "kind": "test",
+  "machine": "Concurrent",
+  "name": "any other failure of the executor: ConnectionLost ends in ExecutorFailed, not a retry and not InvalidReceipt",
+  "start_at": 1000,
+  "steps": [
+    {"do": "feed", "event": {"kind": "signal", "name": "start", "input": "T-1"}, "expect": {"state": "Writing", "sent": ["executor-1"], "open": ["executor-1"], "data": {"operation_id": "T-1", "revision": 0, "executor_attempt": 1}}},
+    {"do": "feed", "event": {"kind": "failure", "request": "executor-1", "code": "ConnectionLost"}, "expect": {"state": "ExecutorFailed", "outcome": "refusal:NoResult", "journal": [{"code": "executor_failed", "params": {"operation": "T-1", "reason": "connection_lost"}}], "data": {"operation_id": "T-1", "revision": 0, "got_id": "", "executor_attempt": 1}, "open": [], "queue": []}},
+    {"do": "restart", "expect": {"state": "ExecutorFailed", "outcome": "refusal:NoResult", "data": {"operation_id": "T-1", "revision": 0}}}
+  ]
+}
