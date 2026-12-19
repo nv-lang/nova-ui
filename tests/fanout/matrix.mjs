@@ -1,5 +1,5 @@
 // Generate nested CLI tests from a two-slot queue independent of Engine state.
-import {mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync} from 'node:fs'
+import {readFileSync, mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
@@ -71,6 +71,23 @@ try {
     }
   }
   assert.equal(count, 384)
+  if (process.argv.includes('--empty')) {
+    // Proposed example policy only. Never edit the upstream checkout.
+    const path = join(dir,'fan.alula.md')
+    const source = readFileSync(path,'utf8')
+    const initial = '- Начальное состояние: ПОДГОТОВКА'
+    assert.ok(source.includes(initial))
+    writeFileSync(path,source.replace(initial,[
+      '- Начальное состояние: ВХОД', '', '### ВХОД — развилка', '',
+      '| Условие | Действия | Куда |', '|---|---|---|',
+      '| длина(order) == 0 |  | КОНЕЦ |', '| иначе |  | ПОДГОТОВКА |'
+    ].join('\n')))
+    const test = {kind:'test', machine:'fan', name:'empty group', start_at:1000,
+      steps:[{do:'feed',event:{kind:'start',request:'up-1',input:{order:[]}},
+        expect:{state:'Done',outcome:'answer:[]',open:[],sent:[]}}]}
+    writeFileSync(join(dir,'empty.alula.test.json'),JSON.stringify(test))
+    count++
+  }
   run(dir,count)
 } finally {
   rmSync(dir,{recursive:true,force:true})
