@@ -1,0 +1,13 @@
+[package]
+name = "kanban_min"
+version = "0.1.0"
+
+[lib]
+src = "src"
+
+[[bin]]
+name = "kanban_min"
+path = "src/kanban_min.nv"
+
+[dependencies]
+ui = { path = "../.." }
