@@ -78,6 +78,7 @@ with a revision that is not the next one is refused by the fork as
 | response(receipt) |  |  | Check |  |
 | failure(reason in [FailCode.Timeout]) |  | journal("asked_again", operation: operation_id) | same | yes |
 | failure(reason in [FailCode.FormNotFixed]) |  | journal("receipt_invalid", operation: operation_id) | InvalidReceipt |  |
+| failure(reason) |  | journal("executor_failed", operation: operation_id, reason: text(reason)) | ExecutorFailed |  |
 
 ### Check — fork
 
@@ -90,7 +91,9 @@ fork reads them from the data of the machine.
 
 The receipt is taken only when it answers the operation of the request
 with the revision that follows the expected one. A foreign operation or
-another revision is a mismatch: the machine refuses and writes nothing.
+another revision is a mismatch: the machine rejects the receipt and
+changes no data. The write of the host may already have happened: the
+outcome says that the receipt is not taken, not that the board is intact.
 The status is not compared here: both of its values are taken, and a text
 outside the set does not reach the fork.
 
@@ -107,6 +110,8 @@ outside the set does not reach the fork.
 
 ### InvalidReceipt — end
 
+### ExecutorFailed — end
+
 ### Mismatch — end
 
 ## Output
@@ -118,4 +123,5 @@ outside the set does not reach the fork.
 | Applied | true | Response("applied:" + operation_id) |
 | Conflict | true | Response("conflict:" + operation_id) |
 | InvalidReceipt | true | Refusal(FailCode.FormNotFixed, "invalid receipt: " + operation_id) |
+| ExecutorFailed | true | Refusal(FailCode.NoResult, "executor failed: " + operation_id) |
 | Mismatch | true | Refusal(FailCode.NoResult, "receipt mismatch: " + operation_id) |

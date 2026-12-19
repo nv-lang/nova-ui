@@ -8,7 +8,7 @@ alula check tests/concurrent-commit/machine/concurrent.alula.md
 alula test tests/concurrent-commit/machine -v
 ```
 
-Result: `8 of 8 tests passed` on five consecutive runs. The clock is the
+Result: `9 of 9 tests passed` on five consecutive runs. The clock is the
 clock of the test host.
 
 The machine `Concurrent` is built after `tests/executor-boundary` and
@@ -51,11 +51,18 @@ A refusal of the answer by the host is a separate way out: the row
 `failure(reason in [FailCode.FormNotFixed])` after the row of `Timeout`
 ends in `InvalidReceipt` with `Refusal(FailCode.FormNotFixed, …)` and the
 journal `receipt_invalid`. It is the explicit refusal of the host before
-the raw receipt reaches the rows; `got_*` stay initial and nothing is
-written. The name of the code is a limitation of 0.34.1: the requested
+the raw receipt reaches the rows; `got_*` stay initial and the machine
+changes no data. The name of the code is a limitation of 0.34.1: the requested
 `FailCode.BadOutput` is not a failure code of the CLI (`check`: `BadOutput
 is not a failure code`), `FormNotFixed` is the code the specification
 gives to a refused answer.
+
+Any other failure of the executor (`ConnectionLost` and the rest) is
+taken by the common row `failure(reason)` after the two special rows:
+the end `ExecutorFailed`, `Refusal(FailCode.NoResult, …)`, the journal
+`executor_failed` with the reason. The order of the rows keeps the
+priority: `Timeout` retries, `FormNotFixed` is `InvalidReceipt`, the
+rest is `ExecutorFailed`.
 
 The status is not compared in the fork: its type is a closed set, so a
 third value never reaches the machine (below).
@@ -105,6 +112,7 @@ missing or unknown field, a non-object text and a negative revision
 | `wrong-revision` | `T-2` | `T-2`, `approved`, revision 2 | `Mismatch` | `refusal:NoResult` | 1 |
 | `timeout-retry` | `T-1` | silence, then a late and a good answer | `Applied` | `answer:applied:T-1` | 2 |
 | `invalid-status` | `T-1` | `done`, revision 1 | stays `Writing` | `none` | 1 |
+| `executor-failed` | `T-1` | `failure` `ConnectionLost` from the host | `ExecutorFailed` | `refusal:NoResult` | 1 |
 | `invalid-receipt-refused` | `T-2` | `failure` `FormNotFixed` from the host | `InvalidReceipt` | `refusal:FormNotFixed` | 1 |
 
 In `timeout-retry` the late receipt of the cancelled `executor-1` is
@@ -117,7 +125,8 @@ ignored, and the receipt of `executor-2` is checked as any other.
 | ID of the operation | Remembers the field of `signal(start)` and keeps it over a retry and a restart | Feeds `start` with one ID: `T-1` or `T-2` |
 | Request | Sends `operation` and `expected_revision`, keeps the clock | Delivers the request to the executor |
 | Reading of the answer | Reads the text by `Receipt`, copies the fields into the data | The executor answers with a JSON object by the type |
-| Check of the receipt | Compares the operation and the revision, separates `Applied`, `Conflict` and `Mismatch` | Decides what to do after `Mismatch` or `Conflict` |
+| Check of the receipt | Compares the operation and the revision, separates `Applied`, `Conflict` and `Mismatch`; changes no data on `Mismatch` | Decides what to do after `Mismatch` or `Conflict`: the write of the host may already have happened |
+| Refused or failed answer | `InvalidReceipt` on `FormNotFixed`, `ExecutorFailed` on any other failure | Refuses an answer off the type before the machine, reports the failure |
 | Retry | On `Timeout` sends the same ID and revision again | Writes once by the ID of the operation |
 | Malformed answer | Writes `event_malformed`, closes the request, does not retry | Must not let the executor answer off the type |
 
