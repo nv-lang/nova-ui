@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+: "${STAGE:?use a fresh absolute scratch directory}" "${ALULA_SRC:?}" "${ALULA:?}" "${LAB:?}"
+js=${ALULA_JS:-../../../alula-js}
+[[ "$STAGE" = /* && ! -e "$STAGE" ]] || { echo 'Use a new absolute directory' >&2; exit 1; }
+mkdir -p "$STAGE"
+cp -R "$ALULA_SRC"/{src,libs,examples,spec,tools,nova.toml,nova.lock.toml} "$STAGE/"
+cp "$LAB"/machines/{registry,journal}.md "$STAGE/"
+cp "$js"/src/*.mjs "$js"/fixtures/kanban/task.alula.md ../../client/browser.js "$STAGE/"
+cp index.html board.css app.mjs "$STAGE/"
+sed 's/^module ui\r*$/module alula.ui/' ../../src/ui.nv > "$STAGE/src/ui.nv"
+cp board.nv "$STAGE/src/"
+cmpfile=$(realpath "$js/fixtures/kanban/task.json")
+cd "$STAGE"
+"$ALULA" compile task.alula.md -o task.json --manifest task.manifest 2>notes || { cat notes; exit 1; }
+cmp task.json "$cmpfile"
+awk '/manifest (contract|artifact) sha256:/ {print $NF}' notes >pins
+test "$(wc -l <pins)" = 2
+nova check src/board.nv
+nova build --toolchain clang src/board.nv -o board

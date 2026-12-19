@@ -1,0 +1,151 @@
+module alula.board
+
+import std.fs.{Fs, Path, read, write_atomic, try_exists}
+import alula.ui.{View, modifiers, row, column, text, button, render}
+import std.net.{Net, real_net, TcpListener, SocketAddr}
+import std.encoding.json.{Json}
+import alula.machine.{load_host}
+import alula.machine_run.{load_alula_machine, AlulaState}
+import alula.engine.{Incoming, EventKind, MemoryWorld, memory_journal, memory_store, memory_time, memory_link, start_engine_pinned, Pins}
+
+fn file(path str) Fs -> str => read(Path.from_bytes(path.bytes())).unwrap().to_str().unwrap()
+
+fn decide(tree str, phase str, action str) Fs -> str {
+    ro host = load_host(file("registry.md"), file("journal.md")).unwrap()
+    ro machine = load_alula_machine(tree, host).unwrap()
+    ro ids = file("pins").split("\n").collect()
+    ro pins = Pins { contract_id: ids[0], artifact_id: ids[1] }
+    ro input = "{\"phase\":{\"$variant\":\"Phase\",\"name\":\"${phase}\"},\"input_event\":{\"$variant\":\"InputEvent\",\"name\":\"${action}\"}}"
+    mut w = MemoryWorld.at(1000)
+    mut answer = ""
+    with Journal = memory_journal(w), Store = memory_store(w), Link = memory_link(w), Time = memory_time(w) {
+        mut engine = start_engine_pinned[AlulaState, AlulaMachine](machine, "task", pins)
+        engine.feed(Incoming.incoming(EventKind.Input, "start", None, input))
+        match engine.outcome() {
+            Some(Answer(reply)) => { answer = reply.result }
+            _ => ()
+        }
+    }
+    return answer
+}
+
+fn phases() -> []str => ["Todo", "InProgress", "Done"]
+
+fn titles() -> []str => [
+    "Согласовать макеты доски",
+    "Обновить документацию API",
+    "Проверить мобильную версию",
+    "Связать события с Алулой",
+    "Добавить сохранение задач",
+    "Подготовить демо NovaUI",
+    "Настроить тесты переходов",
+    "Собрать прототип на Nova",
+]
+
+fn snapshot(rev int, items []str) -> str {
+    mut result = rev.to_str()
+    for item in items { result = result.concat(" ").concat(item) }
+    result
+}
+
+fn html(rev int, items []str) Fs -> str {
+    ro names = titles()
+    ro headings = ["К работе", "В работе", "Готово"]
+    mut cols = []View.new()
+    mut ix = 0
+    for phase in phases() {
+        mut kids = []View.new()
+        kids.push(text(modifiers().class("heading"), headings[ix]))
+        for i in 0..items.len() {
+            if items[i] == phase {
+                kids.push(button(modifiers().key(i.to_str()).action("open"), names[i]))
+            }
+        }
+        cols.push(column(modifiers().key(phase).reference(phase), kids))
+        ix += 1
+    }
+    ro board = row(modifiers().component("board").key("main"), cols)
+    file("index.html").replace("@REV@", rev.to_str()).replace("@BOARD@", render(board))
+}
+
+fn main() Fs Os Io -> () {
+    with Net = real_net() { serve() }
+}
+
+fn serve() Net Fs Io -> () {
+    ro tree = file("task.json")
+    ro path = Path.posix("board.state")
+    mut rev = 0
+    mut items []str = ["Todo", "Todo", "Todo", "InProgress", "InProgress", "InProgress", "Done", "Done"]
+    if try_exists(path).unwrap() {
+        ro saved = file("board.state").split(" ").collect()
+        if saved.len() != items.len() + 1 { println("Invalid board size"); return }
+        rev = saved[0].to_int().unwrap()
+        for i in 0..items.len() {
+            ro s = saved[i + 1]
+            if s != "Todo" && s != "InProgress" && s != "Done" { println("Invalid phase"); return }
+            items[i] = s
+        }
+    }
+    mut listener = TcpListener.bind(SocketAddr.loopback(18972)).unwrap()
+    println("NovaUI Kanban 127.0.0.1:18972")
+    loop {
+        mut conn = listener.accept().unwrap()
+        mut req = ""
+        while req.bytes().len() < 16384 && !req.contains("\r\n\r\n") {
+            ro chunk = conn.read_text(4096) ?? ""
+            if chunk == "" { break }
+            req = req.concat(chunk)
+        }
+        mut code = "404 Not Found"
+        mut mime = "text/plain"
+        mut body = ""
+        if req.contains("\r\n\r\n") {
+            ro line = req.split("\r\n").collect()[0]
+            if line == "GET / HTTP/1.1" {
+                body = html(rev, items)
+                mime = "text/html"
+                code = "200 OK"
+            } else if line == "GET /state HTTP/1.1" {
+                body = snapshot(rev, items)
+                code = "200 OK"
+            } else if line.starts_with("POST /drop/") && req.to_ascii_lower().contains("\r\nx-novaui: board\r\n") {
+                code = "409 Conflict"
+                for i in 0..items.len() {
+                    for action in ["Start", "Complete", "Return", "Reopen"] {
+                        if line == "POST /drop/${rev}/${i}/${action} HTTP/1.1" {
+                            ro raw = decide(tree, items[i], action)
+                            if raw != "" {
+                                ro obj = Json.parse(raw).unwrap().object().unwrap()
+                                ro target = obj.get("name").unwrap().str().unwrap()
+                                if obj.get("$variant").unwrap().str().unwrap() == "Decision" && (target == "Todo" || target == "InProgress" || target == "Done") {
+                                    ro old = items[i]
+                                    items[i] = target
+                                    ro next = snapshot(rev + 1, items)
+                                    match write_atomic(path, next.bytes()) {
+                                        Ok(()) => { rev += 1; code = "200 OK" }
+                                        Err(_) => { items[i] = old; code = "503 Service Unavailable" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                body = snapshot(rev, items)
+            } else {
+                for asset in ["task.json", "board.css", "app.mjs", "browser.js", "index.mjs", "machine.mjs", "input.mjs", "shape.mjs", "condition.mjs", "types.mjs"] {
+                    if line == "GET /${asset} HTTP/1.1" {
+                        code = "200 OK"
+                        mime = "text/javascript"
+                        if asset == "board.css" { mime = "text/css" }
+                        if asset == "task.json" { mime = "application/json" }
+                        body = file(asset)
+                    }
+                }
+            }
+        }
+        ro response = "HTTP/1.1 ${code}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: ${mime}; charset=utf-8\r\nContent-Length: ${body.bytes().len()}\r\n\r\n${body}"
+        ro sent = conn.write_all(response.bytes())
+        conn.close()
+    }
+}
