@@ -1,0 +1,193 @@
+{
+  "kind": "test",
+  "machine": "Review",
+  "name": "one check writes an unknown text: design says maybe, the others say yes; the unknown is not a consent, the outcome is partial",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "card": "KAN-7",
+          "checks": [
+            "design",
+            "code",
+            "docs"
+          ]
+        }
+      },
+      "expect": {
+        "state": "Checks",
+        "open": [
+          "design-1",
+          "code-1"
+        ],
+        "sent": [
+          "design-1",
+          "code-1"
+        ],
+        "journal": [
+          {
+            "code": "review_started",
+            "params": {
+              "card": "KAN-7",
+              "count": "3"
+            }
+          }
+        ],
+        "data": {
+          "card": "KAN-7",
+          "to_send": [
+            "docs"
+          ],
+          "approved": [],
+          "rejected": [],
+          "verdict": ""
+        }
+      },
+      "also": {
+        "design-1": {
+          "state": "Inspect",
+          "open": [
+            "inspector-1"
+          ],
+          "data": {
+            "card": "KAN-7",
+            "reviewer": "design",
+            "agent_text": "",
+            "stop_reason": ""
+          }
+        },
+        "code-1": {
+          "state": "Inspect",
+          "open": [
+            "inspector-1"
+          ],
+          "data": {
+            "card": "KAN-7",
+            "reviewer": "code",
+            "agent_text": "",
+            "stop_reason": ""
+          }
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "name": "answer",
+        "request": "inspector-1",
+        "input": "maybe"
+      },
+      "on": "design-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Checks",
+        "open": [
+          "code-1",
+          "docs-1"
+        ],
+        "journal": [
+          {
+            "code": "check_rejected",
+            "params": {
+              "check": "design",
+              "code": "unclear"
+            }
+          }
+        ],
+        "data": {
+          "approved": [],
+          "rejected": [
+            "design"
+          ],
+          "to_send": []
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "name": "answer",
+        "request": "inspector-1",
+        "input": "yes"
+      },
+      "on": "docs-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Checks",
+        "open": [
+          "code-1"
+        ],
+        "data": {
+          "approved": [
+            "docs"
+          ],
+          "rejected": [
+            "design"
+          ]
+        },
+        "journal": [
+          {
+            "code": "check_approved",
+            "params": {
+              "check": "docs"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "name": "answer",
+        "request": "inspector-1",
+        "input": "yes"
+      },
+      "on": "code-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Partial",
+        "open": [],
+        "outcome": "answer:{\"$record\":\"ReviewOutcome\",\"fields\":{\"approved\":[\"docs\",\"code\"],\"card\":\"KAN-7\",\"rejected\":[\"design\"],\"verdict\":\"partial\"}}",
+        "data": {
+          "approved": [
+            "docs",
+            "code"
+          ],
+          "rejected": [
+            "design"
+          ],
+          "verdict": "partial"
+        },
+        "journal": [
+          {
+            "code": "check_approved",
+            "params": {
+              "check": "code"
+            }
+          },
+          {
+            "code": "verdict",
+            "params": {
+              "verdict": "partial",
+              "approved": "2",
+              "rejected": "1"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
