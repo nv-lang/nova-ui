@@ -25,10 +25,10 @@ export function nativeSession(configDir, id, saved) {
     nativeSnapshot: '', journal: []}
   if (saved !== undefined) {
     if (
-      saved?.instance !== instance || saved.state !== 'Waiting' ||
+      saved?.instance !== instance || !['Waiting','Ready','Applied','Expired'].includes(saved.state) ||
       !Number.isSafeInteger(saved.step) || saved.step < 1 ||
       typeof saved.nativeSnapshot !== 'string' || !saved.nativeSnapshot ||
-      typeof saved.data?.pending !== 'string' || !saved.data.pending ||
+      typeof saved.data?.pending !== 'string' ||
       !Array.isArray(saved.journal) || saved.journal.some(line => typeof line !== 'string')
     ) throw new TypeError('Invalid waiting Move snapshot')
     current = structuredClone(saved)
@@ -37,7 +37,7 @@ export function nativeSession(configDir, id, saved) {
   return {
     feed(name, input) {
       const drop = name === 'drop' && current.step === 0
-      const resolving = current.state === 'Waiting' && (name === 'confirm' || name === 'cancel')
+      const resolving = current.state === 'Waiting' && (name === 'confirm' || name === 'cancel' || name === 'expiry')
       if (!drop && !resolving) throw new TypeError('Invalid Move signal or transition')
       if (drop && (typeof input !== 'string' || !input.length)) {
         throw new TypeError('Invalid Move drop payload')
@@ -73,12 +73,13 @@ export function nativeSession(configDir, id, saved) {
         const expected = {
           drop: ['Waiting', input, ''],
           confirm: ['Applied', current.data.pending, current.data.pending],
-          cancel: ['Ready', '', '']
+          cancel: ['Ready', '', ''],
+          expiry: ['Expired', '', 'expired']
         }[name]
         if (state !== expected[0] || data.pending !== expected[1] || answer !== expected[2]) {
           throw new Error(`Unexpected native Move result for ${name}`)
         }
-        current = {instance, step, state, data, answer: state === 'Applied' ? answer : null,
+        current = {instance, step, state, data, answer: state === 'Applied' || state === 'Expired' ? answer : null,
           nativeSnapshot, journal}
         return structuredClone(current)
       } finally {

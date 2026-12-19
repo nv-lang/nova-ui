@@ -9,13 +9,19 @@ if (!alula || !file) throw new Error('Usage: node approval-host.mjs ALULA_JS SNA
 const {load, start} = await import(pathToFileURL(resolve(alula, 'src/index.mjs')))
 const task = load(JSON.parse(readFileSync(resolve(alula, 'fixtures/kanban/task.json'), 'utf8')))
 const {session} = await import(pathToFileURL(resolve(alula, 'src/session.mjs')))
-const tree = JSON.parse(readFileSync(resolve(alula, 'fixtures/move/move.json'), 'utf8'))
+const tree = JSON.parse(readFileSync(new URL('./native-move/expiry.json', import.meta.url), 'utf8'))
 const config = process.env.ALULA_NATIVE_MOVE
 let createMove = () => session(tree)
 if (config) {
   const {nativeSession} = await import('./native-approval.mjs')
   let nextInstance = 0
-  createMove = () => nativeSession(resolve(config), 'move-' + ++nextInstance)
+  createMove = saved => {
+    if (saved) {
+      nextInstance = Math.max(nextInstance, Number(saved.instance.replace(/^move-/, '')))
+      return nativeSession(resolve(config), saved.instance, saved)
+    }
+    return nativeSession(resolve(config), 'move-' + ++nextInstance)
+  }
 }
 const store = approvals(createMove)
 let board = {revision: 0, phases: ['Todo','Todo','Todo','InProgress','InProgress','InProgress','Done','Done']}
@@ -29,8 +35,7 @@ const assets = new Map([
   ['/board.css', ['board.css', 'text/css']]
 ])
 function snapshot() {
-  const {entries} = store.snapshot()
-  return {entries, board, receipts, deadlines}
+  return {...store.snapshot(), board, receipts, deadlines}
 }
 try {
   const saved = JSON.parse(readFileSync(file, 'utf8'))
@@ -64,7 +69,8 @@ createServer(async (req, res) => {
     return send(res, 200, {revision: board.revision, options})
   }
   if (req.method === 'GET' && req.url === '/approvals') {
-    const view = snapshot()
+    const view = {...snapshot()}
+    delete view.native
     return send(res, 200, {
       ...view,
       entries: view.entries.map(entry => receipts[entry.id]?.body ?? entry)
@@ -137,7 +143,7 @@ function settle(id, requested) {
   if (requested === 'expiry' && !expired) return {code:409, body:{}}
   return commit(() => {
     const signal = expired ? 'expiry' : requested
-    let result = store.resolve(id, expired ? 'cancel' : requested)
+    let result = store.resolve(id, signal)
     let code = 200
     if (expired) {
       result = {...result, status:'expired'}

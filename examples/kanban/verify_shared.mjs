@@ -190,6 +190,24 @@ try {
   await startHost()
   const recovered = await expired(interrupted)
   assert.deepEqual(await settle(interrupted, 'confirm', [409]), recovered)
+  if (process.env.ALULA_NATIVE_MOVE) {
+    const final = JSON.parse(await readFile(snapshot, 'utf8'))
+    const waiting = disk.native[interrupted.id]
+    const ended = final.native[interrupted.id]
+    assert.equal(waiting.state, 'Waiting')
+    assert.equal(ended.state, 'Expired')
+    assert.equal(ended.answer, 'expired')
+    assert.deepEqual(ended.journal.slice(0, waiting.journal.length), waiting.journal)
+    const newEvents = ended.journal.slice(waiting.journal.length).map(line => JSON.parse(line).event.code)
+    assert.ok(newEvents.includes('engine_resumed'))
+    assert.ok(newEvents.includes('machine_finished'))
+    await stopHost()
+    await startHost()
+    assert.deepEqual(await settle(interrupted, 'confirm', [409]), recovered)
+    const reread = JSON.parse(await readFile(snapshot, 'utf8'))
+    assert.deepEqual(reread.native[interrupted.id], ended)
+    console.log('Native waiting snapshot, expiry journal and terminal receipt survived restart')
+  }
   console.log('Background expiry and expired deadline recovery OK')
   console.log('Shared approvals, moves, conflicts, cancellation, rollback and restart OK')
 } finally {
