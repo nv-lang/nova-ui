@@ -1,6 +1,6 @@
 # Experimental Move extension
 
-From the repository root, use the Alula 0.34.1 CLI.
+Faraday (Selectel), Alula 0.34.1 CLI, from the repository root:
 
 ```sh
 alula --version
