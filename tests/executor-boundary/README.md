@@ -9,7 +9,7 @@ alula test tests/executor-boundary -v
 node --test tests/executor-boundary/write_once.mjs
 ```
 
-Result: `4 of 4 tests passed` on five consecutive runs, `4 pass` in Node
+Result: `4 of 4 tests passed` on five consecutive runs, `5 pass` in Node
 on three consecutive runs. The clock is the clock of the test host.
 
 The machine `Commit` asks the executor `agent` to write one transfer with
@@ -65,7 +65,8 @@ the board:
 
 - The key of a write is the transfer ID. The attempt ID is not part of
   it.
-- A known ID with the same payload (`base`, `card`, `target`) returns
+- A known ID with the same payload (`base`, `card`, `target`), in any order of
+  the fields, returns
   the stored receipt as it is. Two attempts give one write, and the
   revision does not change.
 - A known ID with another payload is `key_mismatch`, nothing is written.

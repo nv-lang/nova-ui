@@ -69,6 +69,15 @@ test("a known ID with another card or base is a key mismatch, nothing is written
   }
 });
 
+test("the same payload with another order of the fields returns the same receipt", () => {
+  const store = openStore();
+  const first = store.commit("T-1", { base: 0, card: "7", target: "done" });
+  const reordered = store.commit("T-1", { target: "done", card: "7", base: 0 });
+  assert.deepEqual(reordered, first);
+  assert.equal(store.boardRevision(), 1);
+  assert.deepEqual(store.writes, ["T-1"]);
+});
+
 test("an old revision of a new transfer conflicts and changes nothing", () => {
   const store = openStore();
   store.commit("T-1", card(0));

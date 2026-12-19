@@ -1,7 +1,7 @@
 {
   "kind": "test",
   "machine": "Commit",
-  "name": "queued answer before the deadline, restart, pump after it: the queued answer is taken before the expiry, no retry happens",
+  "name": "queued answer at the deadline, restart, pump after it: the queued answer is taken before the expiry, no retry happens",
   "start_at": 1000,
   "steps": [
     {"do": "feed", "event": {"kind": "signal", "name": "start"}, "expect": {"state": "Writing", "open": ["executor-1"], "data": {"transfer_id": "T-1", "revision": 0, "executor_attempt": 1}}},
