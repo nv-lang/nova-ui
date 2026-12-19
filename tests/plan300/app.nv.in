@@ -1,11 +1,11 @@
 fn App() -> View {
-    MakeColumn {
-        MakeText("Settings <&>")
-        MakeRow {
+    Column {
+        Text("Settings <&>")
+        Row {
             for name in ["Anna", "Bob"] {
-                MakeText(name)
+                Text(name)
             }
-            if true { MakeButton("Save") }
+            if true { Button("Save") }
         }
     }
 }

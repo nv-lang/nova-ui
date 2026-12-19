@@ -11,6 +11,15 @@ python3 tests/plan300/verify.py "$SCRATCH/full" 511 512 513
 python3 tests/plan300/browser.py "$SCRATCH/full/result.html"
 ```
 
+For the original component names, build with the module-resolution fix
+and all three language features. The exact component is in
+[app.nv.in](app.nv.in).
+
+```sh
+python3 tests/plan300/verify.py "$SCRATCH/named" 511 512 513 names
+python3 tests/plan300/browser.py "$SCRATCH/named/result.html"
+```
+
 The control uses explicit push calls, parenthesized slots and an external
 script. Select a subset of the three numbers to isolate a compiler change.
 

@@ -17,8 +17,11 @@ def source(features):
     if "511" in features:
         common = common.replace("type View {", "#from_items\ntype View {")
         app = read("app.nv.in")
+        if "names" not in features:
+            for component in ("Column", "Row", "Text", "Button"):
+                app = app.replace(component, "Make" + component)
         if "512" not in features:
-            app = app.replace("MakeColumn {", "MakeColumn() {").replace("MakeRow {", "MakeRow() {")
+            app = app.replace("Column {", "Column() {").replace("Row {", "Row() {")
     else:
         app = read("explicit.nv.in")
         if "512" in features:
