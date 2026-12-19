@@ -1,4 +1,4 @@
-﻿import {createServer} from 'node:http'
+import {createServer} from 'node:http'
 import {readFileSync, writeFileSync, renameSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -33,6 +33,7 @@ createServer(async (req, res) => {
       if (body.length > 4096) return send(res, 413, {})
     }
     input = JSON.parse(body)
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return send(res, 400, {})
   } catch {
     return send(res, 400, {})
   }
