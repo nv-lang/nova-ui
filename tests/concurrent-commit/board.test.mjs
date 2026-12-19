@@ -86,4 +86,3 @@ for (const lose of [false, true]) {
     }, async t => race(t, lose, reverse))
   }
 }
-
