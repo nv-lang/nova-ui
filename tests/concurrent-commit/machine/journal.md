@@ -9,3 +9,4 @@ Host data of the tests, not codes of the language. Form: `Machine | Code | Engli
 | Concurrent | `revision_conflict` | the executor refused the operation, the board is ahead: {operation} | `operation` |
 | Concurrent | `receipt_mismatch` | the receipt does not answer the request, {reason}: {operation} | `reason`, `operation` |
 | Concurrent | `receipt_invalid` | the host refused the receipt of the executor as invalid: {operation} | `operation` |
+| Concurrent | `executor_failed` | the executor failed, the receipt did not arrive: {operation}, {reason} | `operation`, `reason` |
