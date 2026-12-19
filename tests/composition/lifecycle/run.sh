@@ -5,7 +5,7 @@
 #
 # From a clean checkout: the script takes caller, callee, their library and the tables of the host from
 # $ALULA_SRC/examples (a path to that folder itself is accepted too) into a temporary folder (the repository holds no copy of them), runs the 18 reference tests
-# `nested-call-*` of ALULA_SRC/tests, the tests of this folder, and then two mutations of the taken callee:
+# `nested-call-*` of ALULA_SRC/tests, the 16 tests of this folder (15 of the norm and 1 characteristic of 0.34.1), and then two mutations of the taken callee:
 # every mutation must make at least one lifecycle test differ.
 set -euo pipefail
 : "${ALULA_SRC:?the folder examples of alula v0.34.1}"
@@ -46,16 +46,16 @@ expect_fail() { # <folder> <how many> <mutation>: at least one field differs, no
 echo "== reference nested-call-* (caller + callee of $ALULA_SRC)"
 expect_all "$work/reference" 18
 echo "== lifecycle"
-expect_all "$work/lifecycle" 13
+expect_all "$work/lifecycle" 16
 echo "== mutations of the taken callee (the sources are not touched)"
 # M1: the silence term of the agent of the child is 6000 ms: the boundary 4999/5000 moves
 rm "$work/lifecycle/callee.alula.json"
 sed -i 's/| ASK_TERM | число>=0 | 5000 |/| ASK_TERM | число>=0 | 6000 |/' "$work/lifecycle/callee.alula.md"
 grep -q '| ASK_TERM | число>=0 | 6000 |' "$work/lifecycle/callee.alula.md"
-expect_fail "$work/lifecycle" 13 M1-ASK_TERM-6000
+expect_fail "$work/lifecycle" 16 M1-ASK_TERM-6000
 cp "$ALULA_SRC/callee.alula.md" "$work/lifecycle/callee.alula.md"
 # M2: the child answers with the count of the request plus one
 sed -i 's/score: count })/score: count + 1 })/' "$work/lifecycle/callee.alula.md"
 grep -q 'score: count + 1 })' "$work/lifecycle/callee.alula.md"
-expect_fail "$work/lifecycle" 13 M2-score-plus-one 2
+expect_fail "$work/lifecycle" 16 M2-score-plus-one 2
 echo "lifecycle: all checks done"
