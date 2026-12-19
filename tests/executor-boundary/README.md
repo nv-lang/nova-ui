@@ -27,6 +27,24 @@ The retry sends the transfer ID again with the same `revision`. The
 executor gets no way to tell a retry from a new transfer except by the
 transfer ID, so the write side needs it as an idempotency key.
 
+The tests observe `transfer_id` and `revision` in `data` of the machine
+and the attempt IDs in `sent` and `open`. The CLI does not show the body
+of the request, so the request fields `operation` and `expected_revision`
+are taken from the machine and are not checked by a test.
+
+## Functionality | Role of the Alula machine | What the host does
+
+| Functionality | Role of the Alula machine | What the host does |
+|---|---|---|
+| Start of a transfer | Sets `transfer_id` on `start`, enters `Writing` | Feeds the signal `start` with the ID of the transfer |
+| Ask of the executor | Opens the request with `operation` and `expected_revision`, starts the idle term | Delivers the request to the executor, keeps the clock |
+| Retry of a silent executor | On `Timeout` enters `Writing` anew, cancels the open request, sends a new one with the same `transfer_id` and `revision`, grows `executor_attempt` | Pumps the engine after the term |
+| Answer of the executor | On the response grows `revision` and ends in `Applied` with `answer:T-1` | Takes the outcome as the consent to the written transfer |
+| Write of the transfer | Does not write and does not check the board | Writes with the transfer ID as the idempotency key (`write_once.mjs` is the model) |
+| Resume | Keeps the state, the data, the open request and the queue in the snapshot | Restarts from the snapshot |
+| Late result of a cancelled attempt | Ignores the answer of a request that is not open | Does nothing; the board has its one write |
+| Conflict of an old revision | Not modelled in the machine | Answers `conflict` on an old `base` of a new transfer, the host decides what to do next |
+
 ## Scenarios
 
 | Scenario | Order around the 5000 ms deadline | End state | Outcome | Attempts |
