@@ -1,0 +1,11 @@
+{
+  "kind": "test",
+  "machine": "Concurrent",
+  "name": "the host refuses the receipt before the machine sees it: failure FormNotFixed ends in InvalidReceipt, nothing is written",
+  "start_at": 1000,
+  "steps": [
+    {"do": "feed", "event": {"kind": "signal", "name": "start", "input": "T-2"}, "expect": {"state": "Writing", "sent": ["executor-1"], "open": ["executor-1"], "data": {"operation_id": "T-2", "revision": 0, "executor_attempt": 1}}},
+    {"do": "feed", "event": {"kind": "failure", "request": "executor-1", "code": "FormNotFixed"}, "expect": {"state": "InvalidReceipt", "outcome": "refusal:FormNotFixed", "journal": [{"code": "receipt_invalid", "params": {"operation": "T-2"}}], "data": {"operation_id": "T-2", "revision": 0, "got_id": "", "got_revision": 0, "executor_attempt": 1}, "open": [], "queue": []}},
+    {"do": "restart", "expect": {"state": "InvalidReceipt", "outcome": "refusal:FormNotFixed", "data": {"operation_id": "T-2", "revision": 0}}}
+  ]
+}

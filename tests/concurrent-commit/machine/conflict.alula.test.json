@@ -1,0 +1,10 @@
+{
+  "kind": "test",
+  "machine": "Concurrent",
+  "name": "conflict receipt of this operation: Conflict apart from Applied, the revision does not grow",
+  "start_at": 1000,
+  "steps": [
+    {"do": "feed", "event": {"kind": "signal", "name": "start", "input": "T-1"}, "expect": {"state": "Writing", "sent": ["executor-1"], "open": ["executor-1"], "data": {"operation_id": "T-1", "revision": 0, "executor_attempt": 1}}},
+    {"do": "feed", "event": {"kind": "answer", "name": "receipt", "request": "executor-1", "input": {"operation": "T-1", "status": "conflict", "revision": 1}}, "expect": {"state": "Conflict", "outcome": "answer:conflict:T-1", "journal": [{"code": "revision_conflict", "params": {"operation": "T-1"}}], "data": {"operation_id": "T-1", "revision": 0, "executor_attempt": 1}, "open": [], "queue": []}}
+  ]
+}
