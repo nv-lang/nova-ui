@@ -14,7 +14,7 @@ fn emit(line str) Io -> () {
 }
 
 // One command per process over a private cwd, the way move_probe reads its files.
-// action: start (signal `start`), pump (pump the open requests), answer (receipt for `request`).
+// action: start (signal `start`), pump (pump the open requests), answer (receipt) or failure (refusal code).
 // `now` is the absolute clock in ms, `snapshot` empty means a fresh instance, otherwise the
 // snapshot, `step` and `history` lines restore the world and the engine is resumed.
 fn main() Fs Io -> () {
@@ -38,14 +38,17 @@ fn main() Fs Io -> () {
         if snap == "" {
             if action == "start" {
                 mut first = start_engine_pinned[AlulaState, AlulaMachine](machine, id, pins)
-                first.feed(Incoming.signal("start", ""))
+                first.feed(Incoming.signal("start", answer))
             }
         } else {
             mut next = resume_engine_pinned[AlulaState, AlulaMachine](machine, id, pins).unwrap()
             if action == "answer" {
                 w.deliver(Incoming.incoming(EventKind.Answered, "receipt", Some(request), answer))
             }
-            if action == "pump" || action == "answer" {
+            if action == "failure" {
+                w.deliver(Incoming.incoming(EventKind.Refused, "failure", Some(request), answer))
+            }
+            if action == "pump" || action == "answer" || action == "failure" {
                 ro n = next.pump()
             }
         }
