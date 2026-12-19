@@ -1,8 +1,10 @@
 """Run against an isolated fresh board, then again with --restarted."""
 import sys
+from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-url = "http://127.0.0.1:18972/"
+experimental = "--plan300" in sys.argv
+url = "http://127.0.0.1:18974/" if experimental else "http://127.0.0.1:18972/"
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
     a, b = browser.new_page(), browser.new_page(viewport={"width":390,"height":844})
@@ -12,6 +14,17 @@ with sync_playwright() as pw:
         page.goto(url, timeout=9000)
         assert not errors, errors
         expect(page.locator("button[draggable=true]")).to_have_count(8)
+    if experimental:
+        client = Path(__file__).with_name("app.mjs").read_text(encoding="utf-8")
+        expected = "".join("    " + line for line in client.splitlines(True))
+        assert a.request.get(url+"app.mjs").body() == expected.encode()
+        # Fetch raw HTML as well, before a browser can repair or move nodes.
+        html = a.request.get(url).text()
+        assert html.count('data-action="open"') == 8
+        assert html.count('class="ui-column"') == 3
+        assert html.count('data-nova="board"') == 1
+        for key in range(8):
+            assert html.count(f'data-key="{key}"') == 1
     def at(page, phase, i):
         return page.locator(f'[data-ref="{phase}"] button[data-key="{i}"]')
     def post(path):

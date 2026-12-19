@@ -27,6 +27,44 @@ copy, compiles task.alula.md and checks exact JSON equality with the fixture.
 The source checkouts remain unchanged. Keep the working directory on restart.
 A new stage starts a new board. Never share a stage between writers.
 
+## Experimental board with D511, D512 and D513
+
+Use an Oracle build with all three features on PATH and the same Alula
+inputs as above. This build uses a separate loopback port (18974).
+It does not read or modify the board on 18972.
+
+```sh
+export STAGE=/absolute/scratch/path/to/another-new-directory
+NOVA_PLAN300=1 bash build.sh
+(cd "$STAGE" && ./board)
+```
+
+The optional stage replaces only the rendering function and the client
+module loader in the staged source. See [the Nova implementation](plan300.nv.in).
+A Children value collects Views with push. App passes a trailing block to
+Board. LaneContent applies a loop and a conditional to the current snapshot.
+Using a named function here also keeps loop variables out of a nested closure.
+
+The source of app.mjs is embedded at build time in a js! literal. Each line
+gets four leading spaces, which are part of the literal value. The server
+still serves the ES module at /app.mjs. The experimental stage needs no
+external app.mjs at runtime. Do not use this indentation transformation
+on arbitrary scripts containing whitespace-sensitive multiline strings.
+
+From a second shell, with a fresh, isolated stage:
+
+```sh
+python verify.py --plan300
+# Restart the same executable in the same stage.
+python verify.py --plan300 --restarted
+# On a separate fresh stage with revision zero, run the three-client test.
+python race.py --plan300
+```
+
+The two-page test checks the original server HTML and the JavaScript bytes
+before moving any cards. The three-client test expects one winner and two
+conflicts. Both tests change data. Never point them at a shared demo.
+
 ## Browser regression
 
 Install Playwright for Python and its Chromium browser. Use a fresh, isolated
@@ -53,7 +91,7 @@ Local demo only. The loopback HTTP/1.1 listener serves one request at a time,
 has no authentication or read deadline, and is unsuitable for public hosting.
 One revision covers the entire board. Titles and event names are fixed.
 Only phases and revision persist. The browser runs the Kanban subset of
-Alula. This example uses explicit child arrays and an ES module. It requires
+Alula. The default build uses explicit child arrays and an ES module. It requires
 none of the proposed plan 300 language extensions.
 
 ## Three simultaneous clients

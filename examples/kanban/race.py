@@ -1,8 +1,9 @@
 """Three independent clients submitting from a single snapshot. Isolated boards only."""
 import asyncio
+import sys
 from playwright.async_api import async_playwright, expect
 
-BASE = "http://127.0.0.1:18973/"
+BASE = "http://127.0.0.1:18974/" if "--plan300" in sys.argv else "http://127.0.0.1:18973/"
 
 
 async def main():

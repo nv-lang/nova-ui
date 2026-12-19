@@ -8,9 +8,14 @@ mkdir -p "$STAGE"
 cp -R "$ALULA_SRC"/{src,libs,examples,spec,tools,nova.toml,nova.lock.toml} "$STAGE/"
 cp "$LAB"/machines/{registry,journal}.md "$STAGE/"
 cp "$js"/src/*.mjs "$js"/fixtures/kanban/task.alula.md ../../client/browser.js "$STAGE/"
-cp index.html board.css app.mjs "$STAGE/"
+cp index.html board.css "$STAGE/"
 sed 's/^module ui\r*$/module alula.ui/' ../../src/ui.nv > "$STAGE/src/ui.nv"
 cp board.nv "$STAGE/src/"
+if [[ ${NOVA_PLAN300:-0} == 1 ]]; then
+    python3 stage_plan300.py "$STAGE"
+else
+    cp app.mjs "$STAGE/"
+fi
 cmpfile=$(realpath "$js/fixtures/kanban/task.json")
 cd "$STAGE"
 "$ALULA" compile task.alula.md -o task.json --manifest task.manifest 2>notes || { cat notes; exit 1; }

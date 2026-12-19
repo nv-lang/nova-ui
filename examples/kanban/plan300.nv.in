@@ -1,0 +1,36 @@
+#from_items
+type Children { nodes []View }
+
+fn Children.new(cap int = 0) -> Self => { nodes: [] }
+
+fn Children mut @push(node View) -> @ {
+    @nodes.push(node)
+}
+
+fn Board(content fn() -> Children) -> View =>
+    row(modifiers().component("board").key("main"), content().nodes)
+
+fn LaneContent(phase str, heading str, items []str) -> Children {
+    ro names = titles()
+    text(modifiers().class("heading"), heading)
+    for i in 0..items.len() {
+        if items[i] == phase {
+            button(modifiers().key(i.to_str()).action("open"), names[i])
+        }
+    }
+}
+
+fn TaskLane(phase str, heading str, items []str) -> View =>
+    column(modifiers().key(phase).reference(phase), LaneContent(phase, heading, items).nodes)
+
+fn App(items []str) -> View {
+    Board {
+        TaskLane("Todo", "К работе", items)
+        TaskLane("InProgress", "В работе", items)
+        TaskLane("Done", "Готово", items)
+    }
+}
+
+fn html(rev int, items []str) Fs -> str {
+    file("index.html").replace("@REV@", rev.to_str()).replace("@BOARD@", render(App(items)))
+}
