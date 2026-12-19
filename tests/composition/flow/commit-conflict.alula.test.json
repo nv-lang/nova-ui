@@ -1,0 +1,69 @@
+{
+ "kind": "test",
+ "machine": "commit",
+ "name": "the child alone: a conflict receipt of this operation, Conflict with the revision of the receipt",
+ "start_at": 1000,
+ "steps": [
+  {
+   "do": "feed",
+   "event": {
+    "kind": "start",
+    "request": "up-1",
+    "input": {
+     "operation": "T-1"
+    }
+   },
+   "expect": {
+    "state": "WRITING",
+    "journal": [],
+    "sent": [
+     "executor-1"
+    ],
+    "open": [
+     "executor-1"
+    ],
+    "queue": [],
+    "outcome": "none",
+    "data": {
+     "operation_id": "T-1",
+     "revision": 0,
+     "executor_attempt": 1
+    }
+   }
+  },
+  {
+   "do": "feed",
+   "event": {
+    "kind": "answer",
+    "name": "receipt",
+    "request": "executor-1",
+    "input": {
+     "operation": "T-1",
+     "status": "conflict",
+     "revision": 1
+    }
+   },
+   "expect": {
+    "state": "CONFLICT",
+    "journal": [
+     {
+      "code": "revision_conflict",
+      "params": {
+       "operation": "T-1"
+      }
+     }
+    ],
+    "outcome": "answer:{\"$record\":\"Outcome\",\"fields\":{\"operation\":\"T-1\",\"revision\":1,\"status\":\"conflict\"}}",
+    "data": {
+     "got_id": "T-1",
+     "got_status": "conflict",
+     "executor_attempt": 1,
+     "revision": 0,
+     "got_revision": 1
+    },
+    "open": [],
+    "queue": []
+   }
+  }
+ ]
+}

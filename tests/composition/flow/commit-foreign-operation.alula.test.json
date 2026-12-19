@@ -1,0 +1,70 @@
+{
+ "kind": "test",
+ "machine": "commit",
+ "name": "the child alone: a receipt of another operation is refused, Mismatch with no change of data",
+ "start_at": 1000,
+ "steps": [
+  {
+   "do": "feed",
+   "event": {
+    "kind": "start",
+    "request": "up-1",
+    "input": {
+     "operation": "T-1"
+    }
+   },
+   "expect": {
+    "state": "WRITING",
+    "journal": [],
+    "sent": [
+     "executor-1"
+    ],
+    "open": [
+     "executor-1"
+    ],
+    "queue": [],
+    "outcome": "none",
+    "data": {
+     "operation_id": "T-1",
+     "revision": 0,
+     "executor_attempt": 1
+    }
+   }
+  },
+  {
+   "do": "feed",
+   "event": {
+    "kind": "answer",
+    "name": "receipt",
+    "request": "executor-1",
+    "input": {
+     "operation": "T-2",
+     "status": "approved",
+     "revision": 1
+    }
+   },
+   "expect": {
+    "state": "MISMATCH",
+    "journal": [
+     {
+      "code": "receipt_mismatch",
+      "params": {
+       "reason": "operation",
+       "operation": "T-1"
+      }
+     }
+    ],
+    "outcome": "refusal:NoResult",
+    "data": {
+     "got_id": "T-2",
+     "got_status": "approved",
+     "executor_attempt": 1,
+     "revision": 0,
+     "got_revision": 1
+    },
+    "open": [],
+    "queue": []
+   }
+  }
+ ]
+}

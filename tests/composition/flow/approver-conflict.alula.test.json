@@ -1,0 +1,172 @@
+{
+ "kind": "test",
+ "machine": "Approver",
+ "name": "the human confirms: a conflict receipt of this operation makes the parent answer conflict with the revision of the board",
+ "start_at": 1000,
+ "steps": [
+  {
+   "do": "feed",
+   "event": {
+    "kind": "start",
+    "request": "up-1",
+    "input": {
+     "operation": "T-1"
+    }
+   },
+   "expect": {
+    "state": "WAITING",
+    "journal": [],
+    "sent": [],
+    "open": [],
+    "queue": [],
+    "outcome": "none",
+    "data": {
+     "operation_id": "T-1",
+     "child_outcome": null,
+     "child_revision": 0
+    }
+   }
+  },
+  {
+   "do": "feed",
+   "event": {
+    "kind": "signal",
+    "name": "confirm"
+   },
+   "expect": {
+    "state": "CALLING",
+    "journal": [
+     {
+      "code": "human_confirmed",
+      "params": {
+       "operation": "T-1"
+      }
+     }
+    ],
+    "sent": [
+     "commit-1"
+    ],
+    "open": [
+     "commit-1"
+    ],
+    "queue": [],
+    "outcome": "none",
+    "data": {
+     "operation_id": "T-1",
+     "writer_attempt": 1
+    }
+   },
+   "also": {
+    "commit-1": {
+     "state": "WRITING",
+     "journal": [],
+     "sent": [
+      "executor-1"
+     ],
+     "open": [
+      "executor-1"
+     ],
+     "queue": [],
+     "outcome": "none",
+     "data": {
+      "operation_id": "T-1",
+      "revision": 0,
+      "got_id": "",
+      "got_revision": 0,
+      "got_status": "approved",
+      "executor_attempt": 1
+     }
+    }
+   }
+  },
+  {
+   "do": "feed",
+   "on": "commit-1",
+   "event": {
+    "kind": "answer",
+    "name": "receipt",
+    "request": "executor-1",
+    "input": {
+     "operation": "T-1",
+     "status": "conflict",
+     "revision": 1
+    }
+   },
+   "expect": {
+    "state": "CONFLICT",
+    "journal": [
+     {
+      "code": "revision_conflict",
+      "params": {
+       "operation": "T-1"
+      }
+     }
+    ],
+    "open": [],
+    "queue": [],
+    "outcome": "answer:{\"$record\":\"Outcome\",\"fields\":{\"operation\":\"T-1\",\"revision\":1,\"status\":\"conflict\"}}",
+    "data": {
+     "operation_id": "T-1",
+     "revision": 0,
+     "got_id": "T-1",
+     "got_revision": 1,
+     "got_status": "conflict",
+     "executor_attempt": 1
+    }
+   },
+   "also": {
+    "parent": {
+     "state": "CALLING",
+     "queue": [
+      "in answer"
+     ],
+     "outcome": "none"
+    }
+   }
+  },
+  {
+   "do": "pump",
+   "expect": {
+    "state": "CONFLICT",
+    "journal": [
+     {
+      "code": "child_conflict",
+      "params": {
+       "operation": "T-1",
+       "revision": "1"
+      }
+     }
+    ],
+    "open": [],
+    "queue": [],
+    "outcome": "answer:conflict:T-1:1",
+    "data": {
+     "operation_id": "T-1",
+     "child_outcome": {
+      "$some": {
+       "$record": "Outcome",
+       "fields": {
+        "operation": "T-1",
+        "revision": 1,
+        "status": "conflict"
+       }
+      }
+     },
+     "child_revision": 1,
+     "child_code": ""
+    }
+   }
+  },
+  {
+   "do": "restart",
+   "expect": {
+    "state": "CONFLICT",
+    "outcome": "answer:conflict:T-1:1",
+    "data": {
+     "operation_id": "T-1",
+     "child_revision": 1
+    }
+   }
+  }
+ ]
+}

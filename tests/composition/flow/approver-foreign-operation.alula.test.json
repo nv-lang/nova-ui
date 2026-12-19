@@ -1,0 +1,161 @@
+{
+ "kind": "test",
+ "machine": "Approver",
+ "name": "the human confirms: a receipt of another operation is refused by the child, the parent ends in child failure",
+ "start_at": 1000,
+ "steps": [
+  {
+   "do": "feed",
+   "event": {
+    "kind": "start",
+    "request": "up-1",
+    "input": {
+     "operation": "T-1"
+    }
+   },
+   "expect": {
+    "state": "WAITING",
+    "journal": [],
+    "sent": [],
+    "open": [],
+    "queue": [],
+    "outcome": "none",
+    "data": {
+     "operation_id": "T-1",
+     "child_outcome": null,
+     "child_revision": 0
+    }
+   }
+  },
+  {
+   "do": "feed",
+   "event": {
+    "kind": "signal",
+    "name": "confirm"
+   },
+   "expect": {
+    "state": "CALLING",
+    "journal": [
+     {
+      "code": "human_confirmed",
+      "params": {
+       "operation": "T-1"
+      }
+     }
+    ],
+    "sent": [
+     "commit-1"
+    ],
+    "open": [
+     "commit-1"
+    ],
+    "queue": [],
+    "outcome": "none",
+    "data": {
+     "operation_id": "T-1",
+     "writer_attempt": 1
+    }
+   },
+   "also": {
+    "commit-1": {
+     "state": "WRITING",
+     "journal": [],
+     "sent": [
+      "executor-1"
+     ],
+     "open": [
+      "executor-1"
+     ],
+     "queue": [],
+     "outcome": "none",
+     "data": {
+      "operation_id": "T-1",
+      "revision": 0,
+      "got_id": "",
+      "got_revision": 0,
+      "got_status": "approved",
+      "executor_attempt": 1
+     }
+    }
+   }
+  },
+  {
+   "do": "feed",
+   "on": "commit-1",
+   "event": {
+    "kind": "answer",
+    "name": "receipt",
+    "request": "executor-1",
+    "input": {
+     "operation": "T-2",
+     "status": "approved",
+     "revision": 1
+    }
+   },
+   "expect": {
+    "state": "MISMATCH",
+    "journal": [
+     {
+      "code": "receipt_mismatch",
+      "params": {
+       "reason": "operation",
+       "operation": "T-1"
+      }
+     }
+    ],
+    "open": [],
+    "queue": [],
+    "outcome": "refusal:NoResult",
+    "data": {
+     "operation_id": "T-1",
+     "revision": 0,
+     "got_id": "T-2",
+     "got_revision": 1,
+     "got_status": "approved",
+     "executor_attempt": 1
+    }
+   },
+   "also": {
+    "parent": {
+     "state": "CALLING",
+     "queue": [
+      "in failure"
+     ],
+     "outcome": "none"
+    }
+   }
+  },
+  {
+   "do": "pump",
+   "expect": {
+    "state": "CHILD_FAILED",
+    "journal": [
+     {
+      "code": "child_failed",
+      "params": {
+       "operation": "T-1",
+       "code": "no_result"
+      }
+     }
+    ],
+    "outcome": "refusal:NoResult",
+    "data": {
+     "operation_id": "T-1",
+     "child_outcome": null,
+     "child_revision": 0
+    }
+   }
+  },
+  {
+   "do": "restart",
+   "expect": {
+    "state": "CHILD_FAILED",
+    "outcome": "refusal:NoResult",
+    "data": {
+     "operation_id": "T-1",
+     "child_code": "no_result"
+    }
+   }
+  }
+ ]
+}

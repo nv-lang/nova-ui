@@ -1,0 +1,69 @@
+{
+ "kind": "test",
+ "machine": "Approver",
+ "name": "the human cancels before the send: the parent ends cancelled, no request and no child",
+ "start_at": 1000,
+ "steps": [
+  {
+   "do": "feed",
+   "event": {
+    "kind": "start",
+    "request": "up-1",
+    "input": {
+     "operation": "T-1"
+    }
+   },
+   "expect": {
+    "state": "WAITING",
+    "journal": [],
+    "sent": [],
+    "open": [],
+    "queue": [],
+    "outcome": "none",
+    "data": {
+     "operation_id": "T-1",
+     "child_outcome": null,
+     "child_revision": 0
+    }
+   }
+  },
+  {
+   "do": "feed",
+   "event": {
+    "kind": "signal",
+    "name": "cancel"
+   },
+   "expect": {
+    "state": "CANCELLED",
+    "journal": [
+     {
+      "code": "human_cancelled",
+      "params": {
+       "operation": "T-1"
+      }
+     }
+    ],
+    "sent": [],
+    "open": [],
+    "queue": [],
+    "outcome": "refusal:Cancelled",
+    "data": {
+     "operation_id": "T-1",
+     "child_outcome": null,
+     "child_revision": 0,
+     "child_code": ""
+    }
+   }
+  },
+  {
+   "do": "restart",
+   "expect": {
+    "state": "CANCELLED",
+    "outcome": "refusal:Cancelled",
+    "data": {
+     "operation_id": "T-1"
+    }
+   }
+  }
+ ]
+}

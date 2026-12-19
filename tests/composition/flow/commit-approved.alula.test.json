@@ -1,0 +1,69 @@
+{
+ "kind": "test",
+ "machine": "commit",
+ "name": "the child alone: an approved receipt of this operation with revision 1, Applied with the outcome",
+ "start_at": 1000,
+ "steps": [
+  {
+   "do": "feed",
+   "event": {
+    "kind": "start",
+    "request": "up-1",
+    "input": {
+     "operation": "T-1"
+    }
+   },
+   "expect": {
+    "state": "WRITING",
+    "journal": [],
+    "sent": [
+     "executor-1"
+    ],
+    "open": [
+     "executor-1"
+    ],
+    "queue": [],
+    "outcome": "none",
+    "data": {
+     "operation_id": "T-1",
+     "revision": 0,
+     "executor_attempt": 1
+    }
+   }
+  },
+  {
+   "do": "feed",
+   "event": {
+    "kind": "answer",
+    "name": "receipt",
+    "request": "executor-1",
+    "input": {
+     "operation": "T-1",
+     "status": "approved",
+     "revision": 1
+    }
+   },
+   "expect": {
+    "state": "APPLIED",
+    "journal": [
+     {
+      "code": "written_once",
+      "params": {
+       "operation": "T-1"
+      }
+     }
+    ],
+    "outcome": "answer:{\"$record\":\"Outcome\",\"fields\":{\"operation\":\"T-1\",\"revision\":1,\"status\":\"approved\"}}",
+    "data": {
+     "got_id": "T-1",
+     "got_status": "approved",
+     "executor_attempt": 1,
+     "revision": 1,
+     "got_revision": 1
+    },
+    "open": [],
+    "queue": []
+   }
+  }
+ ]
+}

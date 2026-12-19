@@ -1,0 +1,13 @@
+{
+  "kind": "test",
+  "machine": "Approver",
+  "name": "the human confirms: the child is started, an approved receipt makes the parent answer approved",
+  "start_at": 1000,
+  "steps": [
+    {"do": "feed", "event": {"kind": "start", "request": "up-1", "input": {"operation": "T-1"}}, "expect": {"state": "WAITING", "journal": [], "sent": [], "open": [], "queue": [], "outcome": "none", "data": {"operation_id": "T-1", "child_outcome": null, "child_revision": 0}}},
+    {"do": "feed", "event": {"kind": "signal", "name": "confirm"}, "expect": {"state": "CALLING", "journal": [{"code": "human_confirmed", "params": {"operation": "T-1"}}], "sent": ["commit-1"], "open": ["commit-1"], "queue": [], "outcome": "none", "data": {"operation_id": "T-1", "writer_attempt": 1}}, "also": {"commit-1": {"state": "WRITING", "journal": [], "sent": ["executor-1"], "open": ["executor-1"], "queue": [], "outcome": "none", "data": {"operation_id": "T-1", "revision": 0, "got_id": "", "got_revision": 0, "got_status": "approved", "executor_attempt": 1}}}},
+    {"do": "feed", "on": "commit-1", "event": {"kind": "answer", "name": "receipt", "request": "executor-1", "input": {"operation": "T-1", "status": "approved", "revision": 1}}, "expect": {"state": "APPLIED", "journal": [{"code": "written_once", "params": {"operation": "T-1"}}], "open": [], "queue": [], "outcome": "answer:{\"$record\":\"Outcome\",\"fields\":{\"operation\":\"T-1\",\"revision\":1,\"status\":\"approved\"}}", "data": {"operation_id": "T-1", "revision": 1, "got_id": "T-1", "got_revision": 1, "got_status": "approved", "executor_attempt": 1}}, "also": {"parent": {"state": "CALLING", "queue": ["in answer"], "outcome": "none"}}},
+    {"do": "pump", "expect": {"state": "APPROVED", "journal": [{"code": "child_applied", "params": {"operation": "T-1", "revision": "1"}}], "open": [], "queue": [], "outcome": "answer:approved:T-1", "data": {"operation_id": "T-1", "child_outcome": {"$some": {"$record": "Outcome", "fields": {"operation": "T-1", "revision": 1, "status": "approved"}}}, "child_revision": 1, "child_code": ""}}},
+    {"do": "restart", "expect": {"state": "APPROVED", "outcome": "answer:approved:T-1", "data": {"operation_id": "T-1", "child_revision": 1}}}
+  ]
+}
