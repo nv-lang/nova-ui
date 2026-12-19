@@ -1,0 +1,14 @@
+{
+  "kind": "test",
+  "machine": "Commit",
+  "name": "answer at the deadline before the pump: the first attempt is taken, no retry happens",
+  "start_at": 1000,
+  "steps": [
+    {"do": "feed", "event": {"kind": "signal", "name": "start"}, "expect": {"state": "Writing", "open": ["executor-1"], "data": {"executor_attempt": 1}}},
+    {"do": "advance", "ms": 4999, "expect": {"state": "Writing", "open": ["executor-1"], "data": {"executor_attempt": 1}}},
+    {"do": "pump", "expect": {"state": "Writing", "open": ["executor-1"], "data": {"executor_attempt": 1}}},
+    {"do": "advance", "ms": 1, "expect": {"state": "Writing", "open": ["executor-1"], "data": {"executor_attempt": 1}}},
+    {"do": "feed", "event": {"kind": "answer", "name": "receipt", "request": "executor-1", "input": "ok"}, "expect": {"state": "Applied", "outcome": "answer:T-1", "data": {"revision": 1, "executor_attempt": 1}}},
+    {"do": "pump", "expect": {"state": "Applied", "outcome": "answer:T-1", "data": {"revision": 1, "executor_attempt": 1}}}
+  ]
+}
