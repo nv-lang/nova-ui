@@ -1,0 +1,33 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "two ids repeated twice: the same refusal (raw fan 0.34.1)",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "a",
+            "b",
+            "a",
+            "b"
+          ]
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Prepare",
+        "outcome": "refusal:NoResult",
+        "open": [],
+        "sent": [],
+        "journal": []
+      }
+    }
+  ]
+}

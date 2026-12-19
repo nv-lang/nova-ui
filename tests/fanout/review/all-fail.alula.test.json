@@ -1,0 +1,191 @@
+{
+  "kind": "test",
+  "machine": "Review",
+  "name": "all three checks fail: design and code vote against, docs fails by transport; the outcome is rejected, nothing is approved",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "card": "KAN-7",
+          "checks": [
+            "design",
+            "code",
+            "docs"
+          ]
+        }
+      },
+      "expect": {
+        "state": "Checks",
+        "open": [
+          "design-1",
+          "code-1"
+        ],
+        "sent": [
+          "design-1",
+          "code-1"
+        ],
+        "journal": [
+          {
+            "code": "review_started",
+            "params": {
+              "card": "KAN-7",
+              "count": "3"
+            }
+          }
+        ],
+        "data": {
+          "card": "KAN-7",
+          "to_send": [
+            "docs"
+          ],
+          "approved": [],
+          "rejected": [],
+          "verdict": ""
+        }
+      },
+      "also": {
+        "design-1": {
+          "state": "Inspect",
+          "open": [
+            "inspector-1"
+          ],
+          "data": {
+            "card": "KAN-7",
+            "reviewer": "design",
+            "agent_text": "",
+            "stop_reason": ""
+          }
+        },
+        "code-1": {
+          "state": "Inspect",
+          "open": [
+            "inspector-1"
+          ],
+          "data": {
+            "card": "KAN-7",
+            "reviewer": "code",
+            "agent_text": "",
+            "stop_reason": ""
+          }
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "name": "answer",
+        "request": "inspector-1",
+        "input": "no"
+      },
+      "on": "code-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Checks",
+        "open": [
+          "design-1",
+          "docs-1"
+        ],
+        "data": {
+          "approved": [],
+          "rejected": [
+            "code"
+          ],
+          "to_send": []
+        },
+        "journal": [
+          {
+            "code": "check_rejected",
+            "params": {
+              "check": "code",
+              "code": "voted_no"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "name": "answer",
+        "request": "inspector-1",
+        "input": "no"
+      },
+      "on": "design-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Checks",
+        "open": [
+          "docs-1"
+        ],
+        "data": {
+          "rejected": [
+            "code",
+            "design"
+          ]
+        },
+        "journal": [
+          {
+            "code": "check_rejected",
+            "params": {
+              "check": "design",
+              "code": "voted_no"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "failure",
+        "request": "inspector-1",
+        "code": "ConnectionLost"
+      },
+      "on": "docs-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Rejected",
+        "open": [],
+        "outcome": "answer:{\"$record\":\"ReviewOutcome\",\"fields\":{\"approved\":[],\"card\":\"KAN-7\",\"rejected\":[\"code\",\"design\",\"docs\"],\"verdict\":\"rejected\"}}",
+        "data": {
+          "approved": [],
+          "rejected": [
+            "code",
+            "design",
+            "docs"
+          ],
+          "verdict": "rejected"
+        },
+        "journal": [
+          {
+            "code": "check_failed",
+            "params": {
+              "check": "docs",
+              "code": "connection_lost"
+            }
+          },
+          {
+            "code": "verdict",
+            "params": {
+              "verdict": "rejected",
+              "approved": "0",
+              "rejected": "3"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

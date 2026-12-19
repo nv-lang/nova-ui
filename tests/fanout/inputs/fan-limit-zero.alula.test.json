@@ -1,0 +1,27 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "the limit is 0: refused by the bound of the parameter",
+  "start_at": 1000,
+  "params": {
+    "проект.предел": 0
+  },
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "expect": {
+        "state": "Lenses"
+      }
+    }
+  ]
+}

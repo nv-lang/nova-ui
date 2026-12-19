@@ -1,0 +1,207 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "the limit is 1, five elements: one request is open, the rest wait; each answer frees exactly one place",
+  "start_at": 1000,
+  "params": {
+    "проект.предел": 1
+  },
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e"
+          ]
+        }
+      },
+      "expect": {
+        "state": "Lenses",
+        "open": [
+          "a-1"
+        ],
+        "sent": [
+          "a-1"
+        ],
+        "data": {
+          "to_send": [
+            "b",
+            "c",
+            "d",
+            "e"
+          ],
+          "answered": []
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "ra"
+      },
+      "on": "a-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "open": [
+          "b-1"
+        ],
+        "sent": [
+          "a-1",
+          "b-1"
+        ],
+        "data": {
+          "answered": [
+            "a"
+          ],
+          "to_send": [
+            "c",
+            "d",
+            "e"
+          ]
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "rb"
+      },
+      "on": "b-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "open": [
+          "c-1"
+        ],
+        "sent": [
+          "a-1",
+          "b-1",
+          "c-1"
+        ],
+        "data": {
+          "answered": [
+            "a",
+            "b"
+          ],
+          "to_send": [
+            "d",
+            "e"
+          ]
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "rc"
+      },
+      "on": "c-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "open": [
+          "d-1"
+        ],
+        "sent": [
+          "a-1",
+          "b-1",
+          "c-1",
+          "d-1"
+        ],
+        "data": {
+          "answered": [
+            "a",
+            "b",
+            "c"
+          ],
+          "to_send": [
+            "e"
+          ]
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "rd"
+      },
+      "on": "d-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "open": [
+          "e-1"
+        ],
+        "sent": [
+          "a-1",
+          "b-1",
+          "c-1",
+          "d-1",
+          "e-1"
+        ],
+        "data": {
+          "answered": [
+            "a",
+            "b",
+            "c",
+            "d"
+          ],
+          "to_send": []
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "re"
+      },
+      "on": "e-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "open": [],
+        "sent": [
+          "a-1",
+          "b-1",
+          "c-1",
+          "d-1",
+          "e-1"
+        ],
+        "data": {
+          "answered": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e"
+          ]
+        },
+        "state": "Done",
+        "outcome": "answer:[\"a\",\"b\",\"c\",\"d\",\"e\"]"
+      }
+    }
+  ]
+}

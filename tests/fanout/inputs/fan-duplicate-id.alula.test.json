@@ -1,0 +1,31 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "a repeated id: refusal NoResult in Prepare before any request, check does not see it (raw fan 0.34.1)",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "a",
+            "a"
+          ]
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Prepare",
+        "outcome": "refusal:NoResult",
+        "open": [],
+        "sent": [],
+        "journal": []
+      }
+    }
+  ]
+}
