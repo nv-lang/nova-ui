@@ -42,14 +42,16 @@ def verify(url):
         expect(row.locator('[data-ref=details]')).to_be_visible()
         assert page.evaluate('window.transitions') == 1
         page.evaluate("""async () => {
-          const {publish} = await import('/screen.mjs')
+          const {publish:send} = await import('/screen.mjs')
+          const generation = JSON.parse(document.querySelector('#initial').textContent).generation
+          const publish = data => send({generation,...data})
           const list = document.querySelector('#daemons')
           list.style.height = '140px'
           list.scrollTop = 35
           const scrolled = list.scrollTop
           const [local,build,edge] = JSON.parse(document.querySelector('#initial').textContent).daemons
           const newer = {revision:3, daemons:[{...build,status:'online'},local,edge]}
-          if (!publish(newer) || publish({revision:2,daemons:[local,build,edge]}) || publish(newer))
+          if (publish({...newer,generation:'stale',revision:99}) || !publish(newer) || publish({revision:2,daemons:[local,build,edge]}) || publish(newer))
             throw Error('revision guard')
           if (!scrolled || list.scrollTop !== scrolled || list.firstElementChild !== original[1] ||
               list.lastElementChild !== original[2] || list.children[1] !== original[0])
@@ -67,7 +69,9 @@ def verify(url):
         toggle.press('Escape')
         expect(toggle).to_have_attribute('aria-expanded','false')
         page.evaluate("""async () => {
-          const {publish} = await import('/screen.mjs')
+          const {publish:send} = await import('/screen.mjs')
+          const generation = JSON.parse(document.querySelector('#initial').textContent).generation
+          const publish = data => send({generation,...data})
           const record = {id:'new',name:'<b>remote</b>',status:'offline'}
           publish({revision:4,daemons:[record]})
           if (original.some(n => n.isConnected)) throw Error('removed row')
@@ -90,6 +94,23 @@ def verify(url):
         }""")
         expect(page.locator('[data-key=new] [data-ref=name]')).to_have_text('<b>remote</b>')
         expect(page.locator('[data-key=new] b')).to_have_count(0)
+        expect(page.locator('#refresh')).to_be_focused()
+        page.goto(url + '?empty')
+        expect(page.locator('#empty')).to_be_visible()
+        page.evaluate("""async () => {
+          const {publish} = await import('/screen.mjs')
+          const {generation} = JSON.parse(document.querySelector('#initial').textContent)
+          const states = ['pending','expired','revoked','refused','new-status']
+          const labels = ['Ожидание','Истёк срок','Отозван','Отказано','Неизвестно']
+          for (const [i,status] of states.entries()) {
+            publish({generation,revision:2+i,daemons:[{id:'test',status}]})
+            if (document.querySelector('[data-ref=status]').textContent !== labels[i])
+              throw Error('status ' + status)
+          }
+          publish({generation,revision:7,daemons:[]})
+        }""")
+        expect(page.locator('#daemons > div')).to_have_count(0)
+        expect(page.locator('#empty')).to_be_visible()
         assert not errors, errors
         browser.close()
 

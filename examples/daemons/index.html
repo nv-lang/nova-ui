@@ -27,7 +27,9 @@ button:not([aria-controls]):not(#refresh),#refresh:disabled{display:none}
 <main>
 <small>CANOPUS · ТЕСТОВЫЕ ДАННЫЕ</small>
 <header><h1>Демоны</h1><button id="refresh" disabled>Обновить пример</button></header>
+<template id="row-template"><!--sample--></template>
 <section id="daemons" aria-label="Список демонов"><!--rows--></section>
+<p id="empty" hidden>Нет демонов</p>
 <output aria-live="polite"></output>
 </main>
 <script id="initial" type="application/json"><!--snapshot--></script>
