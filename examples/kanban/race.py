@@ -1,9 +1,12 @@
 """Three independent clients submitting from a single snapshot. Isolated boards only."""
 import asyncio
+import os
 import sys
 from playwright.async_api import async_playwright, expect
 
 BASE = "http://127.0.0.1:18974/" if "--plan300" in sys.argv else "http://127.0.0.1:18973/"
+if "BOARD_PORT" in os.environ:
+    BASE = f"http://127.0.0.1:{int(os.environ['BOARD_PORT'])}/"
 
 
 async def main():

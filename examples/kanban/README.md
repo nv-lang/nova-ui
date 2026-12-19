@@ -27,6 +27,31 @@ copy, compiles task.alula.md and checks exact JSON equality with the fixture.
 The source checkouts remain unchanged. Keep the working directory on restart.
 A new stage starts a new board. Never share a stage between writers.
 
+## Two decision tables
+
+Task decides the destination of a card. BoardInteraction decides whether
+the browser may begin, cancel or submit a move, open a dialog, poll or
+filter. It also selects the response to a server reply or loss of contact.
+The host retains the current phase, performs I/O and controls DOM nodes.
+See the [capability table](../../docs/alula-capabilities.ru.md) and
+[interaction source](interaction.alula.md). Use alula-js af01e8d or a
+compatible revision supporting enum inequality and disjunction. The two
+tables were tested together with Alula 0.34.1.
+
+Set BOARD_PORT in both shells before building to select an isolated port.
+With the build variables still set, use a writable scratch directory and
+the same STAGE as the running test server. Run from examples/kanban.
+
+```sh
+TMPDIR=/absolute/scratch/path node verify_interaction.mjs "$STAGE"
+BOARD_PORT=18975 python verify_policy.py
+```
+
+The first test compares all 33 UI decisions against both Node and the
+native CLI. The second uses Playwright, intercepts writes in the browser,
+simulates a failed write and changes one downloaded rule without changing
+the client module. Set BOARD_PORT to the test server port for that test.
+
 ## Experimental board with D511, D512 and D513
 
 Use an Oracle build with all three features on PATH and the same Alula

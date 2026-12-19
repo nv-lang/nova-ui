@@ -1,10 +1,13 @@
 """Run against an isolated fresh board, then again with --restarted."""
+import os
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 experimental = "--plan300" in sys.argv
 url = "http://127.0.0.1:18974/" if experimental else "http://127.0.0.1:18972/"
+if "BOARD_PORT" in os.environ:
+    url = f"http://127.0.0.1:{int(os.environ['BOARD_PORT'])}/"
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
     a, b = browser.new_page(), browser.new_page(viewport={"width":390,"height":844})
