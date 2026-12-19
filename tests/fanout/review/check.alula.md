@@ -8,18 +8,11 @@
 One preliminary check of a Kanban card, made by a nested machine: the
 host asks an agent whether the card is ready for the lane. The word of
 the agent is read strictly: only `yes` approves; `no` is a vote against,
-and a text that is neither is not a consent. A lost connection is
+and a text that is neither is not a consent: the fork `Classify` returns
+it as the refusal `FormNotFixed` with the code `unclear`. A lost connection is
 returned as `ConnectionLost`; any other failure of the agent is returned
 as `NoResult`, the code is not guessed. The machine writes nothing on the
 board: it only returns the word of the agent.
-
-## Types
-
-```
-type CheckWord enum
-  | Yes
-  | No
-```
 
 ## Input
 
@@ -62,7 +55,6 @@ type CheckWord enum
 | Event | Condition | Actions | To |
 |---|---|---|---|
 | response(word) |  | agent_text = word | Classify |
-| failure(reason in [FailCode.FormNotFixed]) |  | stop_reason = "unclear"<br>journal("check_unclear", reviewer: reviewer, word: text(reason)) | Halted |
 | failure(reason in [FailCode.ConnectionLost]) |  | stop_reason = "lost"<br>journal("check_inspector_failed", reviewer: reviewer, code: "connection_lost") | Halted |
 | failure(reason) |  | stop_reason = "other"<br>journal("check_inspector_failed", reviewer: reviewer, code: text(reason)) | Halted |
 
@@ -93,6 +85,7 @@ type CheckWord enum
 | Done | true | Response(require(agent_text)) |
 | Halted | stop_reason == "voted_no" | Refusal(FailCode.ModelRefused, "voted_no") |
 | Halted | stop_reason == "unclear" | Refusal(FailCode.FormNotFixed, "unclear") |
+
 | Halted | stop_reason == "lost" | Refusal(FailCode.ConnectionLost, "connection_lost") |
 | Halted | true | Refusal(FailCode.NoResult, "failed") |
 | Errored | true | Refusal(FailCode.NoResult, "defect of the check") |

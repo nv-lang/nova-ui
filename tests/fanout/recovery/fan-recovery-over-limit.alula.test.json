@@ -1,0 +1,27 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "recovery: a group of five over the limit of two; two are open, three wait, each answer frees one place",
+  "start_at": 1000,
+  "steps": [
+    { "do": "feed", "event": { "kind": "start", "request": "up-1", "input": { "order": ["a", "b", "c", "d", "e"] } },
+      "expect": { "state": "Lenses", "open": ["a-1", "b-1"], "sent": ["a-1", "b-1"], "queue": [], "outcome": "none",
+        "data": { "to_send": ["c", "d", "e"], "answered": [], "lost": [] } },
+      "also": { "a-1": { "state": "Ask", "open": ["agent-1"], "sent": ["agent-1"] }, "b-1": { "state": "Ask", "open": ["agent-1"] } } },
+    { "do": "feed", "event": { "kind": "answer", "request": "agent-1", "input": "ra" }, "on": "a-1" },
+    { "do": "pump",
+      "expect": { "state": "Lenses", "open": ["b-1", "c-1"], "sent": ["a-1", "b-1", "c-1"],
+        "journal": [{ "code": "lens_answered", "params": { "party": "a", "answer": "ra" } }],
+        "data": { "to_send": ["d", "e"], "answered": ["a"] } } },
+    { "do": "feed", "event": { "kind": "answer", "request": "agent-1", "input": "rb" }, "on": "b-1" },
+    { "do": "feed", "event": { "kind": "answer", "request": "agent-1", "input": "rc" }, "on": "c-1" },
+    { "do": "pump",
+      "expect": { "state": "Lenses", "open": ["d-1", "e-1"], "sent": ["a-1", "b-1", "c-1", "d-1", "e-1"],
+        "data": { "to_send": [], "answered": ["a", "b", "c"] } } },
+    { "do": "feed", "event": { "kind": "answer", "request": "agent-1", "input": "rd" }, "on": "d-1" },
+    { "do": "feed", "event": { "kind": "answer", "request": "agent-1", "input": "re" }, "on": "e-1" },
+    { "do": "pump",
+      "expect": { "state": "Done", "open": [], "queue": [], "outcome": "answer:[\"a\",\"b\",\"c\",\"d\",\"e\"]",
+        "data": { "answered": ["a", "b", "c", "d", "e"], "lost": [] } } }
+  ]
+}
