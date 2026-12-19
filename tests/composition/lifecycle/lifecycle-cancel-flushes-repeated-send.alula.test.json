@@ -1,0 +1,199 @@
+{
+  "kind": "test",
+  "machine": "caller",
+  "name": "characteristic of 0.34.1, not a norm: the request was sent, the parent restarted and queued its repeat, then is cancelled: the repeat goes out inside the step of the cancel (request_repeated before signal_passed), the child ignores it",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "accept",
+      "expect": {
+        "state": "Call",
+        "open": [
+          "callee-1"
+        ],
+        "sent": [],
+        "queue": [
+          "send callee-1"
+        ]
+      },
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "task": "t"
+        }
+      }
+    },
+    {
+      "do": "dispatch",
+      "expect": {
+        "state": "Call",
+        "open": [
+          "callee-1"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "queue": [],
+        "journal": []
+      }
+    },
+    {
+      "do": "restart",
+      "expect": {
+        "state": "Call",
+        "open": [
+          "callee-1"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "queue": [
+          "send callee-1"
+        ],
+        "journal": []
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "signal",
+        "name": "cancel_request",
+        "input": "up-1"
+      },
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "open": [],
+        "queue": [
+          "in failure"
+        ],
+        "sent": [
+          "callee-1",
+          "callee-1"
+        ],
+        "cancelled": [
+          "callee-1"
+        ],
+        "journal": [
+          {
+            "code": "request_cancelled",
+            "params": {
+              "request": "up-1",
+              "event": "input-4"
+            }
+          },
+          {
+            "code": "signal_ordered",
+            "params": {
+              "signal": "cancel",
+              "request": "callee-1"
+            }
+          },
+          {
+            "code": "request_repeated",
+            "params": {
+              "attempt": "1"
+            }
+          },
+          {
+            "code": "signal_passed",
+            "params": {
+              "signal": "cancel",
+              "request": "callee-1"
+            }
+          }
+        ]
+      },
+      "also": {
+        "callee-1": {
+          "state": "Halted",
+          "outcome": "refusal:Cancelled",
+          "open": [],
+          "queue": [],
+          "sent": [
+            "agent-1"
+          ],
+          "cancelled": [
+            "agent-1"
+          ],
+          "journal": [
+            {
+              "code": "request_cancelled",
+              "params": {
+                "request": "callee-1",
+                "event": "input-3"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "dispatch",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "open": [],
+        "queue": [
+          "in failure"
+        ],
+        "sent": [
+          "callee-1",
+          "callee-1"
+        ],
+        "cancelled": [
+          "callee-1"
+        ],
+        "journal": []
+      },
+      "also": {
+        "callee-1": {
+          "state": "Halted",
+          "outcome": "refusal:Cancelled",
+          "open": [],
+          "queue": [],
+          "sent": [
+            "agent-1"
+          ],
+          "cancelled": [
+            "agent-1"
+          ],
+          "journal": []
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "open": [],
+        "queue": [],
+        "sent": [
+          "callee-1",
+          "callee-1"
+        ],
+        "cancelled": [
+          "callee-1"
+        ],
+        "journal": []
+      },
+      "also": {
+        "callee-1": {
+          "state": "Halted",
+          "outcome": "refusal:Cancelled",
+          "open": [],
+          "queue": [],
+          "sent": [
+            "agent-1"
+          ],
+          "cancelled": [
+            "agent-1"
+          ],
+          "journal": []
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "kind": "test",
+  "machine": "caller",
+  "name": "lifecycle: the parent restarts in the window between the commit and the send and is cancelled before the dispatch: the waiting send is not repeated, the dispatch after the cancel sends nothing",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "accept",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "task": "t"
+        }
+      },
+      "expect": {
+        "state": "Call",
+        "open": [
+          "callee-1"
+        ],
+        "sent": [],
+        "queue": [
+          "send callee-1"
+        ]
+      }
+    },
+    {
+      "do": "restart",
+      "expect": {
+        "state": "Call",
+        "open": [
+          "callee-1"
+        ],
+        "sent": [],
+        "queue": [
+          "send callee-1"
+        ],
+        "journal": []
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "signal",
+        "name": "cancel_request",
+        "input": "up-1"
+      },
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "open": [],
+        "queue": [
+          "in failure"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "cancelled": [
+          "callee-1"
+        ],
+        "journal": [
+          {
+            "code": "request_cancelled",
+            "params": {
+              "request": "up-1",
+              "event": "input-4"
+            }
+          },
+          {
+            "code": "signal_ordered",
+            "params": {
+              "signal": "cancel",
+              "request": "callee-1"
+            }
+          },
+          {
+            "code": "signal_passed",
+            "params": {
+              "signal": "cancel",
+              "request": "callee-1"
+            }
+          }
+        ]
+      },
+      "also": {
+        "callee-1": {
+          "state": "Halted",
+          "outcome": "refusal:Cancelled",
+          "open": [],
+          "queue": [],
+          "sent": [
+            "agent-1"
+          ],
+          "cancelled": [
+            "agent-1"
+          ],
+          "journal": [
+            {
+              "code": "request_cancelled",
+              "params": {
+                "request": "callee-1",
+                "event": "input-3"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "dispatch",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "open": [],
+        "queue": [
+          "in failure"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "cancelled": [
+          "callee-1"
+        ],
+        "journal": []
+      },
+      "also": {
+        "callee-1": {
+          "state": "Halted",
+          "outcome": "refusal:Cancelled",
+          "open": [],
+          "queue": [],
+          "sent": [
+            "agent-1"
+          ],
+          "cancelled": [
+            "agent-1"
+          ],
+          "journal": []
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "open": [],
+        "queue": [],
+        "sent": [
+          "callee-1"
+        ],
+        "cancelled": [
+          "callee-1"
+        ],
+        "journal": []
+      },
+      "also": {
+        "callee-1": {
+          "state": "Halted",
+          "outcome": "refusal:Cancelled",
+          "open": [],
+          "queue": [],
+          "sent": [
+            "agent-1"
+          ],
+          "cancelled": [
+            "agent-1"
+          ],
+          "journal": []
+        }
+      }
+    }
+  ]
+}
