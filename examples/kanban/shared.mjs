@@ -17,6 +17,7 @@ async function request(path, body) {
   const res = await fetch(path, body === undefined ? {} : {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
   })
+  if (res.status === 409 && path.endsWith('/extend')) throw new Error('Срок уже изменился или продление недоступно')
   if (!res.ok && res.status !== 409) throw new Error('Запрос не выполнен')
   return res.json()
 }
@@ -86,6 +87,15 @@ function draw(view) {
         button(text, () => act(async () => {
           await request('/approvals/' + entry.id + '/' + signal,{})
         }))))
+      const deadline = view.deadlines?.[entry.id]
+      if (deadline !== undefined) {
+        const time = typeof deadline === 'number' ? deadline : deadline.deadline
+        const timerRev = typeof deadline === 'number' ? 1 : deadline.timer_rev
+        label.textContent += ' · до ' + new Date(time).toLocaleTimeString('ru-RU')
+        row.append(button('Продлить на минуту', () => act(async () => {
+          await request('/approvals/' + entry.id + '/extend', {timer_rev:timerRev, ttl_ms:60000})
+        })))
+      }
     }
     return row
   }))
@@ -94,7 +104,7 @@ function draw(view) {
 async function refresh(background = false) {
   const view = await request('/approvals')
   if (background && busy) return
-  const next = JSON.stringify([view.board,view.entries])
+  const next = JSON.stringify([view.board,view.entries,view.deadlines])
   if (next !== rendered) {
     draw(view)
     rendered = next

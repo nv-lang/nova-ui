@@ -185,7 +185,9 @@ try {
   const interrupted = await propose(2, 2, 'Start')
   await stopHost()
   const disk = JSON.parse(await readFile(snapshot, 'utf8'))
-  disk.deadlines[interrupted.id] = Date.now() - 1
+  const previousDeadline = disk.deadlines[interrupted.id]
+  disk.deadlines[interrupted.id] = typeof previousDeadline === 'number' ? Date.now() - 1
+    : {...previousDeadline, deadline: Date.now() - 1}
   await writeFile(snapshot, JSON.stringify(disk))
   await startHost()
   const recovered = await expired(interrupted)
@@ -208,6 +210,40 @@ try {
     assert.deepEqual(reread.native[interrupted.id], ended)
     console.log('Native waiting snapshot, expiry journal and terminal receipt survived restart')
   }
+  await stopHost()
+  await startHost(1500)
+  const extended = await propose(2, 1, 'Start')
+  const path = `/${extended.id}/extend`
+  const original = await request('', [200])
+  const first = original.deadlines[extended.id]
+  assert.equal(first.timer_rev, 1)
+  const beforeExtend = JSON.parse(await readFile(snapshot, 'utf8'))
+  await request(path, [400], {timer_rev:first.timer_rev, ttl_ms:0})
+  await request(path, [409], {timer_rev:first.timer_rev, ttl_ms:1})
+  const competitors = await Promise.all([1, 2].map(() =>
+    request(path, [200, 409], {timer_rev:first.timer_rev, ttl_ms:5000})))
+  assert.equal(competitors.filter(result => result.timer_rev === 2).length, 1)
+  const afterExtend = JSON.parse(await readFile(snapshot, 'utf8'))
+  const nextDeadline = afterExtend.deadlines[extended.id]
+  assert.equal(nextDeadline.timer_rev, 2)
+  assert.ok(nextDeadline.deadline > first.deadline)
+  assert.deepEqual(afterExtend.entries, beforeExtend.entries)
+  assert.deepEqual(afterExtend.native, beforeExtend.native)
+  assert.deepEqual(afterExtend.board, beforeExtend.board)
+  await request(path, [409], {timer_rev: first.timer_rev, ttl_ms:10000})
+  await delay(Math.max(0, first.deadline - Date.now()) + 100)
+  const between = await request('', [200])
+  assert.equal(between.entries.find(entry => entry.id === extended.id).status, 'pending')
+  assert.deepEqual(between.deadlines[extended.id], nextDeadline)
+
+  await stopHost()
+  await startHost()
+  const restored = await request('', [200])
+  assert.deepEqual(restored.deadlines[extended.id], nextDeadline)
+  const finalReceipt = await expired(extended)
+  assert.deepEqual(await settle(extended, 'confirm', [409]), finalReceipt)
+  await request(path, [409], {timer_rev: nextDeadline.timer_rev, ttl_ms:10000})
+  console.log('Same approval extended, stale revision rejected, new deadline survived restart')
   console.log('Background expiry and expired deadline recovery OK')
   console.log('Shared approvals, moves, conflicts, cancellation, rollback and restart OK')
 } finally {
