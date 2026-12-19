@@ -169,6 +169,7 @@ function settle(id, requested) {
 
 function extend(id, input) {
   if (!Number.isSafeInteger(input.ttl_ms) || input.ttl_ms <= 0 || input.ttl_ms > 86400000) return {code:400, body:{}}
+  if (receipts[id]?.signal === 'expiry') return receipts[id]
   const limit = terms(id)
   if (!Number.isSafeInteger(id) || id < 1 || !limit ||
       store.snapshot().entries[id - 1]?.status !== 'pending') return {code:409, body:{}}

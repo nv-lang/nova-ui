@@ -242,7 +242,7 @@ try {
   assert.deepEqual(restored.deadlines[extended.id], nextDeadline)
   const finalReceipt = await expired(extended)
   assert.deepEqual(await settle(extended, 'confirm', [409]), finalReceipt)
-  await request(path, [409], {timer_rev: nextDeadline.timer_rev, ttl_ms:10000})
+  assert.deepEqual(await request(path, [409], {timer_rev: nextDeadline.timer_rev, ttl_ms:10000}), finalReceipt)
   console.log('Same approval extended, stale revision rejected, new deadline survived restart')
   console.log('Background expiry and expired deadline recovery OK')
   console.log('Shared approvals, moves, conflicts, cancellation, rollback and restart OK')
