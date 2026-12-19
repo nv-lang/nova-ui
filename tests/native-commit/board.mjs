@@ -63,31 +63,40 @@ export async function openBoard(alulaDir, dir) {
   }
 
   return {
-    propose: () => call(base, 'POST', '/approvals', {revision: 0, card: 0, event: 'Start'}),
+    propose: (card = 0, revision = 0, event = 'Start') =>
+      call(base, 'POST', '/approvals', {revision, card, event}),
     // Sent as a raw request so the reply can be cut off between its headers and its body.
     confirm(id, lose = false) {
-      return new Promise((ok, fail) => {
-        const req = request(`${base}/approvals/${id}/confirm`, {
-          method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS),
-          headers: {'Content-Type': 'application/json'}
-        }, res => {
-          if (res.statusCode !== 200) return req.destroy(new Error(`confirm answered ${res.statusCode}`))
-          if (lose) return res.destroy(), ok(undefined)
-          let body = ''
-          res.setEncoding('utf8')
-          res.on('data', chunk => (body += chunk))
-          res.on('error', fail)
-          res.on('end', () => {
-            try {
-              ok(JSON.parse(body))
-            } catch (err) { fail(err) }
-          })
-        })
-        req.on('error', fail)
-        req.end('{}')
-      });
+      return exchange(id, lose, [200]).then(settled => (lose ? undefined : settled.body))
+    },
+    // A concurrent confirm may lose to another card, so a conflict is an answer and not a failure.
+    async settle(id, lose = false) {
+      return exchange(id, lose, [200, 409])
     },
     state: () => call(base, 'GET', '/approvals'),
     stop,
+  }
+
+  function exchange(id, lose, codes) {
+    return new Promise((ok, fail) => {
+      const req = request(`${base}/approvals/${id}/confirm`, {
+        method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: {'Content-Type': 'application/json'}
+      }, res => {
+        if (!codes.includes(res.statusCode)) return req.destroy(new Error(`confirm answered ${res.statusCode}`))
+        if (lose) return res.destroy(), ok(undefined)
+        let body = ''
+        res.setEncoding('utf8')
+        res.on('data', chunk => (body += chunk))
+        res.on('error', fail)
+        res.on('end', () => {
+          try {
+            ok({code: res.statusCode, body: JSON.parse(body)})
+          } catch (err) { fail(err) }
+        })
+      })
+      req.on('error', fail)
+      req.end('{}')
+    })
   }
 }
