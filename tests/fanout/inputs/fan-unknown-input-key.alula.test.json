@@ -1,0 +1,47 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "an unknown input key is accepted in silence: the state is the one of the valid input (raw fan 0.34.1)",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "a"
+          ],
+          "zzz": 1
+        }
+      },
+      "expect": {
+        "state": "Lenses",
+        "open": [
+          "a-1"
+        ],
+        "sent": [
+          "a-1"
+        ],
+        "data": {
+          "order": [
+            "a"
+          ],
+          "to_send": [],
+          "answered": [],
+          "lost": [],
+          "lenses": {
+            "a": {
+              "$record": "Lens",
+              "fields": {
+                "name": "a",
+                "attempt": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

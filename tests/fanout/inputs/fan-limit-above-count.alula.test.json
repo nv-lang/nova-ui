@@ -1,0 +1,38 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "the limit is 3, two elements: two requests at once, nothing waits, no third place",
+  "start_at": 1000,
+  "params": {
+    "проект.предел": 3
+  },
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "expect": {
+        "state": "Lenses",
+        "open": [
+          "a-1",
+          "b-1"
+        ],
+        "sent": [
+          "a-1",
+          "b-1"
+        ],
+        "data": {
+          "to_send": []
+        }
+      }
+    }
+  ]
+}

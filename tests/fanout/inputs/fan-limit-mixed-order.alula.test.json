@@ -1,0 +1,74 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "the limit is 2, five elements with a permutation: two open, the freed places take the list order",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "e",
+            "d",
+            "c",
+            "b",
+            "a"
+          ]
+        }
+      },
+      "expect": {
+        "state": "Lenses",
+        "open": [
+          "e-1",
+          "d-1"
+        ],
+        "sent": [
+          "e-1",
+          "d-1"
+        ],
+        "data": {
+          "to_send": [
+            "c",
+            "b",
+            "a"
+          ]
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "rd"
+      },
+      "on": "d-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "open": [
+          "e-1",
+          "c-1"
+        ],
+        "sent": [
+          "e-1",
+          "d-1",
+          "c-1"
+        ],
+        "data": {
+          "to_send": [
+            "b",
+            "a"
+          ],
+          "answered": [
+            "d"
+          ]
+        }
+      }
+    }
+  ]
+}

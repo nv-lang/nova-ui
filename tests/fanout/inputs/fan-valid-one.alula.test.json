@@ -1,0 +1,46 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "control: one id",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "a"
+          ]
+        }
+      },
+      "expect": {
+        "state": "Lenses",
+        "open": [
+          "a-1"
+        ],
+        "sent": [
+          "a-1"
+        ],
+        "data": {
+          "order": [
+            "a"
+          ],
+          "to_send": [],
+          "answered": [],
+          "lost": [],
+          "lenses": {
+            "a": {
+              "$record": "Lens",
+              "fields": {
+                "name": "a",
+                "attempt": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

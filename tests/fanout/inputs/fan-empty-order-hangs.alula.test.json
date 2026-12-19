@@ -1,0 +1,86 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "empty order: nothing is sent, the machine stays in Lenses without an outcome (raw fan 0.34.1)",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": []
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Lenses",
+        "outcome": "none",
+        "open": [],
+        "sent": [],
+        "journal": [],
+        "data": {
+          "order": [],
+          "to_send": [],
+          "answered": [],
+          "lost": [],
+          "lenses": {}
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Lenses",
+        "outcome": "none",
+        "open": [],
+        "sent": [],
+        "journal": [],
+        "data": {
+          "order": [],
+          "to_send": [],
+          "answered": [],
+          "lost": [],
+          "lenses": {}
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Lenses",
+        "outcome": "none",
+        "open": [],
+        "sent": [],
+        "journal": [],
+        "data": {
+          "order": [],
+          "to_send": [],
+          "answered": [],
+          "lost": [],
+          "lenses": {}
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Lenses",
+        "outcome": "none",
+        "open": [],
+        "sent": [],
+        "journal": [],
+        "data": {
+          "order": [],
+          "to_send": [],
+          "answered": [],
+          "lost": [],
+          "lenses": {}
+        }
+      }
+    }
+  ]
+}

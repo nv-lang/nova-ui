@@ -1,0 +1,104 @@
+{
+  "kind": "test",
+  "machine": "fan",
+  "name": "order c,a,b; the answers a, c, b: the result follows the answers, not the order",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "order": [
+            "c",
+            "a",
+            "b"
+          ]
+        }
+      },
+      "expect": {
+        "state": "Lenses",
+        "open": [
+          "c-1",
+          "a-1"
+        ],
+        "sent": [
+          "c-1",
+          "a-1"
+        ],
+        "data": {
+          "to_send": [
+            "b"
+          ],
+          "answered": []
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "ra"
+      },
+      "on": "a-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Lenses",
+        "open": [
+          "c-1",
+          "b-1"
+        ],
+        "sent": [
+          "c-1",
+          "a-1",
+          "b-1"
+        ],
+        "data": {
+          "to_send": [],
+          "answered": [
+            "a"
+          ],
+          "lost": []
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "rc"
+      },
+      "on": "c-1"
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "rb"
+      },
+      "on": "b-1"
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Done",
+        "open": [],
+        "data": {
+          "answered": [
+            "a",
+            "c",
+            "b"
+          ],
+          "lost": []
+        },
+        "outcome": "answer:[\"a\",\"c\",\"b\"]"
+      }
+    }
+  ]
+}
