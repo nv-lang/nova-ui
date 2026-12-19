@@ -1,0 +1,2 @@
+native-commit/worker/* text eol=lf
+executor-boundary/*.md text eol=lf
