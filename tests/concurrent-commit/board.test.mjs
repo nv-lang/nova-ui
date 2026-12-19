@@ -13,8 +13,11 @@ function onDisk(file) {
   return {content: readFileSync(file, 'utf8'), ino: String(ino), mtimeNs: String(mtimeNs), size: String(size)}
 }
 
-/** Two cards settle against the same revision; whichever confirm the host takes first wins. */
-async function race(t, lose) {
+/**
+ * Two cards settle against the same revision; whichever confirm the host takes first wins.
+ * `reverse` sends the confirmations in the opposite order, so either card can be the one sent first.
+ */
+async function race(t, lose, reverse) {
   const dir = mkdtempSync(join(tmpdir(), 'concurrent-commit-board-'))
   const file = resolve(dir, 'approvals.json')
   let board
@@ -22,36 +25,38 @@ async function race(t, lose) {
   t.after(() => rmSync(dir, {recursive: true, force: true}))
   try {
     board = await openBoard(alulaDir, dir)
-    const first = await board.propose(0)
-    const second = await board.propose(1)
-    assert.deepEqual(first, {id:1, revision:0, card:0, event:'Start', status:'pending'})
-    assert.deepEqual(second, {id:2, revision:0, card:1, event:'Start', status:'pending'})
+    const cards = [0, 1]
+    const proposals = [await board.propose(0), await board.propose(1)]
+    assert.deepEqual(proposals, cards.map(card => ({id: card + 1, revision: 0, card, event: 'Start', status: 'pending'})))
     assert.equal((await board.state()).board.revision, 0)
 
+    // Promise.all answers in launch order, whichever card that is; each answer is matched by proposal id.
+    const launch = reverse ? proposals.slice().reverse() : proposals
+
     // Both confirmations race; the loser is answered with a conflict instead of moving the board.
-    const answers = await Promise.all([board.settle(first.id, lose), board.settle(second.id, lose)])
+    const answers = await Promise.all(launch.map(({id}) => board.settle(id, lose)))
     if (lose) assert.deepEqual(answers, [undefined, undefined])
     const settled = onDisk(file)
     const receipts = JSON.parse(settled.content).receipts
     assert.deepEqual(Object.keys(receipts).sort(), ['1', '2'])
-    const winner = receipts[1].code === 200 ? 0 : 1
-    const loser = 1 - winner
-    if (!lose) {
-      assert.equal(answers[winner].code, 200)
-      assert.equal(answers[loser].code, 409)
-    }
-    for (const [id, answer] of [[first.id, answers[0]], [second.id, answers[1]]]) {
+    const winner = receipts[1].code === 200 ? 1 : 2
+    const loser = 3 - winner
+    t.diagnostic(`${reverse ? 'reverse' : 'forward'} launch, lost=${lose}: card ${winner - 1} won`)
+    launch.forEach(({id}, at) => {
       const receipt = receipts[id]
       assert.equal(receipt.signal, 'confirm')
-      if (answer) assert.deepEqual(answer, {code: receipt.code, body: receipt.body})
-    }
-    const won = receipts[winner + 1]
+      // Every receipt answers the proposal it was stored for.
+      assert.equal(receipt.body.id, id)
+      assert.equal(receipt.body.card, id - 1)
+      if (answers[at]) assert.deepEqual(answers[at], {code: receipt.code, body: receipt.body})
+    })
+    const won = receipts[winner]
     assert.equal(won.code, 200)
     assert.equal(won.body.status, 'approved')
     assert.equal(won.body.board.revision, 1)
-    assert.equal(won.body.board.phases[winner], 'InProgress')
-    assert.equal(won.body.board.phases[loser], 'Todo')
-    const lost = receipts[loser + 1]
+    assert.equal(won.body.board.phases[winner - 1], 'InProgress')
+    assert.equal(won.body.board.phases[loser - 1], 'Todo')
+    const lost = receipts[loser]
     assert.equal(lost.code, 409)
     assert.equal(lost.body.status, 'conflict')
     assert.deepEqual(lost.body.board, won.body.board)
@@ -60,28 +65,25 @@ async function race(t, lose) {
 
     // A restart on the same directory replays both stored receipts instead of writing again.
     board = await openBoard(alulaDir, dir)
-    const replay = await Promise.all([board.settle(first.id), board.settle(second.id)])
-    assert.deepEqual(replay, [
-      {code: won.code, body: won.body},
-      {code: lost.code, body: lost.body}
-    ])
-    assert.deepEqual(await board.confirm(winner + 1), won.body)
-    await assert.rejects(board.confirm(loser + 1), /confirm answered 409/)
+    const replay = await Promise.all(launch.map(({id}) => board.settle(id)))
+    launch.forEach(({id}, at) => assert.deepEqual(replay[at], {code: receipts[id].code, body: receipts[id].body}))
+    assert.deepEqual(await board.confirm(winner), won.body)
+    await assert.rejects(board.confirm(loser), /confirm answered 409/)
     const state = await board.state()
     assert.deepEqual(state.board, won.body.board)
-    assert.deepEqual(state.entries.map(entry => entry.status), winner === 0 ? ['approved', 'conflict'] : ['conflict', 'approved'])
+    assert.deepEqual(state.entries.map(entry => entry.status), proposals.map(({id}) => receipts[id].body.status))
     assert.deepEqual(onDisk(file), settled)
   } finally {
     await board?.stop()
   }
 }
 
-test('two cards settle concurrently and both receipts replay after a restart', {
-  skip: !alulaDir && 'set ALULA_JS',
-  timeout: 120_000
-}, async t => race(t, false))
+for (const lose of [false, true]) {
+  for (const reverse of [false, true]) {
+    test(`${lose ? 'lost' : 'read'} concurrent receipts replay after a restart (${reverse ? 'reverse' : 'forward'} launch)`, {
+      skip: !alulaDir && 'set ALULA_JS',
+      timeout: 120_000
+    }, async t => race(t, lose, reverse))
+  }
+}
 
-test('two lost concurrent receipts replay from disk after a restart', {
-  skip: !alulaDir && 'set ALULA_JS',
-  timeout: 120_000
-}, async t => race(t, true))
