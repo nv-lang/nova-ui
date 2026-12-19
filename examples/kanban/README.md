@@ -55,3 +55,25 @@ One revision covers the entire board. Titles and event names are fixed.
 Only phases and revision persist. The browser runs the Kanban subset of
 Alula. This example uses explicit child arrays and an ES module. It requires
 none of the proposed plan 300 language extensions.
+
+## Three simultaneous clients
+
+Use an isolated, freshly built stage without board.state. The race test
+uses loopback port 18973 so the interactive board on 18972 can stay open.
+Run from the nova-ui repository with the Linux build environment loaded.
+
+```sh
+(
+    cd "$STAGE"
+    sed -i 's/18972/18973/g' src/board.nv
+    nova build --toolchain clang src/board.nv -o race
+    ./race
+)
+# From another shell in the repository:
+python examples/kanban/race.py
+```
+
+The test holds three independent browser requests until all three have
+read revision zero. It expects one accepted command, two conflicts, a
+single revision increment and identical card locations on all clients.
+The winning command may differ across runs.
