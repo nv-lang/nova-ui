@@ -1,6 +1,7 @@
 // Usage: node examples/kanban/verify_shared.mjs ALULA_JS
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
+import {request as httpRequest} from 'node:http'
 import {once} from 'node:events'
 import {mkdir, mkdtemp, readFile, writeFile, rename, rm} from 'node:fs/promises'
 import {createServer} from 'node:net'
@@ -133,7 +134,26 @@ try {
   }
   await checkState(initial, [move, stale, {...abandoned, status: 'cancelled'}])
 
+  // Lose the receipt after the server has committed, before the client reads it.
+  const firstAttempt = httpRequest(base + '/' + move.id + '/confirm', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    signal: AbortSignal.timeout(5000)
+  })
+  const response = once(firstAttempt, 'response')
+  firstAttempt.end('{}')
+  const [unread] = await response
+  unread.destroy()
+  assert.equal(unread.statusCode, 200)
+  await stopHost()
+  const committed = await readFile(snapshot, 'utf8')
+  const saved = JSON.parse(committed)
+  assert.equal(saved.board.revision, 1)
+  assert.equal(saved.receipts[move.id].signal, 'confirm')
+  await startHost()
   const approved = await settle(move, 'confirm')
+  assert.deepEqual(approved, saved.receipts[move.id].body)
+  assert.equal(await readFile(snapshot, 'utf8'), committed)
+  console.log('Lost confirmation body recovered after restart without changing the snapshot')
   checkResult(approved, move, 'approved')
   const moved = {revision: 1, phases: ['InProgress', ...initial.phases.slice(1)]}
   await checkState(moved, [{...move, status: 'approved'}, stale, {...abandoned, status: 'cancelled'}])
