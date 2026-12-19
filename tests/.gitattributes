@@ -1,3 +1,4 @@
 native-commit/worker/* text eol=lf
 executor-boundary/*.md text eol=lf
 concurrent-commit/machine/*.md text eol=lf
+composition/** text eol=lf

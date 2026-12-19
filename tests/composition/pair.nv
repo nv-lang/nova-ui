@@ -1,0 +1,86 @@
+module alula.pair
+
+import std.fs.{Fs, Path, read}
+import std.io.{stdout}
+import std.text
+import alula.machine.{load_host}
+import alula.machine_run.{load_alula_machine, AlulaMachine, AlulaState, child_start, call_reply}
+import alula.engine.{Incoming, EventKind, MemoryWorld, memory_journal, memory_store, memory_time, memory_link, start_engine, resume_engine, Snapshot}
+
+fn file(name str) Fs -> str => read(Path.from_bytes(name.bytes())).unwrap().to_str().unwrap()
+
+fn emit(line str) Io -> () {
+    mut o = stdout()
+    ro n = o.write("${line}\n".bytes())
+}
+
+fn restore(mut world MemoryWorld, prefix str, id str) Fs -> () {
+    world.snapshots.insert(id, Snapshot { step: file("${prefix}.step").to_int().unwrap(), data: file("${prefix}.snapshot") })
+    for line in file("${prefix}.history").split("\n") {
+        if line != "" { world.journal.push(line) }
+    }
+}
+
+fn dump(world MemoryWorld, prefix str, id str) Io -> () {
+    ro snap = world.snapshots.get(id).unwrap()
+    emit("${prefix}S${snap.data}")
+    for line in world.journal { emit("${prefix}J${line}") }
+    for r in world.sent { emit("${prefix}R${r.id} ${r.input}") }
+}
+
+// Every process handles one operation. The host keeps the two journals separate.
+fn main() Fs Io -> () {
+    ro registry = load_host(file("registry.md"), file("journal.md")).unwrap()
+    ro parent = load_alula_machine(file("approver.alula.json"), registry).unwrap()
+    ro child = load_alula_machine(file("commit.alula.json"), registry).unwrap()
+    ro id = file("instance")
+    ro action = file("action")
+    ro now = file("now").to_int().unwrap()
+    ro input = file("input")
+    mut p = MemoryWorld.at(now)
+    mut c = MemoryWorld.at(now)
+    if action == "start" {
+        with Journal = memory_journal(p), Store = memory_store(p), Link = memory_link(p), Time = memory_time(p) {
+            mut first = start_engine[AlulaState, AlulaMachine](parent, id)
+            first.feed(Incoming.signal("start", input))
+        }
+        dump(p, "P", id)
+    } else if action == "confirm" || action == "cancel" {
+        restore(p, "P", id)
+        with Journal = memory_journal(p), Store = memory_store(p), Link = memory_link(p), Time = memory_time(p) {
+            mut gate = resume_engine[AlulaState, AlulaMachine](parent, id).unwrap()
+            gate.feed(Incoming.signal(action, ""))
+        }
+        dump(p, "P", id)
+        for req in p.sent {
+            with Journal = memory_journal(c), Store = memory_store(c), Link = memory_link(c), Time = memory_time(c) {
+                ro run = child_start(child, id, "commit", req)
+            }
+            dump(c, "C", "${id}/${req.id}")
+        }
+    } else {
+        ro call_id = file("call")
+        ro kid = "${id}/${call_id}"
+        restore(c, "C", kid)
+        with Journal = memory_journal(c), Store = memory_store(c), Link = memory_link(c), Time = memory_time(c) {
+            mut running = resume_engine[AlulaState, AlulaMachine](child, kid).unwrap()
+            if action == "answer" {
+                running.feed(Incoming.incoming(EventKind.Answered, "receipt", Some(file("request")), input))
+            } else if action == "pump" {
+                ro n = running.pump()
+            } else if action == "relay" {
+                ro reply = call_reply(call_id, running.outcome()).unwrap()
+                p.deliver(reply)
+            }
+        }
+        dump(c, "C", kid)
+        if action == "relay" {
+            restore(p, "P", id)
+            with Journal = memory_journal(p), Store = memory_store(p), Link = memory_link(p), Time = memory_time(p) {
+                mut waiting = resume_engine[AlulaState, AlulaMachine](parent, id).unwrap()
+                ro count = waiting.pump()
+            }
+            dump(p, "P", id)
+        }
+    }
+}
