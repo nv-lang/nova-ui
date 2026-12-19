@@ -86,52 +86,96 @@ createServer(async (req, res) => {
     return send(res, 400, {})
   }
 
-  // No await between checking the address, applying the step and replacing the file.
+  try {
+    const answer = route ? settle(Number(route[1]), route[2]) : propose(input)
+    scheduleExpiry()
+    send(res, answer.code, answer.body)
+  } catch (err) {
+    send(res, err instanceof TypeError ? 400 : 503, {})
+  }
+}).listen(Number(port), '127.0.0.1', () => {
+  scheduleExpiry()
+  console.log('Approval host ready')
+})
+
+function commit(change) {
   const before = snapshot()
   try {
-    const id = route && Number(route[1])
-    const signal = route && route[2]
-    const prior = id && receipts[id]
-    if (prior) {
-      return prior.signal === signal ? send(res, prior.code, prior.body) : send(res, 409, {})
-    }
-    let result
-    let code = route ? 200 : 201
-    if (!route) {
-      if (!Number.isSafeInteger(input.card) || !board.phases[input.card] ||
-          !['Start','Complete','Return','Reopen'].includes(input.event)) return send(res, 400, {})
-      result = store.propose(input.revision, input.card, input.event)
-      if (ttl) deadlines = {...deadlines, [result.id]: Date.now() + ttl}
-    } else {
-      const expired = deadlines[id] !== undefined && Date.now() >= deadlines[id]
-      result = store.resolve(id, expired ? 'cancel' : signal)
-      if (expired && result) {
-        result = {...result, status: 'expired'}
-        code = 409
-      }
-      if (!result) return send(res, 409, {})
-      if (result.status === 'approved') {
-        const target = task(start(board.phases[result.card], result.event)).name
-        if (result.revision === board.revision && target !== 'Deny') {
-          const phases = board.phases.slice()
-          phases[result.card] = target
-          board = {revision: board.revision + 1, phases}
-        } else {
-          result = {...result, status: 'conflict'}
-          code = 409
-        }
-      }
-      result = {...result, board}
-      receipts = {...receipts, [id]: {signal, code, body: result}}
-    }
+    const result = change()
     writeFileSync(file + '.tmp', JSON.stringify(snapshot()))
     renameSync(file + '.tmp', file)
-    send(res, code, result)
+    return result
   } catch (err) {
     store.restore(before)
     board = before.board
     receipts = before.receipts
     deadlines = before.deadlines
-    send(res, err instanceof TypeError ? 400 : 503, {})
+    throw err
   }
-}).listen(Number(port), '127.0.0.1', () => console.log('Approval host ready'))
+}
+
+function propose(input) {
+  if (!Number.isSafeInteger(input.card) || !board.phases[input.card] ||
+      !['Start','Complete','Return','Reopen'].includes(input.event)) return {code:400, body:{}}
+  return commit(() => {
+    const body = store.propose(input.revision, input.card, input.event)
+    if (ttl) deadlines = {...deadlines, [body.id]: Date.now() + ttl}
+    return {code:201, body}
+  })
+}
+
+function settle(id, requested) {
+  const prior = receipts[id]
+  if (prior) {
+    if (prior.signal === requested || prior.signal === 'expiry') return prior
+    return {code:409, body:{}}
+  }
+  if (!Number.isSafeInteger(id) || id < 1 || store.snapshot().entries[id - 1]?.status !== 'pending') {
+    return {code:409, body:{}}
+  }
+  const expired = deadlines[id] !== undefined && Date.now() >= deadlines[id]
+  if (requested === 'expiry' && !expired) return {code:409, body:{}}
+  return commit(() => {
+    const signal = expired ? 'expiry' : requested
+    let result = store.resolve(id, expired ? 'cancel' : requested)
+    let code = 200
+    if (expired) {
+      result = {...result, status:'expired'}
+      code = 409
+    } else if (result.status === 'approved') {
+      const target = task(start(board.phases[result.card], result.event)).name
+      if (result.revision === board.revision && target !== 'Deny') {
+        const phases = board.phases.slice()
+        phases[result.card] = target
+        board = {revision: board.revision + 1, phases}
+      } else {
+        result = {...result, status:'conflict'}
+        code = 409
+      }
+    }
+    const body = {...result, board}
+    receipts = {...receipts, [id]: {signal, code, body}}
+    return receipts[id]
+  })
+}
+
+let expiryTimer
+function scheduleExpiry(backoff = 0) {
+  clearTimeout(expiryTimer)
+  let next
+  const pending = new Set(store.snapshot().entries.filter(entry => entry.status === 'pending').map(entry => entry.id))
+  for (const [key, deadline] of Object.entries(deadlines)) {
+    if (!pending.has(Number(key)) || !Number.isSafeInteger(deadline)) continue
+    if (!next || deadline < next.deadline) next = {id:Number(key), deadline}
+  }
+  if (!next) return
+  expiryTimer = setTimeout(() => {
+    try {
+      settle(next.id, 'expiry')
+      scheduleExpiry()
+    } catch (err) {
+      console.error('Approval expiry could not be saved:', err.message)
+      scheduleExpiry(1000)
+    }
+  }, Math.min(2147483647, Math.max(backoff, next.deadline - Date.now())))
+}

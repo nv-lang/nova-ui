@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdir, mkdtemp, readFile, rename, rm} from 'node:fs/promises'
+import {mkdir, mkdtemp, readFile, writeFile, rename, rm} from 'node:fs/promises'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
@@ -20,7 +20,7 @@ let server
 let stopped
 let base
 
-async function startHost() {
+async function startHost(ttl = 0) {
   const probe = createServer().listen(0, host)
   await once(probe, 'listening')
   const {port} = probe.address()
@@ -29,7 +29,8 @@ async function startHost() {
   await released
   base = `http://${host}:${port}/approvals`
   server = spawn(process.execPath, [hostScript, resolve(alula), snapshot, String(port)], {
-    stdio: ['ignore', 'ignore', 'inherit']
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: {...process.env, APPROVAL_TTL_MS: String(ttl)}
   })
   stopped = once(server, 'close')
   const deadline = Date.now() + 5000
@@ -159,6 +160,37 @@ try {
   await checkState({revision: 2, phases: ['Done', ...initial.phases.slice(1)]},
     [...history, {...next, status: 'approved'}])
 
+  async function expired(entry) {
+    const end = Date.now() + 6000
+    while (Date.now() < end) {
+      const view = await request('', [200])
+      if (view.entries.find(item => item.id === entry.id)?.status === 'expired') {
+        assert.equal(view.receipts[entry.id].signal, 'expiry')
+        assert.equal(view.board.revision, 2)
+        return view.receipts[entry.id].body
+      }
+      await delay(50)
+    }
+    assert.fail('The host did not expire the proposal on its own')
+  }
+
+  await stopHost()
+  await startHost(700)
+  const timed = await propose(2, 1, 'Start')
+  const receipt = await expired(timed)
+  assert.deepEqual(await settle(timed, 'confirm', [409]), receipt)
+
+  await stopHost()
+  await startHost(60000)
+  const interrupted = await propose(2, 2, 'Start')
+  await stopHost()
+  const disk = JSON.parse(await readFile(snapshot, 'utf8'))
+  disk.deadlines[interrupted.id] = Date.now() - 1
+  await writeFile(snapshot, JSON.stringify(disk))
+  await startHost()
+  const recovered = await expired(interrupted)
+  assert.deepEqual(await settle(interrupted, 'confirm', [409]), recovered)
+  console.log('Background expiry and expired deadline recovery OK')
   console.log('Shared approvals, moves, conflicts, cancellation, rollback and restart OK')
 } finally {
   await stopHost()
