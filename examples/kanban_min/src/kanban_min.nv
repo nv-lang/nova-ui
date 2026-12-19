@@ -5,13 +5,13 @@ import ui.{View, modifiers, row, column, text, button, render}
 
 type Card { key str, title str }
 
-fn card(c Card) -> View => button(modifiers().key(c.key), c.title)
+fn card(c Card) -> View => button(modifiers().key(c.key).action("advance"), c.title)
 
 fn column_view(name str, key str, cards []Card) -> View {
     mut kids = []View.new()
     kids.push(text(modifiers().key("${key}-title"), name))
     for c in cards { kids.push(card(c)) }
-    column(modifiers().key(key).class("kanban-column"), kids)
+    column(modifiers().key(key).reference(name).class("kanban-column"), kids)
 }
 
 fn board() -> View {
@@ -19,8 +19,8 @@ fn board() -> View {
     ro doing = []Card.of(Card { key: "d1", title: "Escape HTML & ship" })
     ro done = []Card.new()
     row(
-        modifiers().class("kanban-board"),
-        [column_view("Todo", "todo", todo), column_view("Doing", "doing", doing), column_view("Done", "done", done)],
+        modifiers().component("board").key("main").class("kanban-board"),
+        [column_view("Todo", "todo", todo), column_view("InProgress", "doing", doing), column_view("Done", "done", done)],
     )
 }
 

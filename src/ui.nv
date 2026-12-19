@@ -6,13 +6,16 @@
 module ui
 
 /// Per-element modifiers. A heap record with mutable fields: set them
-/// in the literal or through the fluent `mut @…` setters on a View. A
+/// in the literal or through the fluent `mut @…` setters on Modifiers. A
 /// Modifiers is shared by every View that holds it (reference semantics).
 export type Modifiers {
     mut key Option[str],
     mut id Option[str],
     mut class Option[str],
     mut title Option[str],
+    mut component Option[str],
+    mut reference Option[str],
+    mut action Option[str],
     mut disabled bool,
 }
 
@@ -29,6 +32,9 @@ export fn modifiers() -> Modifiers => {
     id: None,
     class: None,
     title: None,
+    component: None,
+    reference: None,
+    action: None,
     disabled: false,
 }
 
@@ -57,6 +63,18 @@ export fn Modifiers mut @class(v str) -> @ {
 
 export fn Modifiers mut @title(v str) -> @ {
     @title = Some(v)
+}
+
+export fn Modifiers mut @component(v str) -> @ {
+    @component = Some(v)
+}
+
+export fn Modifiers mut @reference(v str) -> @ {
+    @reference = Some(v)
+}
+
+export fn Modifiers mut @action(v str) -> @ {
+    @action = Some(v)
 }
 
 export fn Modifiers mut @disabled(v bool) -> @ {
@@ -152,6 +170,21 @@ fn StringBuilder mut @render_open(tag str, base_class str, m Modifiers) -> () {
     if Some(t) = m.title {
         @append(" title=\"")
         @append(escape_html(t))
+        @append("\"")
+    }
+    if Some(v) = m.component {
+        @append(" data-nova=\"")
+        @append(escape_html(v))
+        @append("\"")
+    }
+    if Some(v) = m.reference {
+        @append(" data-ref=\"")
+        @append(escape_html(v))
+        @append("\"")
+    }
+    if Some(v) = m.action {
+        @append(" data-action=\"")
+        @append(escape_html(v))
         @append("\"")
     }
     if m.disabled {
