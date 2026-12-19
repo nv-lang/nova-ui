@@ -49,10 +49,10 @@ tests/composition/lifecycle/run.sh
 | `lifecycle-child-restart-active` | рестарт ребёнка в активном вызове (дважды) | `agent-1` открыт, родителя не трогает, повторной отправки нет |
 | `lifecycle-both-restart-active` | рестарт родителя, затем ребёнка | запрос повторён один раз, агент ребёнка сохранён, ответ доходит |
 | `lifecycle-cancel-after-agent-open` | отмена после открытия агента ребёнка | родитель и ребёнок `refusal:Cancelled`, `cancelled: [callee-1]` / `[agent-1]` |
-| `lifecycle-late-answer-after-cancel` | поздний ответ ребёнка после отмены | ответ попадает в очередь и сбрасывается на `pump`; рестарт и `dispatch` отменённого не оживляют |
-| `lifecycle-cancel-before-dispatch` | отмена после `accept` (смерть до отправки), до dispatch | запрос не отправлен, ребёнок всё равно `Cancelled` (`agent-1` отменён), dispatch после отмены ничего не отправляет, `in failure` сбрасывается на pump |
-| `lifecycle-cancel-after-restart-before-dispatch` | то же окно, но с рестартом перед отменой | повтор в очереди не выходит (в журнале нет `request_repeated`), dispatch после отмены ничего не отправляет |
-| `lifecycle-cancel-flushes-repeated-send` | запрос отправлен, рестарт (повтор в очереди), отмена | **характеристика 0.34.1, не норма**: повтор выходит внутри шага отмены (`request_repeated` раньше `signal_passed`), ребёнок его игнорирует; см. ниже |
+| `lifecycle-late-answer-after-cancel` | отмена, **рестарт после отмены**, затем dispatch; поздний ответ ребёнка | отправки после рестарта нет: `sent: [callee-1]` без прироста, очередь пуста; ответ попадает в очередь и сбрасывается на `pump` |
+| `lifecycle-cancel-before-dispatch` | отмена после `accept` (смерть до отправки), затем dispatch | ожидающая отправка выходит внутри шага отмены (`sent: [] → [callee-1]`), родитель и ребёнок `Cancelled` (`agent-1` отменён); следующий dispatch — без прироста; `in failure` сбрасывается на pump |
+| `lifecycle-cancel-after-restart-before-dispatch` | то же окно, но с рестартом **до** отмены | `sent: [] → [callee-1]` на шаге отмены, в журнале нет `request_repeated`; dispatch после отмены без прироста |
+| `lifecycle-cancel-flushes-repeated-send` | запрос отправлен, рестарт **до** отмены (повтор в очереди), отмена | **характеристика 0.34.1, не норма**: на шаге отмены `sent: [callee-1] → [callee-1, callee-1]` и строка `request_repeated(attempt=1)`; см. ниже |
 | `lifecycle-late-agent-answer-in-cancelled-child` | поздний ответ агента в отменённом ребёнке | ребёнок остаётся `Cancelled`, родитель не меняется |
 | `lifecycle-late-answer-double-restart` | ребёнок ответил, родитель рестартует дважды до разбора | два `in answer`, один ответ взят, копия сброшена |
 | `lifecycle-child-timeout-boundary` | граница срока тишины агента ребёнка | 4999 мс — `Ask`, ещё 1 мс — `refusal:Timeout`, родитель `Failed` |
@@ -76,21 +76,28 @@ tests/composition/lifecycle/run.sh
 
 ## Отмена и ожидающая отправка: что видно в 0.34.1
 
-`sent` в испытателе накопительный, поэтому «свежая отправка» отличалась по приросту счётчика и по журналу, а не по самому списку.
-Сравнение из одной точки (`accept`, запрос ещё не отправлен):
+`sent` в испытателе накопительный, поэтому свежая отправка отличалась по приросту счётчика на шаге и по строке
+журнала, а не по самому списку. Шаг `feed` с отменой внутри вызывает dispatch, поэтому прирост `sent` на
+шаге отмены — это отправка ожидающего запроса, а не запись сигнала отмены.
 
-| ветка | шаг отмены: `sent` | журнал родителя на шаге отмены | dispatch после отмены |
-|---|---|---|---|
-| `accept → cancel` | `[] → [callee-1]` | `request_cancelled`, `signal_ordered(cancel)`, `signal_passed(cancel)` | ничего: `sent` и очередь без изменений, журнал пуст |
-| `accept → restart → cancel` | `[] → [callee-1]` | то же, без `request_repeated` | ничего |
-| `accept → dispatch → restart → cancel` | `[callee-1] → [callee-1, callee-1]` | `request_cancelled`, `signal_ordered(cancel)`, **`request_repeated(attempt=1)`**, `signal_passed(cancel)` | ничего |
+Пары «отмена → что было между отменой и dispatch»:
 
-Одна запись `sent` на шаге отмены есть во всех трёх ветках — это сигнал отмены к `callee-1`, он же запускает
-ребёнка (`agent-1` открыт и отменён). Свежая отправка увидена только в третьей ветке: повтор, поставленный
-в очередь рестартом, выходит **внутри шага отмены**, а не следующим dispatch. Отправки после отмены из
-dispatch в фикстуре не видно; внутренние `to_send` / `open_request` испытатель не показывает — видно только
-`queue`, накопительный `sent` и журнал. Норма здесь не утверждается: тест `cancel-flushes-repeated-send`
-фиксирует поведение 0.34.1 как есть.
+| пара | порядок | `sent` на шаге отмены | журнал родителя на шаге отмены | что дальше |
+|---|---|---|---|---|
+| 1 | `accept → cancel → dispatch` | `[] → [callee-1]` | `request_cancelled`, `signal_ordered(cancel)`, `signal_passed(cancel)` | отправка вышла внутри шага отмены; следующий dispatch — без прироста (`lifecycle-cancel-before-dispatch`) |
+| 2 | `accept → restart → cancel → dispatch` | `[] → [callee-1]` | то же, без `request_repeated` | отправка вышла внутри шага отмены; dispatch — без прироста (`lifecycle-cancel-after-restart-before-dispatch`) |
+| 3 | `accept → dispatch → restart → cancel → dispatch` | `[callee-1] → [callee-1, callee-1]` | `request_cancelled`, `signal_ordered(cancel)`, **`request_repeated(attempt=1)`**, `signal_passed(cancel)` | повтор вышел внутри шага отмены; dispatch — без прироста (`lifecycle-cancel-flushes-repeated-send`) |
+| 4 | `start → cancel → restart → dispatch` | `[callee-1] → [callee-1]`, прироста нет | — | после рестарта **между** отменой и dispatch отправки нет, очередь пуста (`lifecycle-late-answer-after-cancel`) |
+
+В парах 1–3 отправка видна на самом шаге отмены; отдельный `dispatch` после отмены во всех четырёх парах
+не даёт прироста. Пара 3 зафиксирована как характеристика 0.34.1 (`cancel-flushes-repeated-send`), а не
+как желаемая норма. В паре 4 рестарт стоит между отменой и dispatch — это другой сценарий, и в нём отправки нет.
+
+Границы видимого: `request_closed` и `request_sent` в порядке «закрыт, затем отправлен» нативно (через
+`on_arrival`) подтвердил соседний поток; из fixture видно только их след — прирост `sent` на шаге отмены.
+Внутренние `to_send` и `open_request` испытатель не показывает. Запуск ребёнка и его `agent-1` в этих
+сценариях видны только как состояние ребёнка после отмены (`Cancelled`, `agent-1` отменён); каким событием
+ребёнок был запущен, из fixture не следует.
 
 ## Мутации
 
