@@ -30,3 +30,14 @@ test "other modes show a non-empty name or the id" {
     assert(name_caption(Daemon { id: "edge", name: None, status: Online, update_mode: Some("source") }) == "edge")
     assert(show("edge", Some(""), Checking, None).contains("data-ref=\"name\">edge</span>"))
 }
+
+test "every status has its caption" {
+    assert(status_caption(Online) == "В сети")
+    assert(status_caption(Offline) == "Не в сети")
+    assert(status_caption(Checking) == "Проверка")
+    assert(status_caption(Pending) == "Ожидание")
+    assert(status_caption(Expired) == "Истёк срок")
+    assert(status_caption(Revoked) == "Отозван")
+    assert(status_caption(Refused) == "Отказано")
+    assert(status_caption(Unknown) == "Неизвестно")
+}

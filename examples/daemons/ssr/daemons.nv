@@ -12,6 +12,11 @@ export type Status enum
     | Online
     | Offline
     | Checking
+    | Pending
+    | Expired
+    | Revoked
+    | Refused
+    | Unknown
 
 /// One row of input. Every field comes from the host.
 export type Daemon {
@@ -27,6 +32,11 @@ export fn status_caption(s Status) -> str {
         Online   => "В сети"
         Offline  => "Не в сети"
         Checking => "Проверка"
+        Pending  => "Ожидание"
+        Expired  => "Истёк срок"
+        Revoked  => "Отозван"
+        Refused  => "Отказано"
+        Unknown  => "Неизвестно"
     }
 }
 
