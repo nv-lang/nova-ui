@@ -1,0 +1,46 @@
+module alula.move_probe
+
+import std.fs.{Fs, Path, read}
+import std.io.{stdout}
+import std.text
+import alula.machine.{load_host}
+import alula.machine_run.{load_alula_machine, AlulaMachine, AlulaState}
+import alula.engine.{Incoming, MemoryWorld, memory_journal, memory_store, memory_time, memory_link, start_engine_pinned, resume_engine_pinned, Snapshot, Pins}
+
+fn file(name str) Fs -> str => read(Path.from_bytes(name.bytes())).unwrap().to_str().unwrap()
+
+fn emit(line str) Io -> () {
+    mut o = stdout()
+    ro n = o.write("${line}\n".bytes())
+}
+
+// Private working directory per evaluation. Link.send here only stages an intent.
+fn main() Fs Io -> () {
+    ro registry = load_host(file("registry.md"), file("journal.md")).unwrap()
+    ro machine = load_alula_machine(file("tree.json"), registry).unwrap()
+    ro pins = Pins { contract_id: file("contract"), artifact_id: file("artifact") }
+    ro id = file("instance")
+    ro snap = file("snapshot")
+    ro answer = file("answer")
+    mut w = MemoryWorld.at(1000)
+    if snap != "" {
+        w.snapshots.insert(id, Snapshot { step: file("step").to_int().unwrap(), data: snap })
+        for line in file("history").split("\n") {
+            if line != "" { w.journal.push(line) }
+        }
+    }
+    with Journal = memory_journal(w), Store = memory_store(w), Link = memory_link(w), Time = memory_time(w) {
+        if snap == "" {
+            mut first = start_engine_pinned[AlulaState, AlulaMachine](machine, id, pins)
+            if answer != "" { first.feed(Incoming.signal("drop", answer)) }
+        } else {
+            mut next = resume_engine_pinned[AlulaState, AlulaMachine](machine, id, pins).unwrap()
+            if answer != "" { next.feed(Incoming.signal(answer, "")) }
+        }
+    }
+    ro result = w.snapshots.get(id).unwrap()
+    emit("${result.step}")
+    emit(result.data)
+    for r in w.sent { emit("R${r.id} ${r.input}") }
+    for line in w.journal { emit("J${line}") }
+}
