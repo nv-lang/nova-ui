@@ -1,0 +1,22 @@
+﻿<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Общий Kanban · NovaUI</title>
+<link rel="stylesheet" href="/board.css">
+<header><b>NovaUI</b><span id="version"></span><output aria-live="polite"></output></header>
+<main>
+<h1>Доска проекта</h1>
+<div class="ui-row" id="board"></div>
+<h2>Согласования</h2>
+<div id="approvals"></div>
+</main>
+<dialog>
+<form>
+<h2></h2>
+<label>Колонка <select required></select></label>
+<div><button type="submit">Предложить</button><button type="button" id="close">Закрыть</button></div>
+</form>
+</dialog>
+<script type="module" src="/shared.mjs"></script>
+</html>

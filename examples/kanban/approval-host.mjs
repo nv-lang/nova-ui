@@ -20,15 +20,24 @@ if (config) {
 const store = approvals(createMove)
 let board = {revision: 0, phases: ['Todo','Todo','Todo','InProgress','InProgress','InProgress','Done','Done']}
 let receipts = {}
+let deadlines = {}
+const ttl = Number(process.env.APPROVAL_TTL_MS ?? 0)
+if (!Number.isSafeInteger(ttl) || ttl < 0 || ttl > 86400000) throw new Error('Invalid approval TTL')
+const assets = new Map([
+  ['/', ['shared.html', 'text/html']],
+  ['/shared.mjs', ['shared.mjs', 'text/javascript']],
+  ['/board.css', ['board.css', 'text/css']]
+])
 function snapshot() {
   const {entries} = store.snapshot()
-  return {entries, board, receipts}
+  return {entries, board, receipts, deadlines}
 }
 try {
   const saved = JSON.parse(readFileSync(file, 'utf8'))
   store.restore(saved)
   if (saved.board) board = saved.board
   if (saved.receipts) receipts = saved.receipts
+  if (saved.deadlines) deadlines = saved.deadlines
 } catch (err) {
   if (err.code !== 'ENOENT') throw err
 }
@@ -39,6 +48,21 @@ function send(res, code, body) {
 }
 
 createServer(async (req, res) => {
+  const asset = req.method === 'GET' && assets.get(req.url)
+  if (asset) {
+    const [name, mime] = asset
+    res.writeHead(200, {'Content-Type': mime + '; charset=utf-8', 'Cache-Control': 'no-store'})
+    return res.end(readFileSync(new URL(name, import.meta.url)))
+  }
+  if (req.method === 'GET' && req.url === '/options') {
+    const options = board.phases.map((phase, card) => ({
+      card,
+      moves: ['Start','Complete','Return','Reopen']
+        .map(event => ({event, target: task(start(phase, event)).name}))
+        .filter(move => move.target !== 'Deny')
+    }))
+    return send(res, 200, {revision: board.revision, options})
+  }
   if (req.method === 'GET' && req.url === '/approvals') {
     const view = snapshot()
     return send(res, 200, {
@@ -77,8 +101,14 @@ createServer(async (req, res) => {
       if (!Number.isSafeInteger(input.card) || !board.phases[input.card] ||
           !['Start','Complete','Return','Reopen'].includes(input.event)) return send(res, 400, {})
       result = store.propose(input.revision, input.card, input.event)
+      if (ttl) deadlines = {...deadlines, [result.id]: Date.now() + ttl}
     } else {
-      result = store.resolve(id, signal)
+      const expired = deadlines[id] !== undefined && Date.now() >= deadlines[id]
+      result = store.resolve(id, expired ? 'cancel' : signal)
+      if (expired && result) {
+        result = {...result, status: 'expired'}
+        code = 409
+      }
       if (!result) return send(res, 409, {})
       if (result.status === 'approved') {
         const target = task(start(board.phases[result.card], result.event)).name
@@ -101,6 +131,7 @@ createServer(async (req, res) => {
     store.restore(before)
     board = before.board
     receipts = before.receipts
+    deadlines = before.deadlines
     send(res, err instanceof TypeError ? 400 : 503, {})
   }
 }).listen(Number(port), '127.0.0.1', () => console.log('Approval host ready'))

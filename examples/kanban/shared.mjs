@@ -1,0 +1,137 @@
+const names = ['Согласовать макеты доски','Обновить документацию API','Проверить сценарии',
+  'Связать события с Алулой','Подготовить данные','Подготовить демо NovaUI',
+  'Настроить тесты переходов','Проверить ядро']
+const phases = {Todo:'К работе', InProgress:'В работе', Done:'Готово'}
+const board = document.querySelector('#board')
+const queue = document.querySelector('#approvals')
+const output = document.querySelector('output')
+const dialog = document.querySelector('dialog')
+const selector = dialog.querySelector('select')
+const version = document.querySelector('#version')
+let selection
+let busy = false
+let polling = false
+let rendered = ''
+
+async function request(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  })
+  if (!res.ok && res.status !== 409) throw new Error('Запрос не выполнен')
+  return res.json()
+}
+
+function button(text, click) {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.textContent = text
+  el.onclick = click
+  return el
+}
+
+async function open(card) {
+  try {
+    const view = await request('/options')
+    const choices = view.options[card].moves
+    if (!choices.length) return
+    selection = {card, revision:view.revision}
+    selector.replaceChildren(...choices.map(({event,target}) => new Option(phases[target], event)))
+    dialog.querySelector('h2').textContent = names[card]
+    dialog.showModal()
+  } catch (err) { output.textContent = err.message }
+}
+
+function draw(view) {
+  const {phases: cards, revision} = view.board
+  version.textContent = 'Версия ' + revision
+  for (const [phase,label] of Object.entries(phases)) {
+    let column = board.querySelector('[data-phase="' + phase + '"]')
+    if (!column) {
+      column = document.createElement('div')
+      column.className = 'ui-column'
+      column.dataset.phase = phase
+      const title = document.createElement('h2')
+      title.className = 'heading'
+      title.textContent = label
+      column.append(title)
+      board.append(column)
+    }
+    column.firstElementChild.dataset.count = cards.filter(current => current === phase).length
+    cards.forEach((current,card) => {
+      if (current !== phase) return
+      let item = board.querySelector('[data-card="' + card + '"]')
+      if (!item) {
+        item = button(names[card], () => open(card))
+        item.className = 'ui-button'
+        item.dataset.card = card
+        item.dataset.id = 'NV-' + (101 + card)
+      }
+      if (item.parentElement !== column) {
+        const next = [...column.querySelectorAll('button')].find(el => +el.dataset.card > card)
+        column.insertBefore(item, next ?? null)
+      }
+    })
+  }
+  queue.replaceChildren(...view.entries.map(entry => {
+    const row = document.createElement('div')
+    row.dataset.approval = entry.id
+    const label = document.createElement('span')
+    label.textContent = names[entry.card] + ' · ' + ({
+      pending:'Ожидает решения', approved:'Перенесена', cancelled:'Отменено',
+      expired:'Срок истёк', conflict:'Конфликт версий'
+    })[entry.status]
+    row.append(label)
+    if (entry.status === 'pending') {
+      row.append(...[['Подтвердить','confirm'],['Отменить','cancel']].map(([text,signal]) =>
+        button(text, () => act(async () => {
+          await request('/approvals/' + entry.id + '/' + signal,{})
+        }))))
+    }
+    return row
+  }))
+}
+
+async function refresh(background = false) {
+  const view = await request('/approvals')
+  if (background && busy) return
+  const next = JSON.stringify([view.board,view.entries])
+  if (next !== rendered) {
+    draw(view)
+    rendered = next
+  }
+}
+
+async function act(action = refresh) {
+  if (busy) return
+  busy = true
+  try {
+    await action()
+    if (action !== refresh) await refresh()
+    output.textContent = ''
+  } catch (err) {
+    output.textContent = err.message
+  } finally {
+    busy = false
+  }
+}
+
+dialog.querySelector('#close').onclick = () => dialog.close()
+dialog.querySelector('form').onsubmit = event => {
+  event.preventDefault()
+  act(async () => {
+    await request('/approvals',{...selection,event:selector.value})
+    dialog.close()
+  })
+}
+await act()
+setInterval(async () => {
+  if (busy || polling) return
+  polling = true
+  try {
+    await refresh(true)
+  } catch (err) {
+    if (!busy) output.textContent = err.message
+  } finally {
+    polling = false
+  }
+}, 800)
