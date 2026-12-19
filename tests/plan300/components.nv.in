@@ -1,0 +1,16 @@
+module kanban_min
+
+import ui as widgets
+
+type View { nodes []widgets.View }
+
+fn View.new(cap int = 0) -> Self => { nodes: [] }
+
+fn View mut @push(child View) -> @ {
+    for n in child.nodes { @nodes.push(n) }
+}
+
+fn MakeText(s str) -> View => { nodes: [widgets.text(widgets.modifiers(), s)] }
+fn MakeButton(s str) -> View => { nodes: [widgets.button(widgets.modifiers().action("save"), s)] }
+fn MakeColumn(children fn() -> View) -> View => { nodes: [widgets.column(widgets.modifiers(), children().nodes)] }
+fn MakeRow(children fn() -> View) -> View => { nodes: [widgets.row(widgets.modifiers(), children().nodes)] }

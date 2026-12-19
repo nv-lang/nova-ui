@@ -1,0 +1,17 @@
+fn App() -> View {
+    mut body = View.new(cap: 2)
+    body.push(MakeColumn() {
+        mut col = View.new(cap: 2)
+        col.push(MakeText("Settings <&>"))
+        col.push(MakeRow() {
+            mut line = View.new(cap: 2)
+            for name in ["Anna", "Bob"] {
+                line.push(MakeText(name))
+            }
+            if true { line.push(MakeButton("Save")) }
+            line
+        })
+        col
+    })
+    body
+}
