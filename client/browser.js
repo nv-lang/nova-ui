@@ -1,4 +1,4 @@
-// Browser adapter for Nova UI. Binds server-rendered markup to Alula.js
+// Browser adapter for Nova UI. Binds server-rendered markup to component callbacks and Alula.js
 // machines without reimplementing the interpreter.
 //
 // Markup contract:
@@ -13,6 +13,8 @@
 
 const roots = new WeakMap(); // root -> Map(element -> instance)
 
+// run is the mount callback, not the Alula decision function.
+// The callback can close over load(tree) and call it with start(phase, event).
 export function bind(root, run) {
   if (typeof run !== 'function') throw new TypeError('bind(root, run): run must be a function');
   let registry = roots.get(root);
@@ -31,10 +33,11 @@ export function bind(root, run) {
       inst = null;
     }
     if (!inst) {
-      inst = createInstance(el, name, key, run);
+      inst = createInstance(el, name, key, run, registry);
       registry.set(el, inst);
+    } else {
+      inst.refresh();
     }
-    inst.refresh();
     live.set(el, inst);
   }
 
@@ -47,7 +50,7 @@ export function bind(root, run) {
   return live;
 }
 
-function createInstance(el, name, key, run) {
+function createInstance(el, name, key, run, registry) {
   const listeners = new Map(); // type -> Set(fn)
   const domListeners = [];
   const cleanups = [];
@@ -82,7 +85,9 @@ function createInstance(el, name, key, run) {
       for (const type of events) {
         if (domListeners.some((x) => x.type === type)) continue;
         const handler = (event) => {
+          if (event.target?.closest?.('[data-nova]') !== el) return;
           const target = owns(el, event.target, '[data-action]');
+          if ((target?.dataset.event ?? 'click') !== type) return;
           if (target) inst.dispatch(target.dataset.action, { event, el: target });
         };
         el.addEventListener(type, handler);
@@ -92,6 +97,7 @@ function createInstance(el, name, key, run) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      registry.delete(el);
       for (const { type, handler } of domListeners) el.removeEventListener(type, handler);
       for (const fn of cleanups.splice(0)) fn();
       listeners.clear();
@@ -99,8 +105,14 @@ function createInstance(el, name, key, run) {
     },
   };
 
-  const result = run(inst);
-  if (typeof result === 'function') inst.onCleanup(result);
+  inst.refresh();
+  try {
+    const result = run(inst);
+    if (typeof result === 'function') inst.onCleanup(result);
+  } catch (error) {
+    inst.destroy();
+    throw error;
+  }
 
   return inst;
 }

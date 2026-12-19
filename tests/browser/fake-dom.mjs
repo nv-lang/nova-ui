@@ -117,4 +117,3 @@ export function html(markup, doc = makeDocument()) {
   }
   return top;
 }
-

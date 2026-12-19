@@ -103,3 +103,23 @@ test('run cleanup function and invalid run', () => {
   assert.equal(cleaned, 1);
   assert.throws(() => bind(h.root, null), TypeError);
 });
+
+test('failed mount and manual destroy release handlers before remount', () => {
+  const h = harness();
+  h.root.append(...html(card(1), h.doc));
+  let hits = 0;
+  const init = inst => {
+    assert.ok(inst.refs.title);
+    inst.subscribe('remove', () => hits++);
+  };
+  assert.throws(() => bind(h.root, inst => {
+    init(inst);
+    throw new Error('mount failed');
+  }), /mount failed/);
+  const [first] = bind(h.root, init).values();
+  first.destroy();
+  const [second] = bind(h.root, init).values();
+  assert.notEqual(first, second);
+  second.el.querySelectorAll('[data-action]')[0].dispatchEvent({ type: 'click' });
+  assert.equal(hits, 1);
+});
