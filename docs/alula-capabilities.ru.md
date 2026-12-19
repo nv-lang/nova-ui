@@ -146,3 +146,49 @@ card и event. POST /approvals/1/confirm и POST /approvals/1/cancel прини�
 сохранил события до перезапуска и добавил engine_resumed и machine_finished.
 Это отдельная проверка нативного Engine. JS-сервис восстанавливает
 ожидание повторным исполнением сигналов из снимка хоста.
+
+### Нативный адаптер очереди
+
+[Адаптер native-approval.mjs](../examples/kanban/native-approval.mjs)
+предоставляет синхронный интерфейс `nativeSession(configDir, id)` с
+методами `feed(name, input?)` и `snapshot()`. Фабрика хоста создаёт
+отдельную сессию на каждое предложение. `feed('drop', token)` возвращает
+`Waiting`, `feed('confirm')` возвращает `Applied` и исходный токен,
+`feed('cancel')` возвращает `Ready` и `answer: null`.
+
+Каждый вызов запускает worker в отдельном временном каталоге. При
+подтверждении или отмене worker получает нативный снимок, номер шага и
+журнал предыдущего вызова. Адаптер проверяет сохранение префикса журнала
+и результат перехода. Снимок очереди по-прежнему сохраняет хост.
+Хост может восстановить сессии из сохранённых предложений и решений.
+Если хост сериализует нативный снимок ожидающего предложения, он может
+передать его третьим аргументом `nativeSession` с тем же идентификатором.
+Поле `journal` содержит исходные строки JSON нативного Engine.
+
+Для сборки нужны исходники Nova-Alula 0.34.1, Nova Oracle 0.1.18
+с настроенным окружением SDK и Clang. Выполните из корня nova-ui,
+указав абсолютный путь к локальной копии Nova-Alula в `ALULA_SRC`.
+
+```sh
+profile="$PWD/examples/kanban/native-move"
+stage=$(mktemp -d)
+config="$stage/config"
+mkdir "$config"
+cp -R "$ALULA_SRC/src" "$stage/"
+cp "$ALULA_SRC/nova.toml" "$stage/"
+if [ -f "$ALULA_SRC/nova.lock.toml" ]; then
+  cp "$ALULA_SRC/nova.lock.toml" "$stage/"
+fi
+cp "$profile/move_probe.nv" "$stage/src/"
+cp "$profile/tree.json" "$profile/pins" "$config/"
+touch "$config/registry.md" "$config/journal.md"
+(cd "$stage" && nova build --toolchain clang src/move_probe.nv -o "$config/worker")
+node examples/kanban/verify_native_approval.mjs "$config"
+```
+
+Дерево Move и pins взяты из проверенного комплекта порта. При сборке
+worker из приложенного исходника непустой `answer` при восстановлении
+передаётся как имя сигнала. Исходный worker из `/tmp/move-nova.8ceGLg`
+всегда подаёт `confirm` при непустом `answer`, поэтому для отмены нужна
+сборка по рецепту выше. Совместимость с исходным снимком проверяется
+командой `node examples/kanban/verify_native_approval.mjs "$config" /tmp/move-nova.8ceGLg`.
