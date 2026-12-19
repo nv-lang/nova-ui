@@ -18,7 +18,7 @@ function openStore() {
     writes,
     boardRevision: () => boardRevision,
     commit(transferId, payload) {
-      const key = JSON.stringify(payload);
+      const key = JSON.stringify([payload.base, payload.card, payload.target]);
       const known = entries.get(transferId);
       if (known) {
         if (known.key === key) return known.receipt;
@@ -59,7 +59,7 @@ test("a retry after other writes does not change the revision", () => {
 });
 
 test("a known ID with another card or base is a key mismatch, nothing is written", () => {
-  for (const changed of [card(0) | { card: "8" }, card(1)]) {
+  for (const changed of [{ ...card(0), card: "8" }, card(1)]) {
     const store = openStore();
     store.commit("T-1", card(0));
     assert.deepEqual(store.commit("T-1", changed), { outcome: "key_mismatch" });
