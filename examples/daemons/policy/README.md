@@ -44,6 +44,7 @@ decide({panel: 'Closed', intent: 'Toggle'}).name // 'Show'
 Нужны Node.js 24, исходники alula-js (ветка с `loadDecision`) и исполняемый файл
 Алулы 0.34.1. `ALULA_JS` — каталог alula-js, `ALULA_CLI` — путь к `alula`.
 Без `ALULA_JS` проверки JS пропускаются, без `ALULA_CLI` — проверки CLI.
+Пути к alula-js, к дереву и к каталогу примера приводятся к URL и абсолютному виду, поэтому пробелы и Windows допустимы. Временные каталоги проверок CLI создаются в `tmpdir()` и удаляются после каждой проверки.
 Из корня nova-ui:
 
 ```sh

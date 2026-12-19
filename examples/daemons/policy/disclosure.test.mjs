@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import {execFileSync, spawnSync} from 'node:child_process'
-import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join, resolve} from 'node:path'
 import {test} from 'node:test'
+import {fileURLToPath, pathToFileURL} from 'node:url'
 
 const here = new URL('.', import.meta.url)
+const folder = fileURLToPath(here)
 const read = name => JSON.parse(readFileSync(new URL(name, here), 'utf8'))
 const tree = read('disclosure.json')
 const label = pair => pair.join(' + ')
@@ -20,7 +22,7 @@ const pairs = [
 ]
 
 const js = process.env.ALULA_JS
-const loader = js ? join(js, 'src', 'index.mjs') : null
+const loader = js ? pathToFileURL(resolve(js, 'src', 'index.mjs')).href : null
 const loadDecision = js ? (await import(loader)).loadDecision : null
 const cli = process.env.ALULA_CLI ?? ''
 const options = js ? {} : {skip: 'set ALULA_JS to the alula-js checkout'}
@@ -162,9 +164,9 @@ test('a tree outside the profile is rejected at load', options, () => {
 
 const runOptions = cli ? {} : {skip: 'set ALULA_CLI to the Alula 0.34.1 executable'}
 
-test('the CLI is 0.34.1 and compiles the source to the committed tree', runOptions, () => {
-  const out = mktmp()
-  const run = (...args) => execFileSync(cli, args, {cwd: here, timeout: 20000, encoding: 'utf8'})
+test('the CLI is 0.34.1 and compiles the source to the committed tree', runOptions, t => {
+  const out = mktmp(t)
+  const run = (...args) => execFileSync(cli, args, {cwd: folder, timeout: 20000, encoding: 'utf8'})
   assert.match(run('version'), /0\.34\.1/)
   run('compile', 'disclosure.alula.md', '-o', join(out, 'fresh.json'))
   assert.equal(readFileSync(join(out, 'fresh.json'), 'utf8'),
@@ -172,7 +174,7 @@ test('the CLI is 0.34.1 and compiles the source to the committed tree', runOptio
 })
 
 test('CLI parity: the 4 pairs end with the typed outcome', runOptions, t => {
-  const out = mktmp()
+  const out = mktmp(t)
   for (const [panel, intent, name] of pairs) {
     const file = join(out, `${panel}-${intent}.alula.test.json`)
     const outcome = JSON.stringify({$variant: 'Action', name})
@@ -186,7 +188,7 @@ test('CLI parity: the 4 pairs end with the typed outcome', runOptions, t => {
     }
     writeFileSync(file, JSON.stringify({kind: 'test', machine: 'Disclosure', name: label([panel, intent]),
       start_at: 1000, steps: [step]}) + '\n')
-    const text = execFileSync(cli, ['run', join(here.pathname, 'disclosure.json'), file],
+    const text = execFileSync(cli, ['run', join(folder, 'disclosure.json'), file],
       {timeout: 20000, encoding: 'utf8'})
     assert.match(text, /^ok/)
     if (loadDecision) {
@@ -196,14 +198,14 @@ test('CLI parity: the 4 pairs end with the typed outcome', runOptions, t => {
   t.diagnostic(`${pairs.length} of ${pairs.length} CLI tests pass`)
 })
 
-test('CLI control: a wrong expectation is reported with the real outcome', runOptions, () => {
-  const out = mktmp()
+test('CLI control: a wrong expectation is reported with the real outcome', runOptions, t => {
+  const out = mktmp(t)
   const file = join(out, 'wrong.alula.test.json')
   writeFileSync(file, JSON.stringify({kind: 'test', machine: 'Disclosure', name: 'wrong',
     start_at: 1000, steps: [{do: 'feed', event: {kind: 'start', input: {
       panel: {$variant: 'Panel', name: 'Closed'}, intent: {$variant: 'Intent', name: 'Toggle'}
     }}, expect: {state: 'EndHide', outcome: 'answer:' + JSON.stringify(decision('Hide'))}}]}) + '\n')
-  const tree = join(here.pathname, 'disclosure.json')
+  const tree = join(folder, 'disclosure.json')
   const run = args => spawnSync(cli, ['run', ...args], {timeout: 20000, encoding: 'utf8'})
   const wrong = run([tree, file])
   assert.equal(wrong.status, 1)
@@ -216,6 +218,8 @@ test('CLI control: a wrong expectation is reported with the real outcome', runOp
   assert.match(absent.stderr, /absent\.alula\.test\.json/)
 })
 
-function mktmp() {
-  return mkdtempSync(join(tmpdir(), 'disclosure-'))
+function mktmp(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'disclosure-'))
+  t.after(() => rmSync(dir, {recursive: true, force: true}))
+  return dir
 }
