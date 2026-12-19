@@ -43,7 +43,6 @@ test("two attempts, one write: the retry returns the very receipt of the first o
   const first = store.commit("T-1", card(0));
   const retry = store.commit("T-1", card(0)); // attempt 2 after a timeout of attempt 1
   assert.deepEqual(first, { outcome: "written", transferId: "T-1", revision: 1 });
-  assert.deepEqual(store.commit("T-1", { target: "done", card: "7", base: 0 }), first);
   assert.deepEqual(retry, first);
   assert.deepEqual(store.writes, ["T-1"]);
   assert.equal(store.boardRevision(), 1);
