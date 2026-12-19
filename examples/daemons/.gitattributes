@@ -1,0 +1,4 @@
+fragment.html text eol=lf
+*.nv text eol=lf
+*.sh text eol=lf
+README.md text eol=lf

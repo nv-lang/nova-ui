@@ -1,0 +1,32 @@
+module daemons
+
+import ui.{render}
+
+fn show(id str, name Option[str], status Status, update_mode Option[str]) -> str =>
+    ui.render(daemon_row(Daemon { id, name, status, update_mode }))
+
+test "fixture rows are three independent root columns" {
+    ro local = show("local", None, Online, Some("hub-binary"))
+    assert(local == "<div class=\"ui-column\" data-key=\"local\" data-nova=\"Daemon\"><div class=\"ui-row\"><span class=\"ui-text\" data-ref=\"name\">Локальный демон</span><span class=\"ui-text\" data-ref=\"status\">В сети</span><button class=\"ui-button\" data-ref=\"toggle\" data-action=\"toggle\">Подробнее</button></div><span class=\"ui-text\" data-ref=\"details\">ID local</span></div>")
+    assert(show("build-1", Some("Сборка"), Offline, None) == "<div class=\"ui-column\" data-key=\"build-1\" data-nova=\"Daemon\"><div class=\"ui-row\"><span class=\"ui-text\" data-ref=\"name\">Сборка</span><span class=\"ui-text\" data-ref=\"status\">Не в сети</span><button class=\"ui-button\" data-ref=\"toggle\" data-action=\"toggle\">Подробнее</button></div><span class=\"ui-text\" data-ref=\"details\">ID build-1</span></div>")
+    assert(show("edge", None, Checking, None) == "<div class=\"ui-column\" data-key=\"edge\" data-nova=\"Daemon\"><div class=\"ui-row\"><span class=\"ui-text\" data-ref=\"name\">edge</span><span class=\"ui-text\" data-ref=\"status\">Проверка</span><button class=\"ui-button\" data-ref=\"toggle\" data-action=\"toggle\">Подробнее</button></div><span class=\"ui-text\" data-ref=\"details\">ID edge</span></div>")
+}
+
+test "a hostile id and name are escaped in text and attributes" {
+    ro html = show("a\"><b&c", Some("<script>x</script>"), Online, None)
+    assert(html == "<div class=\"ui-column\" data-key=\"a&quot;&gt;&lt;b&amp;c\" data-nova=\"Daemon\"><div class=\"ui-row\"><span class=\"ui-text\" data-ref=\"name\">&lt;script&gt;x&lt;/script&gt;</span><span class=\"ui-text\" data-ref=\"status\">В сети</span><button class=\"ui-button\" data-ref=\"toggle\" data-action=\"toggle\">Подробнее</button></div><span class=\"ui-text\" data-ref=\"details\">ID a\"&gt;&lt;b&amp;c</span></div>".replace("ID a\"", "ID a&quot;"))
+    assert(!html.contains("<script>"))
+}
+
+test "hub-binary is always the local daemon, even with a name" {
+    assert(name_caption(Daemon { id: "hub-7", name: Some("Имя"), status: Online, update_mode: Some("hub-binary") }) == "Локальный демон")
+    assert(name_caption(Daemon { id: "hub-7", name: None, status: Online, update_mode: Some("hub-binary") }) == "Локальный демон")
+}
+
+test "other modes show a non-empty name or the id" {
+    assert(name_caption(Daemon { id: "edge", name: Some("Имя"), status: Online, update_mode: Some("source") }) == "Имя")
+    assert(name_caption(Daemon { id: "edge", name: Some(""), status: Online, update_mode: Some("source") }) == "edge")
+    assert(name_caption(Daemon { id: "edge", name: Some(""), status: Online, update_mode: None }) == "edge")
+    assert(name_caption(Daemon { id: "edge", name: None, status: Online, update_mode: Some("source") }) == "edge")
+    assert(show("edge", Some(""), Checking, None).contains("data-ref=\"name\">edge</span>"))
+}
