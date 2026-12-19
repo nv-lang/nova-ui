@@ -1,12 +1,20 @@
 import {bind} from './browser.js'
 import {load, start} from './index.mjs'
 
-async function machine(path) {
+import {session} from './session.mjs'
+
+async function tree(path) {
   const res = await fetch(path)
   if (!res.ok) throw Error('Cannot load ' + path)
-  return load(await res.json())
+  return res.json()
 }
-const [decide, interaction] = await Promise.all([machine('/task.json'), machine('/interaction.json')])
+const [task, controls, reviewTree] = await Promise.all([
+  tree('/task.json'), tree('/interaction.json'), tree('/move.json')
+])
+const decide = load(task)
+const interaction = load(controls)
+const toggle = document.querySelector('#review')
+const prompt = document.querySelector('#prompt')
 const status = document.querySelector('output')
 const search = document.querySelector('input')
 const dialog = document.querySelector('dialog')
@@ -18,7 +26,18 @@ bind(document.body, ({el, refs, subscribe}) => {
   const tags = ['Дизайн','API','Тесты','События','Данные','Демо','Тесты','Ядро']
   let rev = Number(document.body.dataset.rev)
   let phases = cards.map(c => c.parentElement.dataset.ref)
-  let drag, polling
+  let drag, polling, waiting
+  let review = session(reviewTree)
+  toggle.disabled = false
+  toggle.onclick = () => toggle.setAttribute('aria-pressed', String(toggle.getAttribute('aria-pressed') !== 'true'))
+  function cancelReview() {
+    if (!waiting) return
+    review.feed('cancel')
+    waiting = null
+    el.dataset.review = review.snapshot().state
+  }
+  dialog.oncancel = cancelReview
+  dialog.querySelector('form').onsubmit = cancelReview
   let phase = 'Ready'
   const policy = event => interaction(start(phase,event)).name
   function enter(next) {
@@ -47,7 +66,10 @@ bind(document.body, ({el, refs, subscribe}) => {
     if (!/^\d+$/.test(v) || state.length !== cards.length || state.some(s => !columns.includes(refs[s])))
       throw Error('Invalid snapshot')
     if (+v < rev) return
-    if (+v !== rev) dialog.close()
+    if (+v !== rev) {
+      cancelReview()
+      dialog.close()
+    }
     rev = +v
     phases = state
     draw(state)
@@ -59,6 +81,49 @@ bind(document.body, ({el, refs, subscribe}) => {
       if (columns.includes(refs[target])) targets.set(target,event)
     }
     return targets
+  }
+  function present(i, label) {
+    dialog.querySelector('h2').textContent = cards[i].textContent
+    prompt.textContent = label
+    const actions = dialog.querySelector('div')
+    actions.replaceChildren()
+    return actions
+  }
+  function requestMove(i,target,source) {
+    if (!options(i).has(target) || policy(source) !== 'Send' || waiting) return
+    if (toggle.getAttribute('aria-pressed') !== 'true') return move(i,target,source)
+    // Bind approval to this exact revision, card and destination.
+    const token = JSON.stringify([rev,i,target])
+    const step = review.feed('drop', token)
+    if (step.state !== 'Waiting' || step.data.pending !== token) return
+    clear()
+    enter('Ready')
+    el.dataset.review = step.state
+    const request = {rev,token}
+    waiting = request
+    const actions = present(i, 'Переместить в «' + refs[target].firstElementChild.textContent + '»?')
+    const yes = document.createElement('button')
+    yes.className = 'primary'
+    yes.textContent = 'Подтвердить'
+    const no = document.createElement('button')
+    no.textContent = 'Отменить'
+    no.onclick = () => {
+      if (waiting !== request) return
+      cancelReview()
+      dialog.close()
+    }
+    yes.onclick = () => {
+      if (waiting !== request || rev !== request.rev) return
+      const result = review.feed('confirm')
+      waiting = null
+      dialog.close()
+      el.dataset.review = result.state
+      review = session(reviewTree)
+      if (result.answer === request.token) move(i,target,'Submit')
+    }
+    actions.append(yes,no)
+    dialog.showModal()
+    no.focus()
   }
   async function move(i,target,source) {
     const event = options(i).get(target)
@@ -127,19 +192,17 @@ bind(document.body, ({el, refs, subscribe}) => {
       e.preventDefault()
       if (!drag) return
       const {i} = drag
-      move(i,target,'Drop')
+      requestMove(i,target,'Drop')
     }
   }
   subscribe('open', ({el:card}) => {
     if (policy('Open') !== 'Allow') return
     const i = Number(card.dataset.key)
-    dialog.querySelector('h2').textContent = card.textContent
-    const actions = dialog.querySelector('div')
-    actions.replaceChildren()
+    const actions = present(i, 'Переместить в')
     for (const target of options(i).keys()) {
       const button = document.createElement('button')
       button.textContent = refs[target].firstElementChild.textContent
-      button.onclick = () => { dialog.close(); move(i,target,'Submit') }
+      button.onclick = () => { dialog.close(); requestMove(i,target,'Submit') }
       actions.append(button)
     }
     dialog.showModal()

@@ -7,10 +7,10 @@
 <header><b>✳ &nbsp;NovaUI</b> / &nbsp; Канбан <output>Подключение…</output></header>
 <main>
 <section><h1>Запуск NovaUI</h1><input type="search" placeholder="Найти задачу" aria-label="Найти задачу"></section>
-<p>Перетащите карточку или нажмите на неё, чтобы выбрать колонку.</p>
+<aside><p>Перетащите карточку или нажмите на неё, чтобы выбрать колонку.</p><button id="review" type="button" aria-pressed="false" disabled>Подтверждать перенос</button></aside>
 @BOARD@
 <footer>Nova + Alula.js <span id="version"></span></footer>
 </main>
-<dialog><form method="dialog"><button aria-label="Закрыть">×</button></form><h2></h2>Переместить в<div></div></dialog>
+<dialog><form method="dialog"><button aria-label="Закрыть">×</button></form><h2></h2><span id="prompt">Переместить в</span><div></div></dialog>
 <script type="module" src="/app.mjs"></script>
 </body></html>

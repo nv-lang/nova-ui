@@ -8,8 +8,8 @@ Search is local. Cards are sorted by stable numeric ID within each column.
 ## Build on Linux
 
 Use Nova Oracle (tested with 0.1.18), Clang, the matching Nova environment
-and the Alula CLI and source tree (tested with 0.34.2). Set absolute paths.
-The default alula-js checkout is a sibling of nova-ui (tested at 6ffe4c5).
+and the Alula CLI and source tree (review scenario tested with 0.34.1). Set absolute paths.
+The default alula-js checkout is a sibling of nova-ui (tested at 6936ff3).
 
 ```sh
 export ALULA=/path/to/alula
@@ -27,6 +27,24 @@ copy, compiles task.alula.md and checks exact JSON equality with the fixture.
 The source checkouts remain unchanged. Keep the working directory on restart.
 A new stage starts a new board. Never share a stage between writers.
 
+## Optional move confirmation
+
+Use alula-js with both the Move fixtures and src/session.mjs. The build
+recompiles the third machine, compares its bytes with the reference and
+runs its native Alula scenario. Toggle “Подтверждать перенос” to review
+a drag or a dialog choice. Cancel, Escape or the close button returns
+the machine to Ready. The browser also cancels a pending choice when
+a newer board revision arrives. Approval is local to this tab. Nova
+still checks the actual write against Task and the current revision.
+
+For the browser test use a separate fresh stage and the same BOARD_PORT
+in both shells. The test commits two moves. Run verify.py and race.py
+on their own fresh boards.
+
+```sh
+BOARD_PORT=18976 python verify_review.py
+```
+
 ## Two decision tables
 
 Task decides the destination of a card. BoardInteraction decides whether
@@ -34,8 +52,7 @@ the browser may begin, cancel or submit a move, open a dialog, poll or
 filter. It also selects the response to a server reply or loss of contact.
 The host retains the current phase, performs I/O and controls DOM nodes.
 See the [capability table](../../docs/alula-capabilities.ru.md) and
-[interaction source](interaction.alula.md). Use alula-js af01e8d or a
-compatible revision supporting enum inequality and disjunction. The two
+[interaction source](interaction.alula.md). The tables require enum inequality and disjunction. The two
 tables were tested together with Alula 0.34.1.
 
 Set BOARD_PORT in both shells before building to select an isolated port.

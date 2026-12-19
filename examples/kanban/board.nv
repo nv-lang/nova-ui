@@ -133,12 +133,12 @@ fn serve() Net Fs Io -> () {
                 }
                 body = snapshot(rev, items)
             } else {
-                for asset in ["task.json", "interaction.json", "board.css", "app.mjs", "browser.js", "index.mjs", "machine.mjs", "input.mjs", "shape.mjs", "condition.mjs", "types.mjs"] {
+                for asset in ["task.json", "interaction.json", "move.json", "session.mjs", "board.css", "app.mjs", "browser.js", "index.mjs", "machine.mjs", "input.mjs", "shape.mjs", "condition.mjs", "types.mjs"] {
                     if line == "GET /${asset} HTTP/1.1" {
                         code = "200 OK"
                         mime = "text/javascript"
                         if asset == "board.css" { mime = "text/css" }
-                        if asset == "task.json" || asset == "interaction.json" { mime = "application/json" }
+                        if asset == "task.json" || asset == "interaction.json" || asset == "move.json" { mime = "application/json" }
                         body = file(asset)
                     }
                 }
