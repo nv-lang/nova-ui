@@ -30,14 +30,17 @@ export fn status_caption(s Status) -> str {
     }
 }
 
-/// Caption of the name slot. A named daemon shows its name. A daemon without
-/// a name that has an update mode is the local one. Otherwise the id is used.
+/// Caption of the name slot, the same rule as Canopus daemonDisplayName.
+/// The mode "hub-binary" is always "Локальный демон", even with a name. For
+/// every other mode a non-empty name wins, otherwise the id is used.
 export fn name_caption(d Daemon) -> str {
-    if Some(n) = d.name {
-        return n
-    }
-    if Some(_) = d.update_mode {
+    if Some("hub-binary") = d.update_mode {
         return "Локальный демон"
+    }
+    if Some(n) = d.name {
+        if n != "" {
+            return n
+        }
     }
     return d.id
 }
