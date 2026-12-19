@@ -31,3 +31,14 @@ Use a Python environment with Playwright and Chromium for browser.py.
 The names probe and the three new language forms are expected to fail
 on unmodified Oracle 0.1.19. A failed probe exits nonzero and keeps the
 generated package and build.log under examples/kanban_min in its stage.
+
+For D513 also run the entire Kanban client through the same compiler.
+
+```sh
+python3 tests/plan300/kanban_js.py "$SCRATCH/kanban-text"
+```
+
+Both LF and CRLF source files must compile and print identical JavaScript
+bytes including the literal indentation. The test uses a 20 second check
+timeout to catch a stalled scanner. It leaves both output modules in the
+stage for inspection.

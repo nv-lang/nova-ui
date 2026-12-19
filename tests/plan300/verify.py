@@ -45,7 +45,8 @@ def verify(stage, features, nova):
     with (package / "build.log").open("wb") as log:
         for args in (["check", "src/kanban_min.nv"],
                      ["build", "--toolchain", "clang", "src/kanban_min.nv", "-o", "board"]):
-            result = subprocess.run([nova, *args], cwd=package, stdout=log, stderr=subprocess.STDOUT)
+            result = subprocess.run([nova, *args], cwd=package, stdout=log, stderr=subprocess.STDOUT,
+                                    timeout=20 if args[0] == 'check' else 120)
             if result.returncode:
                 raise RuntimeError(f"{args[0]} failed, see {log.name}")
     out = subprocess.check_output([package / "board"], cwd=package, timeout=10)
