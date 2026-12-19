@@ -1,0 +1,113 @@
+{
+  "kind": "test",
+  "machine": "caller",
+  "name": "lifecycle: the silence term of the agent of the child is 5000 ms: at 4999 the request is open, one millisecond later the child refuses with timeout and the parent fails",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "task": "t"
+        }
+      },
+      "expect": {
+        "state": "Call",
+        "journal": [],
+        "open": [
+          "callee-1"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "queue": [],
+        "outcome": "none"
+      },
+      "also": {
+        "callee-1": {
+          "state": "Ask",
+          "open": [
+            "agent-1"
+          ],
+          "sent": [
+            "agent-1"
+          ],
+          "queue": [],
+          "outcome": "none"
+        }
+      }
+    },
+    {
+      "do": "advance",
+      "ms": 4999,
+      "on": "callee-1"
+    },
+    {
+      "do": "pump",
+      "on": "callee-1",
+      "expect": {
+        "state": "Ask",
+        "open": [
+          "agent-1"
+        ],
+        "outcome": "none"
+      }
+    },
+    {
+      "do": "advance",
+      "ms": 1,
+      "on": "callee-1"
+    },
+    {
+      "do": "pump",
+      "on": "callee-1",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Timeout",
+        "open": [],
+        "journal": [
+          {
+            "code": "callee_silent",
+            "params": {
+              "label": "t"
+            }
+          }
+        ]
+      },
+      "also": {
+        "parent": {
+          "state": "Call",
+          "queue": [
+            "in failure"
+          ],
+          "open": [
+            "callee-1"
+          ],
+          "outcome": "none"
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Failed",
+        "outcome": "refusal:NoResult",
+        "open": [],
+        "queue": [],
+        "journal": [
+          {
+            "code": "child_failed",
+            "params": {
+              "code": "timeout"
+            }
+          }
+        ],
+        "data": {
+          "child_code": "timeout"
+        }
+      }
+    }
+  ]
+}

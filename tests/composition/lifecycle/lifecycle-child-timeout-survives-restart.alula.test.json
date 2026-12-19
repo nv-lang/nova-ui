@@ -1,0 +1,97 @@
+{
+  "kind": "test",
+  "machine": "caller",
+  "name": "lifecycle: the silence term of the child counts from the start of its request, not from its restart: 4000 ms, a restart, 999 ms is open, one more millisecond is timeout",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "task": "t"
+        }
+      },
+      "expect": {
+        "state": "Call",
+        "journal": [],
+        "open": [
+          "callee-1"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "queue": [],
+        "outcome": "none"
+      },
+      "also": {
+        "callee-1": {
+          "state": "Ask",
+          "open": [
+            "agent-1"
+          ],
+          "sent": [
+            "agent-1"
+          ],
+          "queue": [],
+          "outcome": "none"
+        }
+      }
+    },
+    {
+      "do": "advance",
+      "ms": 4000,
+      "on": "callee-1"
+    },
+    {
+      "do": "restart",
+      "on": "callee-1",
+      "expect": {
+        "state": "Ask",
+        "open": [
+          "agent-1"
+        ]
+      }
+    },
+    {
+      "do": "advance",
+      "ms": 999,
+      "on": "callee-1"
+    },
+    {
+      "do": "pump",
+      "on": "callee-1",
+      "expect": {
+        "state": "Ask",
+        "open": [
+          "agent-1"
+        ],
+        "outcome": "none"
+      }
+    },
+    {
+      "do": "advance",
+      "ms": 1,
+      "on": "callee-1"
+    },
+    {
+      "do": "pump",
+      "on": "callee-1",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Timeout",
+        "open": []
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Failed",
+        "outcome": "refusal:NoResult",
+        "open": [],
+        "queue": []
+      }
+    }
+  ]
+}
