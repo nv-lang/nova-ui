@@ -12,14 +12,14 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/../../.." && pwd)
-# May be relative: made absolute before any cd.
+# The parent may be missing and the path relative: made absolute before any cd.
+mkdir -p "$1"
 config=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 : "${ALULA_SRC:?set ALULA_SRC to the Nova-Alula sources}"
 alula=${ALULA_CLI:-alula}
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$config"
 cp -R "$ALULA_SRC/src" "$ALULA_SRC/nova.toml" "$stage/"
 [ ! -f "$ALULA_SRC/nova.lock.toml" ] || cp "$ALULA_SRC/nova.lock.toml" "$stage/"
 cp "$root/tests/native-commit/worker/commit_worker.nv" "$stage/src/"
