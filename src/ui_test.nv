@@ -1,0 +1,47 @@
+module ui
+
+test "escape_html covers the five HTML-special characters" {
+    assert(escape_html("<>&\"'") == "&lt;&gt;&amp;&quot;&#39;")
+    assert(escape_html("a b") == "a b")
+    assert(escape_html("") == "")
+}
+
+test "escape_html leaves non-ASCII intact" {
+    assert(escape_html("Привет <мир>") == "Привет &lt;мир&gt;")
+}
+
+test "text renders a span" {
+    assert(render(text(modifiers(), "hi")) == "<span class=\"ui-text\">hi</span>")
+}
+
+test "user text and modifiers are escaped" {
+    ro m = modifiers().key("k\"1").class("x\"><script>").title("a&b")
+    ro html = render(text(m, "<script>alert(1)</script>"))
+    assert(html == "<span class=\"ui-text x&quot;&gt;&lt;script&gt;\" data-key=\"k&quot;1\" title=\"a&amp;b\">&lt;script&gt;alert(1)&lt;/script&gt;</span>")
+}
+
+test "row and column nest children in order" {
+    ro html = render(row(modifiers(), [text(modifiers(), "a"), column(modifiers(), [text(modifiers(), "b")])]))
+    assert(html == "<div class=\"ui-row\"><span class=\"ui-text\">a</span><div class=\"ui-column\"><span class=\"ui-text\">b</span></div></div>")
+}
+
+test "button renders with a key and an escaped label" {
+    ro html = render(button(modifiers().key("ok-1"), "Do <it>"))
+    assert(html == "<button class=\"ui-button\" data-key=\"ok-1\">Do &lt;it&gt;</button>")
+}
+
+test "modifiers mutate through a mut binding: fluent setter and field" {
+    mut m = modifiers().key("k")
+    ro _ = m.class("c")
+    m.disabled = true
+    m.title = Some("t")
+    ro html = render(button(m, "ok"))
+    assert(html == "<button class=\"ui-button c\" data-key=\"k\" title=\"t\" disabled>ok</button>")
+}
+
+test "children returns the array passed by the caller" {
+    ro kids = []View.of(text(modifiers(), "x"))
+    ro r = row(modifiers(), kids)
+    assert(r.children().len() == 1)
+    assert(button(modifiers(), "x").children().len() == 0)
+}

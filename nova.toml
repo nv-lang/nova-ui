@@ -1,3 +1,6 @@
 [package]
 name = "ui"
 version = "0.1.0"
+
+[lib]
+src = "src"
