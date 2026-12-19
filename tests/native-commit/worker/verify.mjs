@@ -9,7 +9,7 @@
 // snapshot, step and history of the previous call) and carries the printed snapshot,
 // step and journal forward.
 import {spawnSync} from 'node:child_process'
-import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
+import {copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import assert from 'node:assert/strict'
@@ -17,6 +17,8 @@ import assert from 'node:assert/strict'
 const config = resolve(process.argv[2] ?? '')
 const worker = join(config, 'worker')
 const stage = mkdtempSync(join(tmpdir(), 'commit-worker-'))
+// Only the directory made here is removed, on success and on a failed assertion alike.
+process.on('exit', () => rmSync(stage, {recursive: true, force: true}))
 
 function call(n, {action, now, request = '', answer = ''}, carried) {
   const dir = join(stage, String(n))
@@ -33,7 +35,7 @@ function call(n, {action, now, request = '', answer = ''}, carried) {
   put('snapshot', carried.snapshot)
   put('step', carried.step)
   put('history', carried.history.join('\n'))
-  const r = spawnSync(worker, [], {cwd: dir, encoding: 'utf8'})
+  const r = spawnSync(worker, [], {cwd: dir, encoding: 'utf8', timeout: 10000})
   assert.equal(r.status, 0, `worker exit ${r.status}: ${r.stderr}`)
   assert.equal(r.stderr, '', 'the worker writes nothing to stderr')
   const lines = r.stdout.split('\n').filter(line => line !== '')
