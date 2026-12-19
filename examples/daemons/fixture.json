@@ -1,0 +1,5 @@
+{"revision":1,"daemons":[
+  {"id":"local","status":"online","update_mode":"hub-binary"},
+  {"id":"build-1","name":"Сборка","status":"offline"},
+  {"id":"edge","status":"checking"}
+]}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Демоны · Стенд NovaUI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5fa;color:#182c45;font:16px/1.5 system-ui,sans-serif}
+main{width:min(760px,94%);margin:7vh auto}
+header,.ui-row,#daemons>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}
+h1{font-size:2rem;margin:8px 0}
+small,output,[data-ref=details]{color:#52667c}
+#daemons{display:grid;gap:12px;margin:24px 0;overflow:auto;max-height:65vh;overflow-anchor:none}
+#daemons>div{padding:20px;border:1px solid #dbe3ec;border-radius:14px;background:white}
+.ui-row{flex:1 0 100%}
+[data-ref=name]{font-weight:600;overflow-wrap:anywhere;flex:1}
+[data-ref=status]{font-size:.875rem;color:#536880;background:#edf2fa;padding:4px 10px;border-radius:16px}
+[data-status=online] [data-ref=status]{background:#ddf7ee;color:#006644}
+[data-ref=details]{font:14px monospace;overflow-wrap:anywhere;flex-basis:100%}
+button{font:inherit;background:#eff3ff;color:#233d9e;border:0;padding:9px 14px;border-radius:9px;cursor:pointer}
+button:hover{background:#dce6ff}
+button:focus-visible{outline:3px solid #3657d7;outline-offset:-3px}
+#refresh{background:#2844ab;color:white}
+button:not([aria-controls]):not(#refresh),#refresh:disabled{display:none}
+</style>
+<main>
+<small>CANOPUS · ТЕСТОВЫЕ ДАННЫЕ</small>
+<header><h1>Демоны</h1><button id="refresh" disabled>Обновить пример</button></header>
+<section id="daemons" aria-label="Список демонов"><!--rows--></section>
+<output aria-live="polite"></output>
+</main>
+<script id="initial" type="application/json"><!--snapshot--></script>
+<script id="policy" type="application/json"><!--tree--></script>
+<script type="module" src="/screen.mjs"></script>
+</html>
