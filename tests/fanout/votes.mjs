@@ -11,7 +11,7 @@ try {
   const checks = ['design','code','docs']
   const card = 'NV-101'
   const choices = ['yes','no','unknown','offline']
-  for (const file of ['review.alula.md','check.alula.md','registry.md','journal.md']) {
+  for (const file of ['review.alula.md','check.alula.md','journal.md']) {
     copyFileSync(new URL('./review/'+file, import.meta.url),join(dir,file))
   }
   const counts = {approved:0,partial:0,rejected:0}
