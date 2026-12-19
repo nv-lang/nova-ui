@@ -1,0 +1,166 @@
+// Usage: node examples/kanban/verify_shared.mjs ALULA_JS
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdir, mkdtemp, readFile, rename, rm} from 'node:fs/promises'
+import {createServer} from 'node:net'
+import {tmpdir} from 'node:os'
+import {join, resolve} from 'node:path'
+import {setTimeout as delay} from 'node:timers/promises'
+import {fileURLToPath} from 'node:url'
+
+const alula = process.argv[2] ?? process.env.ALULA_JS
+if (!alula) throw new Error('Usage: node examples/kanban/verify_shared.mjs ALULA_JS')
+
+const host = '127.0.0.1'
+const hostScript = fileURLToPath(new URL('./approval-host.mjs', import.meta.url))
+const dir = await mkdtemp(join(tmpdir(), 'kanban-shared-'))
+const snapshot = join(dir, 'approvals.json')
+let server
+let stopped
+let base
+
+async function startHost() {
+  const probe = createServer().listen(0, host)
+  await once(probe, 'listening')
+  const {port} = probe.address()
+  const released = once(probe, 'close')
+  probe.close()
+  await released
+  base = `http://${host}:${port}/approvals`
+  server = spawn(process.execPath, [hostScript, resolve(alula), snapshot, String(port)], {
+    stdio: ['ignore', 'ignore', 'inherit']
+  })
+  stopped = once(server, 'close')
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    if (server.exitCode !== null || server.signalCode !== null) {
+      throw new Error('approval-host exited during startup')
+    }
+    try {
+      const response = await fetch(base, {signal: AbortSignal.timeout(500)})
+      await response.arrayBuffer()
+      return
+    } catch {
+      await delay(50)
+    }
+  }
+  throw new Error('Timed out waiting for approval-host')
+}
+
+async function stopHost() {
+  if (!server) return
+  server.kill('SIGKILL')
+  await stopped
+  server = undefined
+}
+
+async function request(path, statuses, body) {
+  const method = body === undefined ? 'GET' : 'POST'
+  const response = await fetch(base + path, {
+    method,
+    headers: body === undefined ? undefined : {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5000)
+  })
+  const raw = await response.text()
+  assert.ok(statuses.includes(response.status),
+    `${method} /approvals${path}: expected HTTP ${statuses.join(' or ')}, got ${response.status} ${raw}`)
+  return JSON.parse(raw)
+}
+
+async function propose(revision, card, event) {
+  const entry = await request('', [201], {revision, card, event})
+  assert.ok(Number.isSafeInteger(entry.id) && entry.id > 0, 'proposal must have a positive numeric ID')
+  assert.deepEqual(entry, {id: entry.id, revision, card, event, status: 'pending'})
+  return entry
+}
+
+function settle(entry, action, statuses = [200]) {
+  return request(`/${entry.id}/${action}`, statuses, {})
+}
+
+function checkResult(result, entry, status) {
+  const {board, ...record} = result
+  assert.deepEqual(record, {...entry, status})
+}
+
+async function checkState(board, entries, persisted = true) {
+  if (persisted) {
+    const saved = JSON.parse(await readFile(snapshot, 'utf8'))
+    assert.deepEqual(saved.board, board, 'board in snapshot on disk')
+    assert.deepEqual(saved.entries.map(entry => entry.id), entries.map(entry => entry.id),
+      'approval addresses in snapshot on disk')
+  }
+  const current = await request('', [200])
+  assert.deepEqual(current.board, board, 'board from GET /approvals')
+  assert.deepEqual(current.entries.map(({board, ...record}) => record), entries,
+    'queue from GET /approvals')
+}
+
+const initial = {
+  revision: 0,
+  phases: ['Todo', 'Todo', 'Todo', 'InProgress', 'InProgress', 'InProgress', 'Done', 'Done']
+}
+
+try {
+  await startHost()
+  await checkState(initial, [], false)
+  const move = await propose(0, 0, 'Start')
+  const stale = await propose(0, 1, 'Start')
+  const abandoned = await propose(0, 2, 'Start')
+  assert.equal(new Set([move.id, stale.id, abandoned.id]).size, 3)
+  await checkState(initial, [move, stale, abandoned])
+
+  // Recover pending approvals from the same file before another client acts.
+  await stopHost()
+  await startHost()
+  await checkState(initial, [move, stale, abandoned])
+  const cancelled = await settle(abandoned, 'cancel')
+  checkResult(cancelled, abandoned, 'cancelled')
+  await checkState(initial, [move, stale, {...abandoned, status: 'cancelled'}])
+
+  // A directory at the destination prevents replacement of the snapshot.
+  const backup = snapshot + '.saved'
+  await rename(snapshot, backup)
+  try {
+    await mkdir(snapshot)
+    await settle(move, 'confirm', [500, 503])
+  } finally {
+    await rm(snapshot, {recursive: true, force: true})
+    await rename(backup, snapshot)
+  }
+  await checkState(initial, [move, stale, {...abandoned, status: 'cancelled'}])
+
+  const approved = await settle(move, 'confirm')
+  checkResult(approved, move, 'approved')
+  const moved = {revision: 1, phases: ['InProgress', ...initial.phases.slice(1)]}
+  await checkState(moved, [{...move, status: 'approved'}, stale, {...abandoned, status: 'cancelled'}])
+
+  const conflict = await settle(stale, 'confirm', [409])
+  checkResult(conflict, stale, 'conflict')
+  const history = [
+    {...move, status: 'approved'},
+    {...stale, status: 'conflict'},
+    {...abandoned, status: 'cancelled'}
+  ]
+  assert.deepEqual(await settle(move, 'confirm'), approved)
+  await checkState(moved, history)
+
+  await stopHost()
+  await startHost()
+  await checkState(moved, history)
+  assert.deepEqual(await settle(stale, 'confirm', [409]), conflict)
+
+  const next = await propose(1, 0, 'Complete')
+  const completed = await settle(next, 'confirm')
+  checkResult(completed, next, 'approved')
+  assert.deepEqual(await settle(move, 'confirm'), approved)
+  await checkState({revision: 2, phases: ['Done', ...initial.phases.slice(1)]},
+    [...history, {...next, status: 'approved'}])
+
+  console.log('Shared approvals, moves, conflicts, cancellation, rollback and restart OK')
+} finally {
+  await stopHost()
+  await rm(dir, {recursive: true, force: true})
+}
