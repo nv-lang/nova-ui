@@ -2,11 +2,14 @@ import {createServer} from 'node:http'
 import {readFileSync, writeFileSync, renameSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {quorum} from './quorum/decision.mjs'
 import {approvals} from './approvals.mjs'
 
 const [alula, file, port = '18977'] = process.argv.slice(2)
 if (!alula || !file) throw new Error('Usage: node approval-host.mjs ALULA_JS SNAPSHOT [PORT]')
-const {load, start} = await import(pathToFileURL(resolve(alula, 'src/index.mjs')))
+const {load, start, loadDecision} = await import(pathToFileURL(resolve(alula, 'src/index.mjs')))
+const decide = quorum(load, undefined, loadDecision)
+const roles = ['design', 'code', 'docs']
 const task = load(JSON.parse(readFileSync(resolve(alula, 'fixtures/kanban/task.json'), 'utf8')))
 const {session} = await import(pathToFileURL(resolve(alula, 'src/session.mjs')))
 const tree = JSON.parse(readFileSync(new URL('./native-move/expiry.json', import.meta.url), 'utf8'))
@@ -25,21 +28,26 @@ if (config) {
 }
 const store = approvals(createMove)
 let board = {revision: 0, phases: ['Todo','Todo','Todo','InProgress','InProgress','InProgress','Done','Done']}
+let groups = {}
+let ballots = {}
 let receipts = {}
 let deadlines = {}
 const ttl = Number(process.env.APPROVAL_TTL_MS ?? 0)
 if (!Number.isSafeInteger(ttl) || ttl < 0 || ttl > 86400000) throw new Error('Invalid approval TTL')
 const assets = new Map([
   ['/', ['shared.html', 'text/html']],
+  ['/vote-panel.js', ['../../client/vote-panel.js', 'text/javascript']],
   ['/shared.mjs', ['shared.mjs', 'text/javascript']],
   ['/board.css', ['board.css', 'text/css']]
 ])
 function snapshot() {
-  return {...store.snapshot(), board, receipts, deadlines}
+  return {...store.snapshot(), board, receipts, deadlines, groups, ballots}
 }
 try {
   const saved = JSON.parse(readFileSync(file, 'utf8'))
   store.restore(saved)
+  groups = saved.groups ?? {}
+  ballots = saved.ballots ?? {}
   if (saved.board) board = saved.board
   if (saved.receipts) receipts = saved.receipts
   if (saved.deadlines) deadlines = saved.deadlines
@@ -71,12 +79,13 @@ createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/approvals') {
     const view = {...snapshot()}
     delete view.native
+    delete view.ballots
     return send(res, 200, {
       ...view,
       entries: view.entries.map(entry => receipts[entry.id]?.body ?? entry)
     })
   }
-  const route = /^\/approvals\/(\d+)\/(confirm|cancel|extend)$/.exec(req.url)
+  const route = /^\/approvals\/(\d+)\/(confirm|cancel|extend|vote)$/.exec(req.url)
   if (req.method !== 'POST' || !(route || req.url === '/approvals')) return send(res, 404, {})
   if (req.headers['content-type'] !== 'application/json') return send(res, 415, {})
   let input
@@ -94,6 +103,7 @@ createServer(async (req, res) => {
 
   try {
     const answer = !route ? propose(input)
+      : route[2] === 'vote' ? vote(Number(route[1]), input)
       : route[2] === 'extend' ? extend(Number(route[1]), input)
       : settle(Number(route[1]), route[2])
     scheduleExpiry()
@@ -115,6 +125,8 @@ function commit(change) {
     return result
   } catch (err) {
     store.restore(before)
+    groups = before.groups
+    ballots = before.ballots
     board = before.board
     receipts = before.receipts
     deadlines = before.deadlines
@@ -123,16 +135,21 @@ function commit(change) {
 }
 
 function propose(input) {
+  if (input.mode !== undefined && input.mode !== 'quorum') return {code:400, body:{}}
   if (!Number.isSafeInteger(input.card) || !board.phases[input.card] ||
       !['Start','Complete','Return','Reopen'].includes(input.event)) return {code:400, body:{}}
   return commit(() => {
     const body = store.propose(input.revision, input.card, input.event)
+    if (input.mode === 'quorum') {
+      groups = {...groups, [body.id]: {votes:{}, closed:[], decision:'Pending'}}
+    }
     if (ttl) deadlines = {...deadlines, [body.id]: {deadline:Date.now() + ttl, timer_rev:1}}
     return {code:201, body}
   })
 }
 
 function settle(id, requested) {
+  if (groups[id] && (requested === 'confirm' || (requested === 'cancel' && groups[id].decision === 'Reject'))) return {code:409, body:{}}
   const prior = receipts[id]
   if (prior) {
     if (prior.signal === requested || prior.signal === 'expiry') return prior
@@ -145,26 +162,74 @@ function settle(id, requested) {
   if (requested === 'expiry' && !expired) return {code:409, body:{}}
   return commit(() => {
     const signal = expired ? 'expiry' : requested
-    let result = store.resolve(id, signal)
-    let code = 200
-    if (expired) {
-      result = {...result, status:'expired'}
-      code = 409
-    } else if (result.status === 'approved') {
-      const target = task(start(board.phases[result.card], result.event)).name
-      if (result.revision === board.revision && target !== 'Deny') {
-        const phases = board.phases.slice()
-        phases[result.card] = target
-        board = {revision: board.revision + 1, phases}
-      } else {
-        result = {...result, status:'conflict'}
-        code = 409
-      }
-    }
-    const body = {...result, board}
-    receipts = {...receipts, [id]: {signal, code, body}}
-    return receipts[id]
+    const group = groups[id]
+    if (group) closeGroup(id, group.votes, expired ? 'Expired' : 'Cancelled')
+    return finish(id, signal)
   })
+}
+
+function closeGroup(id, votes, decision) {
+  const closed = roles.filter(role => !Object.hasOwn(votes, role))
+  groups = {...groups, [id]: {votes, closed, decision}}
+}
+
+function vote(id, input) {
+  const {role, vote} = input
+  if (Object.keys(input).length !== 2 || !roles.includes(role) || !['yes','no'].includes(vote)) {
+    return {code:400, body:{}}
+  }
+  const group = groups[id]
+  if (!group) return {code:409, body:{}}
+  const key = id + '/' + role
+  // Replay the original response, even if another role has since closed the group.
+  if (ballots[key]) return group.votes[role] === vote ? ballots[key] : {code:409, body:{}}
+  if (group.decision !== 'Pending') return {code:409, body:{}}
+  if (isExpired(id)) return settle(id, 'expiry')
+  return commit(() => {
+    const votes = {...group.votes, [role]:vote}
+    const values = Object.values(votes)
+    const yes = values.filter(v => v === 'yes').length
+    const decision = decide(yes, values.length - yes)
+    let code = 200
+    let status = 'pending'
+    if (decision === 'Pending') {
+      groups = {...groups, [id]: {...group, votes}}
+    } else {
+      if (!['Approve','Reject'].includes(decision)) throw new Error('Invalid quorum result')
+      closeGroup(id, votes, decision)
+      const final = finish(id, decision === 'Approve' ? 'confirm' : 'cancel')
+      code = final.code
+      status = final.body.status
+    }
+    const receipt = {code, body:{id, group:groups[id], status}}
+    ballots = {...ballots, [key]:receipt}
+    return receipt
+  })
+}
+
+// Run inside the caller's commit so a vote and its board effect share one rename.
+function finish(id, signal) {
+  const expired = signal === 'expiry'
+  let result = store.resolve(id, signal)
+  if (groups[id]?.decision === 'Reject') result = {...result, status:'rejected'}
+  let code = 200
+  if (expired) {
+    result = {...result, status:'expired'}
+    code = 409
+  } else if (result.status === 'approved') {
+    const target = task(start(board.phases[result.card], result.event)).name
+    if (result.revision === board.revision && target !== 'Deny') {
+      const phases = board.phases.slice()
+      phases[result.card] = target
+      board = {revision: board.revision + 1, phases}
+    } else {
+      result = {...result, status:'conflict'}
+      code = 409
+    }
+  }
+  const body = {...result, board}
+  receipts = {...receipts, [id]: {signal, code, body}}
+  return receipts[id]
 }
 
 function extend(id, input) {
