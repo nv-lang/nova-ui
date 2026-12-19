@@ -1,0 +1,130 @@
+{
+  "kind": "test",
+  "machine": "caller",
+  "name": "lifecycle: the parent and the child both restart in an active call: the request is repeated once, the child keeps its agent request, the answer goes through",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "task": "t"
+        }
+      },
+      "expect": {
+        "state": "Call",
+        "journal": [],
+        "open": [
+          "callee-1"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "queue": [],
+        "outcome": "none"
+      },
+      "also": {
+        "callee-1": {
+          "state": "Ask",
+          "open": [
+            "agent-1"
+          ],
+          "sent": [
+            "agent-1"
+          ],
+          "queue": [],
+          "outcome": "none"
+        }
+      }
+    },
+    {
+      "do": "restart",
+      "expect": {
+        "state": "Call",
+        "open": [
+          "callee-1"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "queue": [
+          "send callee-1"
+        ]
+      }
+    },
+    {
+      "do": "restart",
+      "on": "callee-1",
+      "expect": {
+        "state": "Ask",
+        "open": [
+          "agent-1"
+        ],
+        "sent": [
+          "agent-1"
+        ]
+      }
+    },
+    {
+      "do": "dispatch",
+      "expect": {
+        "state": "Call",
+        "sent": [
+          "callee-1",
+          "callee-1"
+        ],
+        "queue": [],
+        "open": [
+          "callee-1"
+        ]
+      },
+      "also": {
+        "callee-1": {
+          "state": "Ask",
+          "sent": [
+            "agent-1"
+          ],
+          "open": [
+            "agent-1"
+          ]
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "hi"
+      },
+      "on": "callee-1",
+      "expect": {
+        "state": "Done",
+        "open": [],
+        "outcome": "answer:{\"$record\":\"CallOutput\",\"fields\":{\"answer\":\"hi\",\"score\":3}}"
+      },
+      "also": {
+        "parent": {
+          "state": "Call",
+          "queue": [
+            "in answer"
+          ],
+          "open": [
+            "callee-1"
+          ]
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Done",
+        "open": [],
+        "queue": [],
+        "outcome": "answer:hi"
+      }
+    }
+  ]
+}

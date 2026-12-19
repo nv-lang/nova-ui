@@ -1,0 +1,92 @@
+{
+  "kind": "test",
+  "machine": "caller",
+  "name": "lifecycle: the agent of the cancelled child answers late: the child stays cancelled, the parent is not touched",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "task": "t"
+        }
+      },
+      "expect": {
+        "state": "Call",
+        "journal": [],
+        "open": [
+          "callee-1"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "queue": [],
+        "outcome": "none"
+      },
+      "also": {
+        "callee-1": {
+          "state": "Ask",
+          "open": [
+            "agent-1"
+          ],
+          "sent": [
+            "agent-1"
+          ],
+          "queue": [],
+          "outcome": "none"
+        }
+      }
+    },
+    {
+      "do": "feed",
+      "event": {
+        "kind": "signal",
+        "name": "cancel_request",
+        "input": "up-1"
+      },
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "queue": [
+          "in failure"
+        ]
+      }
+    },
+    {
+      "do": "deliver",
+      "event": {
+        "kind": "answer",
+        "request": "agent-1",
+        "input": "late"
+      },
+      "on": "callee-1"
+    },
+    {
+      "do": "pump",
+      "on": "callee-1",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "open": [],
+        "queue": []
+      },
+      "also": {
+        "parent": {
+          "state": "Halted",
+          "outcome": "refusal:Cancelled"
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Cancelled",
+        "queue": [],
+        "open": []
+      }
+    }
+  ]
+}

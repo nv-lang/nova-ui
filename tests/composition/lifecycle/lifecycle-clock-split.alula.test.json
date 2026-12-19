@@ -1,0 +1,114 @@
+{
+  "kind": "test",
+  "machine": "caller",
+  "name": "lifecycle: the clock of the test runner is one per machine: the parent lived 9998 ms and the child 5000 ms, only the child is silent in time; the call of the parent has no term",
+  "start_at": 1000,
+  "steps": [
+    {
+      "do": "feed",
+      "event": {
+        "kind": "start",
+        "request": "up-1",
+        "input": {
+          "task": "t"
+        }
+      },
+      "expect": {
+        "state": "Call",
+        "journal": [],
+        "open": [
+          "callee-1"
+        ],
+        "sent": [
+          "callee-1"
+        ],
+        "queue": [],
+        "outcome": "none"
+      },
+      "also": {
+        "callee-1": {
+          "state": "Ask",
+          "open": [
+            "agent-1"
+          ],
+          "sent": [
+            "agent-1"
+          ],
+          "queue": [],
+          "outcome": "none"
+        }
+      }
+    },
+    {
+      "do": "advance",
+      "ms": 4999
+    },
+    {
+      "do": "advance",
+      "ms": 4999,
+      "on": "callee-1"
+    },
+    {
+      "do": "advance",
+      "ms": 4999
+    },
+    {
+      "do": "advance",
+      "ms": 2
+    },
+    {
+      "do": "advance",
+      "ms": 1,
+      "on": "callee-1"
+    },
+    {
+      "do": "pump",
+      "on": "callee-1",
+      "expect": {
+        "state": "Halted",
+        "outcome": "refusal:Timeout",
+        "open": [],
+        "journal": [
+          {
+            "code": "callee_silent",
+            "params": {
+              "label": "t"
+            }
+          }
+        ]
+      },
+      "also": {
+        "parent": {
+          "state": "Call",
+          "queue": [
+            "in failure"
+          ],
+          "open": [
+            "callee-1"
+          ],
+          "outcome": "none"
+        }
+      }
+    },
+    {
+      "do": "pump",
+      "expect": {
+        "state": "Failed",
+        "outcome": "refusal:NoResult",
+        "open": [],
+        "queue": [],
+        "journal": [
+          {
+            "code": "child_failed",
+            "params": {
+              "code": "timeout"
+            }
+          }
+        ],
+        "data": {
+          "child_code": "timeout"
+        }
+      }
+    }
+  ]
+}
