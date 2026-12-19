@@ -34,7 +34,6 @@ expect_all() { # <folder> <how many>: every test passes
   local out; out=$("$ALULA_CLI" test "$1" -v) || { echo "$out" | cut -c1-600; return 1; }
   echo "$out" | tail -1 | grep -qx "$2 of $2 tests passed" || { echo "$out" | cut -c1-600; return 1; }
   echo "$out" | tail -1
-  echo "$out" | sed -n '/^ok /!p'
 }
 expect_fail() { # <folder> <how many> <mutation>: at least one field differs, not a file that is not read
   local out; out=$("$ALULA_CLI" test "$1" -v) && { echo "the mutation $3 is NOT felt"; return 1; }
