@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {request as httpRequest} from 'node:http'
 import {once} from 'node:events'
-import {mkdir, mkdtemp, readFile, writeFile, rename, rm} from 'node:fs/promises'
+import {mkdir, mkdtemp, stat, readFile, writeFile, rename, rm} from 'node:fs/promises'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
@@ -146,6 +146,7 @@ try {
   assert.equal(unread.statusCode, 200)
   await stopHost()
   const committed = await readFile(snapshot, 'utf8')
+  const originalFile = await stat(snapshot, {bigint:true})
   const saved = JSON.parse(committed)
   assert.equal(saved.board.revision, 1)
   assert.equal(saved.receipts[move.id].signal, 'confirm')
@@ -153,6 +154,8 @@ try {
   const approved = await settle(move, 'confirm')
   assert.deepEqual(approved, saved.receipts[move.id].body)
   assert.equal(await readFile(snapshot, 'utf8'), committed)
+  // Even a byte-identical commit would replace the file via rename.
+  assert.equal((await stat(snapshot, {bigint:true})).ino, originalFile.ino)
   console.log('Lost confirmation body recovered after restart without changing the snapshot')
   checkResult(approved, move, 'approved')
   const moved = {revision: 1, phases: ['InProgress', ...initial.phases.slice(1)]}
