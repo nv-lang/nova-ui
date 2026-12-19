@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
-import {homedir} from 'node:os'
+import {tmpdir} from 'node:os'
 import {pathToFileURL} from 'node:url'
 
 const {ALULA_CLI, ALULA_JS} = process.env
@@ -32,10 +32,10 @@ for (const [yes, no] of pairs) assert.match(readme, new RegExp(`\\| ${yes} \\| $
 assert.match(readme, /ALULA_CLI/)
 assert.match(readme, /quorum\.test\.mjs/)
 
-const scratch = mkdtempSync(join(homedir(), '.bb-scratch', 'quorum-test-'))
+const scratch = mkdtempSync(join(tmpdir(), 'quorum-test-'))
 try {
   writeFileSync(join(scratch, 'quorum.alula.md'), src)
-  const compile = spawnSync(ALULA_CLI, ['compile', 'quorum.alula.md', '-o', 'quorum.json'], {cwd: scratch, encoding: 'utf8'})
+  const compile = spawnSync(ALULA_CLI, ['compile', 'quorum.alula.md', '-o', 'quorum.json'], {cwd: scratch, encoding: 'utf8', timeout: 30000})
   assert.equal(compile.status, 0, compile.stderr)
   const fresh = readFileSync(join(scratch, 'quorum.json'), 'utf8')
   assert.equal(fresh, committed, 'committed quorum.json differs from a fresh compile')
@@ -58,10 +58,11 @@ try {
   assert.match(report, /16 of 16 tests passed/)
 
   // Alula.js: load над тем же деревом через quorum(load); оба исполнения на всех 16 парах.
-  const {load} = await import(pathToFileURL(join(ALULA_JS, 'src', 'index.mjs')).href)
+  const {load, loadDecision} = await import(pathToFileURL(join(ALULA_JS, 'src', 'index.mjs')).href)
   const rawDecide = (yes, no) => load(tree)(input(yes, no)).name
   const {quorum: quorumApi} = await import(new URL('decision.mjs', here))
   for (const [yes, no] of pairs) {
+    if (loadDecision) assert.equal(quorumApi(load, tree, loadDecision)(yes, no), expect(yes, no))
     assert.equal(rawDecide(yes, no), expect(yes, no), `load ${yes},${no}`)
     assert.equal(quorumApi(load)(yes, no), expect(yes, no), `quorum(load) ${yes},${no}`)
   }

@@ -60,12 +60,18 @@ function send(res, code, body) {
   res.end(JSON.stringify(body))
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const asset = req.method === 'GET' && assets.get(req.url)
   if (asset) {
     const [name, mime] = asset
+    let data
+    try {
+      data = readFileSync(new URL(name, import.meta.url))
+    } catch (err) {
+      return send(res, err.code === 'ENOENT' ? 404 : 503, {})
+    }
     res.writeHead(200, {'Content-Type': mime + '; charset=utf-8', 'Cache-Control': 'no-store'})
-    return res.end(readFileSync(new URL(name, import.meta.url)))
+    return res.end(data)
   }
   if (req.method === 'GET' && req.url === '/options') {
     const options = board.phases.map((phase, card) => ({
@@ -113,7 +119,7 @@ createServer(async (req, res) => {
   }
 }).listen(Number(port), '127.0.0.1', () => {
   scheduleExpiry()
-  console.log('Approval host ready')
+  console.log('Approval host ready', server.address().port)
 })
 
 function commit(change) {

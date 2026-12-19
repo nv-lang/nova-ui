@@ -149,9 +149,11 @@ function draw(view) {
   else if (row) row.querySelector('button')?.focus()
 }
 
+let generation = 0
 async function refresh(background = false) {
+  const ticket = ++generation
   const view = await request('/approvals')
-  if (background && busy) return
+  if (ticket !== generation || (background && busy)) return
   const next = JSON.stringify([view.board,view.entries,view.deadlines,view.groups])
   if (next !== rendered) {
     draw(view)
