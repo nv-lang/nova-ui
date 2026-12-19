@@ -1,0 +1,41 @@
+module alula.window
+
+import std.fs.{Fs, Path, read}
+import std.io.{stdout}
+import std.text
+import alula.machine.{load_host}
+import alula.machine_run.{load_alula_machine, AlulaMachine, AlulaState, call_signal}
+import alula.engine.{Incoming, EventKind, MemoryWorld, memory_journal, memory_store, memory_time, memory_link, start_engine, resume_engine}
+
+fn file(name str) Fs -> str => read(Path.from_bytes(name.bytes())).unwrap().to_str().unwrap()
+
+fn emit(line str) Io -> () {
+    mut o = stdout()
+    ro n = o.write("${line}\n".bytes())
+}
+
+fn main() Fs Io -> () {
+    ro registry = load_host(file("registry.md"), file("journal.md")).unwrap()
+    ro parent = load_alula_machine(file("caller.alula.json"), registry).unwrap()
+    ro mode = file("mode")
+    mut w = MemoryWorld.at(1000)
+    with Journal = memory_journal(w), Store = memory_store(w), Link = memory_link(w), Time = memory_time(w) {
+        mut p = start_engine[AlulaState, AlulaMachine](parent, "board")
+        p.on_arrival(Incoming.incoming(EventKind.Input, "start", Some("up-1"), "{\"task\":\"t\"}"))
+        if mode == "sent" || mode == "sent-resume" { p.dispatch() }
+        p.on_arrival(call_signal("up-1", "cancel"))
+        if mode == "direct" || mode == "resume" { assert(w.sent.len() == 0) }
+        emit(w.snapshots.get("board").unwrap().data)
+        if mode == "resume" || mode == "sent-resume" {
+            mut restored = resume_engine[AlulaState, AlulaMachine](parent, "board").unwrap()
+            restored.dispatch()
+            restored.dispatch()
+        } else {
+            p.dispatch()
+            p.dispatch()
+        }
+    }
+    for r in w.sent { emit("S${r.id}") }
+    for id in w.cancelled { emit("C${id}") }
+    for line in w.journal { emit(line) }
+}
