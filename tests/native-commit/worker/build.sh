@@ -27,15 +27,13 @@ cp "$root/tests/executor-boundary/commit.alula.md" "$stage/"
 
 (cd "$stage" && nova build --toolchain clang src/commit_worker.nv -o "$config/worker")
 
-# The worker loads the plain tree; the manifest variant (with the codec block) is only
-# the source of the pins.
-# Both compiles read the same host tables.
+# One compile gives both: the tree goes to tree.json without the codec block (that block
+# is only in manifest.json), the notes of the manifest go to pins. On an error the text
+# of stderr is shown.
 registry="$root/tests/executor-boundary/registry.md"
 journal="$root/tests/executor-boundary/journal.md"
 (cd "$stage" && "$alula" compile commit.alula.md --force --registry "$registry" --journal "$journal" \
-    -o "$config/tree.json")
-(cd "$stage" && "$alula" compile commit.alula.md --manifest manifest.json --force \
-    --registry "$registry" --journal "$journal" 2> "$config/pins" > /dev/null)
+    --manifest manifest.json -o "$config/tree.json" 2> "$config/pins") || { cat "$config/pins" >&2; exit 1; }
 
 # Pins of the Commit machine: the worker reads `contract` and `artifact` as whole strings.
 sed -n 's/^.*manifest contract \(sha256:[a-f0-9]\{64\}\).*$/\1/p' "$config/pins" > "$config/contract"
