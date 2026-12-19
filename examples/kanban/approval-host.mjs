@@ -10,7 +10,14 @@ const {load, start} = await import(pathToFileURL(resolve(alula, 'src/index.mjs')
 const task = load(JSON.parse(readFileSync(resolve(alula, 'fixtures/kanban/task.json'), 'utf8')))
 const {session} = await import(pathToFileURL(resolve(alula, 'src/session.mjs')))
 const tree = JSON.parse(readFileSync(resolve(alula, 'fixtures/move/move.json'), 'utf8'))
-const store = approvals(() => session(tree))
+const config = process.env.ALULA_NATIVE_MOVE
+let createMove = () => session(tree)
+if (config) {
+  const {nativeSession} = await import('./native-approval.mjs')
+  let nextInstance = 0
+  createMove = () => nativeSession(resolve(config), 'move-' + ++nextInstance)
+}
+const store = approvals(createMove)
 let board = {revision: 0, phases: ['Todo','Todo','Todo','InProgress','InProgress','InProgress','Done','Done']}
 let receipts = {}
 function snapshot() {
@@ -32,7 +39,13 @@ function send(res, code, body) {
 }
 
 createServer(async (req, res) => {
-  if (req.method === 'GET' && req.url === '/approvals') return send(res, 200, {...snapshot(), entries: store.snapshot().entries.map(entry => receipts[entry.id]?.body ?? entry)})
+  if (req.method === 'GET' && req.url === '/approvals') {
+    const view = snapshot()
+    return send(res, 200, {
+      ...view,
+      entries: view.entries.map(entry => receipts[entry.id]?.body ?? entry)
+    })
+  }
   const route = /^\/approvals\/(\d+)\/(confirm|cancel)$/.exec(req.url)
   if (req.method !== 'POST' || !(route || req.url === '/approvals')) return send(res, 404, {})
   if (req.headers['content-type'] !== 'application/json') return send(res, 415, {})
