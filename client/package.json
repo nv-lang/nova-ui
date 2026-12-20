@@ -12,6 +12,7 @@
     "index.js",
     "composer.js",
     "choice-form.js",
+    "draft-form.js",
     "attachment-previews.js",
     "attachments.js",
     "drafts.js",

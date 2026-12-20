@@ -156,3 +156,33 @@ cursor moves independently of selection. `missing(from)` returns the first
 unanswered question in circular order, or −1. Snapshots are immutable.
 The host supplies accessible labels, rechecks the request and owns the effect.
 Keep late acknowledgements and user drafts scoped to a particular opening.
+
+## Reusing a native form for different drafts
+
+```js
+import {bindDraftForm} from 'nova-ui-client'
+
+const drafts = new Map()
+const binding = bindDraftForm(form, {
+  input: form.querySelector('textarea'),
+  button: form.querySelector('button[type=submit]'),
+  edit: (key, text) => drafts.set(key, text),
+  submit: (key, text) => requestHandoff(key, text)
+})
+binding.show('left-1', drafts.get('left-1') ?? '')
+// After removing the owner
+binding.show(null, '')
+binding.destroy()
+```
+
+Use a key that includes the owner and its generation. Calling `show` reflects
+the latest host text while preserving an active composition for the same
+owner. A replacement invalidates unfinished composition and button gestures.
+Enter in the textarea keeps the native newline behavior. The binding
+intercepts the form's submit event and respects disabled controls.
+
+The callback checks current rights and the route just before handing off
+the draft. For asynchronous outcomes use `trackDrafts` or another revision
+tracker to protect later edits. Keep state per instance. Calling
+`bindDraftForm` on the same form and controls returns its existing binding
+until `destroy()` removes the original listeners.
