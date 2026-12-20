@@ -202,6 +202,8 @@ def stale(browser,url):
     query('Ожидание')
     p.evaluate("""lab.requests.at(-1).resolve({ok:true,status:200,
       json:()=>new Promise(resolve=>{window.oldJSON=resolve})})""")
+    # Keep the cursor off rows exposed when the dialog closes.
+    p.mouse.move(1,1)
     p.keyboard.press('Escape')
     start(p)
     p.evaluate("lab.reply(-1,['A'])")
