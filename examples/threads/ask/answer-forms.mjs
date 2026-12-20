@@ -18,11 +18,12 @@ export function answerBook(policy,choiceForm,{read,send,now,unique,changed=()=>{
     let run=policy.attempts.create()
     let row=null
     let closed=false
+    let withdrawn=false
     const state=()=>run.snapshot().state
     function facts() {
       const live=read(trace,permission)
       const gate=live?.gate ?? 'Denied'
-      const expired=spec.expires!=null &&
+      const expired=withdrawn || spec.expires!=null &&
         (!Number.isSafeInteger(spec.expires)||!(now()<spec.expires))
       const target=closed||address!==live?.address||!live?.selected?'Replaced':expired?'Expired':'Current'
       return {gate,target,submission:states[state()]}
@@ -50,6 +51,7 @@ export function answerBook(policy,choiceForm,{read,send,now,unique,changed=()=>{
     function update(next) {
       if (!next || closed) return false
       run=proof.resume(next)
+      if (next.withdrawn) withdrawn=true
       row=state()==='Open'?null:next
       form.sent(!!row)
       changed(address)
@@ -143,13 +145,17 @@ export function answerBook(policy,choiceForm,{read,send,now,unique,changed=()=>{
       form=recovered
       return update(proof.interrupt(saved)??saved)
     }
+    function interrupt(signal) {
+      if (!row || closed) return false
+      return update(proof.interrupt(row,signal))
+    }
     function dispose() {
       closed=true
       run.transition('cancel')
       forms.delete(address)
     }
     const result=Object.freeze({trace,address,permission,questions,prompt,get form(){return form},action,state,input,
-      dispatch,receive,restore,dispose,ticket:()=>row && structuredClone(row.ticket)})
+      dispatch,receive,interrupt,restore,dispose,ticket:()=>row && structuredClone(row.ticket)})
     forms.set(address,result)
     return result
   }
@@ -165,5 +171,10 @@ export function answerBook(policy,choiceForm,{read,send,now,unique,changed=()=>{
   function receive(receipt) {
     return forms.get(receipt?.ticket?.address)?.receive(receipt)??false
   }
-  return Object.freeze({find,refresh,discard,receive})
+  function interrupt(ticket,signal) {
+    const record=forms.get(ticket?.address)
+    if (!record || fingerprint(record.ticket())!==fingerprint(ticket)) return false
+    return record.interrupt(signal)
+  }
+  return Object.freeze({find,refresh,discard,receive,interrupt})
 }

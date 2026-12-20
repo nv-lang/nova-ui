@@ -85,6 +85,7 @@ def adapt(source):
     source = section(source, '    // задача 294: форма строится', '    askCard.hidden = false;', """    buildAsk(record);
 """)
     return replace(source, '    disposeEditor() {', """    answerReceipt(receipt) { return answers.receive(receipt); },
+    interruptAnswer(ticket, signal) { return answers.interrupt(ticket, signal); },
     restoreAnswer(saved) {
       const ticket = saved?.ticket;
       return answers.find(ticket?.trace, ticket?.payload?.permission_turn !== undefined)?.restore(saved) ?? false;

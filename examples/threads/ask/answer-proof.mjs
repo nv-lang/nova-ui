@@ -62,7 +62,13 @@ export function answerProof(attempts) {
     return advance(row,receipt.signal)
   }
   function interrupt(row,signal='doubt') {
-    return ['doubt','expire','cancel'].includes(signal)?advance(row,signal):null
+    if (!['doubt','expire','cancel'].includes(signal)) return null
+    const next=advance(row,signal)
+    if (signal==='doubt') return next
+    // A negative lookup can resolve delivery uncertainty, but it cannot
+    // extend the deadline or undo a cancellation of this opening.
+    if (!next && row.checkpoint.state!=='Checking') return null
+    return {...(next??row),withdrawn:signal,revision:row.revision+1}
   }
   return Object.freeze({issue,resume,observe,interrupt})
 }

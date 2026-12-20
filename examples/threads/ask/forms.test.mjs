@@ -216,3 +216,27 @@ test('persistent authority requires an explicit, matching, bounded grant and ren
   live.revision='2'
   assert.equal(grants.decide(subject,'Once','Single'),'Block')
 })
+
+test('a definitive negative receipt resolves uncertainty without renewing permission or undoing cancellation',jsOnly,()=>{
+  for (const signal of ['cancel','expire']) {
+    const h=fixture()
+    const f=h.book.find('A',true)
+    f.input('choose',0,0)
+    f.dispatch(h.answer)
+    const ticket=f.ticket()
+    if (signal==='expire') h.now=h.question.expiresAt
+    assert.equal(h.book.interrupt({...ticket,attempt:'wrong'},signal),false)
+    assert.equal(h.book.interrupt(ticket,signal),true)
+    assert.equal(f.state(),'Checking')
+    assert.equal(f.receive({ticket,signal:'absent'}),true)
+    assert.equal(f.state(),'Open')
+    assert.equal(f.action(),'Disabled')
+    assert.equal(f.dispatch(h.answer),false)
+    const restored=h.open().find('A',true)
+    const interrupted=answerProof(policy.attempts).interrupt(h.calls[0].row,signal)
+    assert.ok(restored.restore(JSON.parse(JSON.stringify(interrupted))))
+    assert.ok(restored.receive({ticket,signal:'absent'}))
+    assert.equal(restored.dispatch(h.answer),false)
+    assert.equal(h.calls.length,1)
+  }
+})
