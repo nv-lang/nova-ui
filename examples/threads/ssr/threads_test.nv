@@ -1,0 +1,29 @@
+module threads
+
+import ui.{render}
+
+fn show(id str, parent_id Option[str], title str, status str) -> str =>
+    ui.render(thread_row(Thread { id, parent_id, title, status }))
+
+fn row_of(key str, title str, status str) -> str =>
+    "<div class=\"ui-row\" data-key=\"".concat(key).concat("\" data-nova=\"Thread\"><button class=\"ui-button\" data-ref=\"expand\" data-action=\"expand\">Раскрыть</button><button class=\"ui-button\" data-ref=\"select\" data-action=\"select\">").concat(title).concat("</button><button class=\"ui-button\" data-ref=\"move\" data-action=\"move\">Переместить</button><span class=\"ui-text\" data-ref=\"status\">").concat(status).concat("</span></div>")
+
+test "fixture rows are five independent root rows" {
+    assert(show("workspace", None, "Canopus", "active") == row_of("workspace", "Canopus", "active"))
+    assert(show("sidebar", Some("workspace"), "Панель потоков", "running") == row_of("sidebar", "Панель потоков", "running"))
+    assert(show("keyboard", Some("sidebar"), "Клавиатура", "idle") == row_of("keyboard", "Клавиатура", "idle"))
+    assert(show("chat", Some("workspace"), "Чат", "idle") == row_of("chat", "Чат", "idle"))
+    assert(show("ui", None, "NovaUI", "active") == row_of("ui", "NovaUI", "active"))
+}
+
+test "parent id changes nothing in the flat markup" {
+    ro root = show("sidebar", None, "Панель потоков", "running")
+    assert(show("sidebar", Some("workspace"), "Панель потоков", "running") == root)
+    assert(!root.contains("workspace"))
+}
+
+test "a hostile id and title are escaped in text and attributes" {
+    ro html = show("a\"><b&c", None, "<script>x</script>", "active")
+    assert(html == "<div class=\"ui-row\" data-key=\"a&quot;&gt;&lt;b&amp;c\" data-nova=\"Thread\"><button class=\"ui-button\" data-ref=\"expand\" data-action=\"expand\">Раскрыть</button><button class=\"ui-button\" data-ref=\"select\" data-action=\"select\">&lt;script&gt;x&lt;/script&gt;</button><button class=\"ui-button\" data-ref=\"move\" data-action=\"move\">Переместить</button><span class=\"ui-text\" data-ref=\"status\">active</span></div>")
+    assert(!html.contains("<script>"))
+}
