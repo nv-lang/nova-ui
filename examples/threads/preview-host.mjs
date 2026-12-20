@@ -10,10 +10,32 @@ function valid(snapshot) {
     snapshot.model?.sessions !== null && typeof snapshot.model?.sessions === 'object' &&
     !Array.isArray(snapshot.model.sessions) && Array.isArray(snapshot.projects) && snapshot.grants instanceof Map &&
     Object.entries(snapshot.model.sessions).every(([key,session])=>
-      key && key.length<=256 && session?.id===key && Array.isArray(session.messages))
+      key && key.length<=256 && session?.id===key && Array.isArray(session.messages) &&
+      (!Object.hasOwn(session,'incarnation') || (typeof session.incarnation==='string' && !!session.incarnation)))
 }
 
-export function mountPreview(initial, {fixture = false, now = Date.now} = {}) {
+// A synthetic queue for the default demo. Its reference to each Blob belongs
+// to the card before the field is cleared. Nothing is persisted or transmitted.
+export function memoryMailbox(now = Date.now) {
+  const rows = new Map()
+  let id = 0
+  let refresh = () => {}
+  return {
+    connect(draw) { refresh = draw },
+    submit({trace,text,images}) {
+      const key = 'local-'+(++id)
+      const card = {trace,id:key,clientTurn:key,text,images:[...images],at:now(),state:'accepted'}
+      rows.set(trace,[...(rows.get(trace) ?? []),card])
+      queueMicrotask(refresh)
+      return true
+    },
+    items(trace) { return rows.get(trace) ?? [] },
+    discard(trace) { rows.delete(trace) },
+    close() { rows.clear(); refresh = () => {} }
+  }
+}
+
+export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null} = {}) {
   if (mounted.has(document)) throw Error('One preview per document')
   if (!valid(initial)) throw TypeError('Expected an authorized projection')
   const {generation} = initial
@@ -71,8 +93,48 @@ export function mountPreview(initial, {fixture = false, now = Date.now} = {}) {
     }
     return true
   }
+  // Only the synthetic bootstrap can install a local submission owner. A
+  // trusted read-only projection never invokes this port, even on Enter.
+  const mailbox = fixture ? localMailbox : null
+  const queued = new Map()
+  let localId = 0
+  const queue = id => queued.get(id) ?? []
+  const allowed = id => fixture && has(id) && !source.model.sessions[id].archived
+  function send(trace,text,images=[],urgent=false,asText=false) {
+    if (!mailbox || !allowed(trace)) return unavailable()
+    const session = source.model.sessions[trace]
+    return mailbox.submit({generation,trace,incarnation:session.incarnation ?? 'initial',
+      text,images,urgent,asText})
+  }
+  function enqueue(trace,text,images=[],asText=false) {
+    if (!mailbox || !allowed(trace)) return unavailable()
+    queued.set(trace,[...queue(trace),{id:'q'+(++localId),text,images,asText}])
+    queueMicrotask(draw)
+    return true
+  }
+  function unqueue(trace,index,expected=queue(trace)[index]) {
+    if (!expected || !allowed(trace) || queue(trace)[index]!==expected) return null
+    queue(trace).splice(index,1)
+    queueMicrotask(draw)
+    return expected
+  }
+  const sendingNow = new Set()
+  async function sendNow(trace,index) {
+    const item=queue(trace)[index]
+    if (!item || sendingNow.has(item)) return
+    sendingNow.add(item)
+    try {
+      if (await send(trace,item.text,item.images,true,item.asText) === true)
+        unqueue(trace,queue(trace).indexOf(item),item)
+    } finally { sendingNow.delete(item) }
+  }
   const handlers = {
-    queued:()=>0, queuedItems:()=>[],
+    queued:id=>queue(id).length, queuedItems:queue,
+    deliveryItems:id=>mailbox?.items(id) ?? [],
+    onSend:send, onQueue:enqueue, onSendNow:sendNow,
+    onUnqueueAt:(id,index)=>sendingNow.has(queue(id)[index]) ? null : unqueue(id,index),
+    onForgetDelivery:id=>mailbox?.forget?.(ui.selected,id),
+    onRetry:(id,key)=>allowed(id) && mailbox?.retry?.(id,key) === true,
     onSelect(id) {
       if (!has(id)) return unavailable()
       if (id !== ui.selected) {
@@ -110,7 +172,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now} = {}) {
     onNotice:notice,
     onOpenSearch(){refs.side.querySelector('.search input')?.focus()},
     onCopy:unavailable, onBell:unavailable, onSound:unavailable,
-    onNewToggle:unavailable, onSend:unavailable, onCancel:unavailable, onQueue:unavailable,
+    onNewToggle:unavailable, onCancel:unavailable,
     onChoose:unavailable, onOpenSideChat:unavailable, onSwitchAgent:unavailable,
     onMachineGet:()=>{}, onRequestGet:()=>{}, onUsageReportGet(trace,scope) {
       queueMicrotask(()=>view.usageReceived(trace,{scope,rows:[]},now()))
@@ -121,7 +183,8 @@ export function mountPreview(initial, {fixture = false, now = Date.now} = {}) {
   mounted.add(document)
   const view = createView(document,refs,{
     actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}],
-    now,handlers, openSettings:unavailable, openDaemonSettings:unavailable
+    now,handlers, onHandoff:mailbox?.onHandoff, onUncertain:mailbox?.onUncertain,
+    openSettings:unavailable, openDaemonSettings:unavailable
   })
   document.addEventListener('click', event=>{
     const link = event.target.closest('a[href]')
@@ -130,22 +193,37 @@ export function mountPreview(initial, {fixture = false, now = Date.now} = {}) {
       unavailable()
     }
   })
+  mailbox?.connect(draw)
   publish()
   draw()
   document.documentElement.setAttribute('data-booted','1')
-  window.addEventListener('pagehide',event=>{if (!event.persisted) adapter.destroy()})
+  window.addEventListener('pagehide',event=>{
+    if (!event.persisted) {
+      adapter.destroy()
+      view.disposeEditor()
+      queued.clear()
+      mailbox?.close()
+    }
+  })
   return {
     update(snapshot) {
       if (!valid(snapshot) || snapshot.generation!==generation || snapshot.revision<=source.revision)
         return false
       const next=structuredClone(snapshot)
-      const removed=new Set(Object.keys(source.model.sessions).filter(id=>!Object.hasOwn(next.model.sessions,id)))
+      const removed=new Set(Object.keys(source.model.sessions).filter(id=>
+        !Object.hasOwn(next.model.sessions,id) ||
+        next.model.sessions[id].incarnation!==source.model.sessions[id].incarnation))
       const focused=document.activeElement
       const hadFocus=focused && focused!==document.body
       source=next
       revision++
       if (removed.size) {
-        for (const id of removed) delete ui.pins[id]
+        for (const id of removed) {
+          delete ui.pins[id]
+          queued.delete(id)
+          mailbox?.discard(id)
+        }
+        if (removed.has(ui.selected)) adapter.select(scope(),{reset:true})
         view.discardPreview(removed)
       }
       ui.projects=source.projects

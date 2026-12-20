@@ -8,7 +8,7 @@ import shutil
 import tempfile
 
 from native_preview import BASE, HERE
-from chat_preview import chat_preview
+from composer_preview import composer_preview
 
 # This is a recipe for the pinned web source, not a general JS bundler.
 IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"](\.[^'"]+)['"]""")
@@ -37,6 +37,7 @@ def install_revocation(name, source):
     discardPreview(removed) {
       sideKit.discardPreview(removed);
       for (const id of removed) {
+        discardEditor(id);
         drafts.delete(id);
         attachDrafts.delete(id);
         threadSections.delete(id);
@@ -178,7 +179,7 @@ def export_preview(dest, bootstrap=None):
     if dest.exists() or dest.is_symlink():
         raise FileExistsError('The output directory must be new')
     with tempfile.TemporaryDirectory() as tmp:
-        web = chat_preview(Path(tmp))
+        web = composer_preview(Path(tmp))
         out = Path(tmp)/'export'
         out.mkdir()
         index(web, out)

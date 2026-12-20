@@ -196,12 +196,23 @@ def test_page(browser, url, width, demo):
         expect(row).to_have_count(0)
         p.locator('.search input').fill('')
         expect(row).to_be_visible()
+        editor=p.locator('#composer-input')
+        editor.fill('Local preview handoff')
+        editor.press('Enter')
+        expect(editor).to_have_value('')
+        expect(p.locator('.item-delivery')).to_have_count(1)
+        expect(p.locator('.item-delivery')).to_contain_text('Local preview handoff')
     else:
         assert p.evaluate('repeatMount()')=='One preview per document'
         assert p.evaluate('refreshPreview(2)')
         expect(p.locator('.session-item')).to_have_count(1)
         p.locator('.nova-message-block button').click()
         expect(p.locator('.nova-diagram__svg')).to_contain_text('Granted')
+        editor=p.locator('#composer-input')
+        editor.fill('Read-only draft')
+        editor.press('Enter')
+        expect(editor).to_have_value('Read-only draft')
+        expect(p.locator('.item-delivery')).to_have_count(0)
         assert not p.evaluate("refreshPreview(10,true,'other')")
         assert not p.evaluate("refreshPreview(1,true)")
         expect(p.locator('.nova-diagram__svg')).to_be_visible()
@@ -222,6 +233,7 @@ def test_page(browser, url, width, demo):
     ready()
     if demo:
         expect(p.locator(ROW.format('drag')).locator('..')).to_have_attribute('data-depth','1')
+        expect(p.locator('.item-delivery')).to_have_count(0)
         p.locator('.nova-message-block button').press('Space')
         expect(p.locator('.nova-message-block button')).to_have_attribute('aria-expanded','true')
     else:

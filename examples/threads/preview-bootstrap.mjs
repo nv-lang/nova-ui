@@ -1,6 +1,6 @@
 // Replace this module alone for a trusted read-only Canopus projection.
 import {initialModel, reduce} from './native/state.js'
-import {mountPreview} from './preview-host.mjs'
+import {mountPreview,memoryMailbox} from './preview-host.mjs'
 
 const projects = [
   {id:'canopus',name:'Canopus',folders:[]},
@@ -63,4 +63,4 @@ exchange('workspace','plan','Покажи, как обновляется стр�
   flow('Выбор','Проверка','Перенос'))
 
 mountPreview({complete:true,generation:'demo',revision:1,model,projects,grants,selected:'workspace'},
-             {fixture:true,now:()=>now})
+             {fixture:true,now:()=>now,localMailbox:memoryMailbox(()=>now)})

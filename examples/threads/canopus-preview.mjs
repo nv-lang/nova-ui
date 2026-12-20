@@ -2,6 +2,7 @@ import {threadActions} from './canopus-actions.mjs'
 import {chatBlocks} from './canopus-chat.mjs'
 import {updateTextStream} from './stream-text.js'
 export {canopusLists,indicatorStatus,pickGlyph} from './canopus-list.mjs'
+export {editorPolicy,bindComposer,fitTextarea,bindAttachments,attachmentPreviews} from './canopus-composer.mjs'
 export {mountThreads} from './threads-readonly.mjs'
 export {placementCheck} from './placement-check.mjs'
 export {layoutRepair} from './layout-repair.mjs'
@@ -42,10 +43,10 @@ export function createCanopusUI(doc,{generation,threadId,read,denied=()=>{}}) {
 
   return {
     actions,chatBlocks:{timeline,epoch:()=>epoch},
-    select(scope) {
+    select(scope,{reset=false}={}) {
       if (disposed) return false
       const {generation:nextGeneration,threadId:nextId} = scope
-      if (generation === nextGeneration && threadId === nextId) return false
+      if (!reset && generation === nextGeneration && threadId === nextId) return false
       const next = chatBlocks(doc,scope)
       chat.destroy()
       chat = next

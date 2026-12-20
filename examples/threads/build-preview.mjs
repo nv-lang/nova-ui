@@ -10,6 +10,16 @@ import {createHash} from 'node:crypto'
 const [alula,out] = process.argv.slice(2)
 const entry = 'canopus-preview.mjs'
 copyFileSync(new URL('./'+entry,import.meta.url),join(out,entry))
+copyFileSync(join(alula,'src','session.mjs'),join(out,'alula','session.mjs'))
+for (const name of ['composer.js','attachments.js','drafts.js','attachment-previews.js'])
+  copyFileSync(new URL('../../client/'+name,import.meta.url),join(out,name))
+for (const name of ['editor.mjs','canopus-composer.mjs'])
+  copyFileSync(new URL('./composer/'+name,import.meta.url),join(out,name))
+for (const name of ['route','receipt','attempt']) {
+  const source = new URL('./composer/'+name+'/'+name+'.json',import.meta.url)
+  const tree = JSON.parse(readFileSync(source,'utf8'))
+  writeFileSync(join(out,name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
 const {loadDecision} = await import(pathToFileURL(join(out,'alula/index.mjs')))
 const {default:table} = await import(pathToFileURL(join(out,'placement.mjs')))
 if (typeof loadDecision(table).explain !== 'function') throw Error('Expected Alula.js with decision explanations')
