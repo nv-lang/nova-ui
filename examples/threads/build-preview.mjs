@@ -31,7 +31,14 @@ function visit(rel) {
     const name = rel + file.name
     if (file.isDirectory()) visit(name+'/')
     else if (file.isFile()) {
-      const data = readFileSync(join(out,name))
+      const path = join(out,name)
+      let data = readFileSync(path)
+      // A Windows working copy can contain CRLF even when the archive is LF.
+      if (/\.(?:m?js|css|html)$/.test(name) && data.includes(13)) {
+        const lf = Buffer.from(data.toString('utf8').replaceAll('\r\n','\n'))
+        if (!lf.equals(data)) writeFileSync(path,lf)
+        data = lf
+      }
       files[name] = {bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')}
     } else throw Error('Unexpected asset: '+name)
   }

@@ -1,11 +1,12 @@
 """Install opt-in hooks in a disposable bcc6b5fb export only."""
-from verify_canopus import prepare
+from native_preview import prepare
 
 
 def instrument(tmp, builder='build-actions.mjs'):
     web = prepare(tmp, builder)
     view = (web/'candidate.js').read_text('utf-8')
-    assert view.count("from './thread-row.js'") == 1
+    if view.count("from './thread-row.js'") != 1 or view.count('createSideKit(doc, {') != 1:
+        raise ValueError('Unexpected thread row import or installation')
     view = view.replace("from './thread-row.js'", "from './candidate-row.js'")
     view = view.replace('createSideKit(doc, {', 'createSideKit(doc, { actions:deps.actions,')
     original = """moveThread: (session, project) => {
@@ -14,7 +15,8 @@ def instrument(tmp, builder='build-actions.mjs'):
       handlers.onMoveThread(session, project);
       refreshSidebar();
     }"""
-    assert view.count(original) == 1
+    if view.count(original) != 1:
+        raise ValueError('Unexpected project drop handler')
     view = view.replace(original, """moveThread: (session, project, guard, pin) => {
       const pinned = pins.has(session);
       if (pinned !== effectivePins(threadList(current.model), current.ui.pins).has(session) ||
