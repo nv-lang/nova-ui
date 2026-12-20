@@ -28,10 +28,11 @@ export function memoryMailbox(now = Date.now) {
   let refresh = () => {}
   return {
     connect(draw) { refresh = draw },
-    submit({trace,text,images,record,origin}) {
+    submit({trace,text,images,record,origin},staged) {
       const key = record?.id ?? 'local-'+(++id)
       const card = {trace,origin,id:key,clientTurn:record?.clientTurn ?? key,text,images:[...images],at:now(),state:'accepted'}
       rows.set(trace,[...(rows.get(trace) ?? []),card])
+      staged?.(trace,card)
       queueMicrotask(refresh)
       return true
     },
@@ -109,9 +110,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   // trusted read-only projection never invokes this port, even on Enter.
   const mailbox = fixture ? localMailbox : null
   function stage(command) {
-    const result=mailbox.submit(command)
-    if (result===true && simulation) simulation.submitted(command.trace,mailbox.items(command.trace).at(-1))
-    return result
+    return simulation ? mailbox.submit(command,simulation.submitted) : mailbox.submit(command)
   }
   const newChat = fixture && mailbox && catalog ? openNewChat({
     generation,source:()=>source,ui,now,draw,catalog,select:id=>handlers.onSelect(id),
@@ -134,8 +133,11 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   const simulation=fixture && queueDemo && mailbox?.echo ? simulateTurn({
     trace:queueDemo,session:id=>allowed(id)?source.model.sessions[id]:null,mailbox,
     drain:()=>owner.drain(),
-    signal(trace,kind,input) {
-      source.model=reduce(source.model,{id:'demo-queue-'+(++simulated),trace,kind,input,
+    signal(trace,kind,input,images) {
+      const model=source.model
+      const messages=images?.length ? {...model,sessions:{...model.sessions,
+        [trace]:{...model.sessions[trace],pendingImages:images}}} : model
+      source.model=reduce(messages,{id:'demo-queue-'+(++simulated),trace,kind,input,
         time:now()+simulated,step:nextStep(source.model,trace)})
       draw()
     }
@@ -363,7 +365,7 @@ function simulateTurn({trace,session,signal,mailbox,drain}) {
       const saved=mailbox.items(id).find(item=>item===card && item.state==='accepted')
       if (!saved || !mailbox.echo(id,saved.id)) return
       const turn=saved.clientTurn
-      signal(id,'user_message',{turn,text:saved.text})
+      signal(id,'user_message',{turn,text:saved.text},saved.images)
       signal(id,'agent_chunk',{turn,text:'Сообщение принято в этом примере.'})
       clearTimeout(timer)
       timer=null

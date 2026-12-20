@@ -16,7 +16,7 @@ function project(card, previous) {
     const old=previous?.images.find(f=>f.id===file.id && f.digest===file.digest)
     return old ? {...file,blob:old.blob} : file
   })
-  return {id:card.id,clientTurn:card.id,revision:card.revision,at:card.at,text:card.text,images,
+  return {id:card.id,clientTurn:card.clientTurn??card.id,origin:card.origin,asText:card.asText,revision:card.revision,at:card.at,text:card.text,images,
     attachments:card.images.length,state,localOutcome:card.state,canRetry:card.state==='Paused',
     serverRefused:card.state==='Rejected'}
 }
@@ -58,7 +58,7 @@ export async function cardMailbox({account,generation,trace,incarnation,authoriz
     async submit(command) {
       if (disposed || command.generation!==generation || command.trace!==trace ||
           command.incarnation!==incarnation) return false
-      const id=crypto.randomUUID()
+      const id=command.record?.id??crypto.randomUUID()
       try { await owner.stage(id,command) }
       catch (error) { onError(error); return false }
       if (automatic) deliver(id)

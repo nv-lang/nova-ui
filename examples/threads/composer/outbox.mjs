@@ -15,7 +15,7 @@ async function digest(buffer) {
   const sum = await crypto.subtle.digest('SHA-256',buffer)
   return Array.from(new Uint8Array(sum),v=>v.toString(16).padStart(2,'0')).join('')
 }
-async function prepare({text,images=[],urgent=false,asText=false}) {
+export async function prepareOutgoing({text,images=[],urgent=false,asText=false}) {
   if (typeof text !== 'string' || !Array.isArray(images) || (!text.trim() && !images.length) ||
       typeof urgent !== 'boolean' || typeof asText !== 'boolean') throw TypeError('Malformed outgoing message')
   const ids = new Set()
@@ -32,6 +32,12 @@ async function prepare({text,images=[],urgent=false,asText=false}) {
   }
   const fingerprint = await digest(bytes([text,urgent,asText,manifest]))
   return {text,images:files,urgent,asText,fingerprint}
+}
+
+export function storedCard(scope,cardId,data,{origin,clientTurn}={}) {
+  return {...data,scope:key(scope),id:key(cardId),attempt:id(),revision:1,at:Date.now(),
+    ...(origin?{origin:key(origin)}:{}),...(clientTurn?{clientTurn:key(clientTurn)}:{}),
+    point:card.create().checkpoint(),opening:null}
 }
 
 function step(row, name, patch = {}) {
@@ -66,15 +72,17 @@ export async function openOutbox({account, generation, trace, incarnation,
   async function stage(cardId, command) {
     key(cardId)
     if (!db.live()) throw new DOMException('No active editor','NotAllowedError')
-    const data = await prepare(command)
+    const {origin,record}=command
+    const link={origin,clientTurn:record?.clientTurn}
+    const data = await prepareOutgoing(command)
     const row = await db.change(cardId,previous=>{
       if (previous) {
-        if (!current(previous) || previous.fingerprint !== data.fingerprint)
+        if (!current(previous) || previous.fingerprint !== data.fingerprint ||
+            (previous.origin??'')!==(link.origin??'') || previous.clientTurn!==link.clientTurn)
           throw new DOMException('Different or retired handoff','ConstraintError')
         return
       }
-      return {...data, scope, id:cardId, attempt:id(), revision:1, at:Date.now(),
-        point:card.create().checkpoint(), opening:null}
+      return storedCard(scope,cardId,data,link)
     })
     return info(row)
   }
@@ -97,7 +105,8 @@ export async function openOutbox({account, generation, trace, incarnation,
   async function list() {
     const rows = await db.all()
     return rows.filter(current).sort((a,b)=>a.at-b.at).map(row=>({
-      ...info(row),text:row.text,images:row.images,at:row.at,opening:row.opening}))
+      ...info(row),text:row.text,images:row.images,at:row.at,opening:row.opening,
+      origin:row.origin,clientTurn:row.clientTurn,asText:row.asText}))
   }
 
   async function forget(cardId) {

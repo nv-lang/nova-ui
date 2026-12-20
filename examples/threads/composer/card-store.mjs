@@ -4,12 +4,15 @@ const database = 'novaui.preview.outbox.v1'
 
 function connected() {
   return new Promise((resolve,reject) => {
-    const request = indexedDB.open(database,1)
+    const request = indexedDB.open(database,2)
     request.onupgradeneeded = () => {
       const db = request.result
-      const cards = db.createObjectStore('cards',{keyPath:['scope','id']})
-      cards.createIndex('scope','scope')
-      db.createObjectStore('revoked')
+      if (!db.objectStoreNames.contains('cards')) {
+        const cards = db.createObjectStore('cards',{keyPath:['scope','id']})
+        cards.createIndex('scope','scope')
+        db.createObjectStore('revoked')
+      }
+      db.createObjectStore('queues',{keyPath:'scope'})
     }
     request.onerror = () => reject(request.error)
     request.onsuccess = () => {
@@ -24,7 +27,7 @@ function connected() {
 // request success is too early to give the editor a durable handoff receipt.
 function atomic(db, write, schedule) {
   return new Promise((resolve,reject) => {
-    const tx = db.transaction(['cards','revoked'],write ? 'readwrite' : 'readonly',
+    const tx = db.transaction(['cards','revoked','queues'],write ? 'readwrite' : 'readonly',
       write ? {durability:'strict'} : undefined)
     let result, failure
     tx.oncomplete = () => resolve(result)
@@ -39,7 +42,7 @@ function atomic(db, write, schedule) {
     function read(request, next) {
       request.onsuccess = () => guarded(() => next(request.result))
     }
-    guarded(() => schedule(tx.objectStore('cards'),tx.objectStore('revoked'),read,value => {result=value}))
+    guarded(() => schedule(tx.objectStore('cards'),tx.objectStore('revoked'),read,value => {result=value},tx.objectStore('queues')))
   })
 }
 
@@ -95,10 +98,43 @@ export async function cardStore(scope, allowed, onChange) {
     return value
   }
 
+  // A card and its queue receipt are a single local handoff. A crash
+  // cannot leave both a dispatchable queue item and a committed card.
+  async function journal(update) {
+    check()
+    let wrote=false
+    const value=await atomic(db,!!update,(cards,revoked,read,done,queues)=>{
+      read(revoked.get(scope),closed=>{
+        if (closed) denied()
+        check()
+        read(queues.get(scope),previous=>{
+          check()
+          if (!update) return done(previous)
+          read(cards.index('scope').getAll(scope),existing=>{
+            check()
+            const next=update(previous,existing)
+            if (!next) return
+            if (next.book?.scope!==scope || (next.card && next.card.scope!==scope))
+              throw TypeError('Changed queue scope')
+            check()
+            if (next.card) cards.add(next.card)
+            queues.put(next.book)
+            wrote=true
+            done(next.value)
+          })
+        })
+      })
+    })
+    if (wrote) changed()
+    check()
+    return value
+  }
+
   async function revoke() {
     withdrawn = true
-    await atomic(db,true,(cards, revoked, read) => {
+    await atomic(db,true,(cards, revoked, read, done, queues) => {
       revoked.put(true,scope)
+      queues.delete(scope)
       read(cards.index('scope').getAllKeys(scope), keys => {
         for (const key of keys) cards.delete(key)
       })
@@ -114,7 +150,7 @@ export async function cardStore(scope, allowed, onChange) {
   }
 
   return {
-    live, close, revoke,
+    live, close, revoke, journal,
     get:id=>access(id), all:()=>access(null),
     change:(id, update)=>access(id,update)
   }

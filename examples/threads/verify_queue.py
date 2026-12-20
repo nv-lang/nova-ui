@@ -209,6 +209,7 @@ def demo(browser,url):
         p.goto(url+'?queue=guarded')
         expect(p.locator('html')).to_have_attribute('data-booted','1')
         type_in('Первая запись')(p)
+        attach(p,'изображение.png','picker')
         enter(p)
         expect(p.locator(NOW)).to_have_count(1)
         type_in('Вторая запись')(p)
@@ -221,6 +222,9 @@ def demo(browser,url):
         expect(answer).to_have_count(2,timeout=7000)
         expect(p.locator(NOW)).to_have_count(0)
         expect(p.locator(FIELD)).to_have_value('Мой новый черновик')
+        photo=p.locator('.item-user').filter(has_text='Первая запись').locator('img')
+        expect(photo).to_have_count(1)
+        assert photo.evaluate("async i=>{await i.decode();return i.src.startsWith('blob:') && i.naturalWidth===1}")
         expect(p.locator(FIELD)).to_be_focused()
         for text in ('Первая запись','Вторая запись'):
             expect(p.locator('.item-user').filter(has_text=text)).to_have_count(1)
@@ -232,7 +236,7 @@ def run(browser,url):
     guard(browser,url)
     stale_buttons(browser,url)
     demo(browser,url)
-    print(sum(pair(browser,url,w) for w in (1280,1024,390)))
+    print('PASS',sum(pair(browser,url,w) for w in (1280,1024,390)),'queue comparisons')
 
 
 if __name__=='__main__':

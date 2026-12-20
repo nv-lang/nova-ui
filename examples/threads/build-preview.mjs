@@ -38,7 +38,7 @@ for (const name of ['context','route','attempt']) {
   const tree = JSON.parse(readFileSync(source,'utf8'))
   writeFileSync(join(out,'source-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
-for (const name of ['canopus-queue','page-queue','queue-records','queue-policy'])
+for (const name of ['canopus-queue','page-queue','queue-records','queue-policy','queue-journal'])
   copyFileSync(new URL('./queue/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
 for (const name of ['gate','choose','restore','item']) {
   const tree = JSON.parse(readFileSync(new URL('./queue/policy/'+name+'.json',import.meta.url),'utf8'))
@@ -74,6 +74,7 @@ const {default:table} = await import(pathToFileURL(join(out,'placement.mjs')))
 if (typeof loadDecision(table).explain !== 'function') throw Error('Expected Alula.js with decision explanations')
 await import(pathToFileURL(join(out,entry)))
 await import(pathToFileURL(join(out,'card-mailbox.mjs')))
+await import(pathToFileURL(join(out,'queue-journal.mjs')))
 
 function revision(dir,env) {
   let value = process.env[env]
