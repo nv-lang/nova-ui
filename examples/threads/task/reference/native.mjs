@@ -12,6 +12,8 @@ const changes=Object.freeze({
   wrongStep:['return s ? s.lastStep + 1 : 0','return s ? s.lastStep : 0'],
   releaseOnlyRoute:[" || (event.kind === 'error' && !event.input?.turn)",''],
   sendNumber:["'route_task_close', input: {}","'route_task_close', input: { number: '038' }"],
+  wrongProposal:['{ action, proposal }','{ action, proposal: 1 }'],
+  wrongRequest:["'question_answer', trace, nextStep(model, trace), answer","'question_answer', trace, nextStep(model, trace), { ...answer, request: 'mcp-other' }"],
   staleEdit:['taskDraftEdits.get(trace) !== edit || ','']
 })
 
@@ -44,6 +46,8 @@ export function taskHost({h,doc,box,projectsUi,transport,ctx,flash,t}) {
 ${app(421,425,'function send(kind,','}')}
 ${app(711,711,'const signal = (trace,',';')}
   const handlers = {
+${app(809,811,'onOwnerAction(trace,','},')}
+${app(1197,1199,'onAnswer(trace,','},')}
 ${app(1200,1205,'onSaveTaskDraft(trace,','},')}
 ${app(1250,1250,'onTaskClose(trace,','},')}
   };

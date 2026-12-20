@@ -83,6 +83,19 @@ const controls={
     button.fire()
     assert.deepEqual(h.events,[event('route_task_close',{})],'close.trace')
   },
+  wrongProposal(factory) {
+    const h=host(factory)
+    h.show(draft())
+    assert.equal(h.handlers.onOwnerAction('s','finish_task'),true)
+    assert.deepEqual(h.events,[event('owner_action',{action:'finish_task',proposal:0})],'finish.offer')
+  },
+  wrongRequest(factory) {
+    const h=host(factory)
+    h.show(draft())
+    const answer={request:'mcp-7',answers:[{index:0,selected:['Принять результат и закрыть задачу']}]}
+    assert.equal(h.handlers.onAnswer('s',structuredClone(answer)),true)
+    assert.deepEqual(h.events,[event('question_answer',answer)],'finish.answer')
+  },
   async staleEdit(factory) {
     const h=host(factory)
     h.show(draft())
@@ -99,9 +112,23 @@ for (const [name,check] of Object.entries(controls)) test('anchored control '+na
   await check(await open(t))
   const mutant=await open(t,name)
   const id={staleBase:'save.base',wrongLegacy:'legacy.null',wrongStep:'send.step',
-    releaseOnlyRoute:'pending.error',sendNumber:'close.trace',staleEdit:'save.edit'}[name]
+    releaseOnlyRoute:'pending.error',sendNumber:'close.trace',staleEdit:'save.edit',
+    wrongProposal:'finish.offer',wrongRequest:'finish.answer'}[name]
   await assert.rejects(async()=>check(mutant),err=>
     err.code==='ERR_ASSERTION' && err.message.split('\n')[0]===id)
+})
+
+test('an owner action and a reply are two separate operations with no direct close',only,async t=>{
+  const factory=await open(t)
+  for (const result of [true,false]) {
+    const h=host(factory,result)
+    h.show(draft())
+    assert.equal(h.handlers.onOwnerAction('s','finish_task'),result)
+    const answer={request:'mcp-7',skipped:false,answers:[{index:0,selected:['Слить изменения'],other:''}]}
+    assert.equal(h.handlers.onAnswer('s',structuredClone(answer)),result)
+    assert.deepEqual(h.events,[event('owner_action',{action:'finish_task',proposal:0}),
+      {...event('question_answer',answer),id:'cmd-2'}])
+  }
 })
 
 test('manual, empty and legacy buttons preserve the distinction at the app boundary',only,async t=>{
