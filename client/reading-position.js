@@ -16,6 +16,7 @@ export function bindReadingPosition(port, list, options = {}) {
 
   const {key, follow} = options
   let saved = null
+  let savedTop = 0
   let disposed = false
   let writing = false
   const atEnd = () => follow ? follow() === true :
@@ -37,7 +38,9 @@ export function bindReadingPosition(port, list, options = {}) {
     return visible.length ? {visible} : null
   }
   function remember() {
-    if (!disposed && !writing) saved = snapshot()
+    if (disposed || writing) return
+    saved = snapshot()
+    savedTop = port.scrollTop
   }
 
   function restore(previous) {
@@ -73,7 +76,9 @@ export function bindReadingPosition(port, list, options = {}) {
 
   function refresh() {
     if (disposed || writing) return
-    restore(saved)
+    // A scroll can already be visible before its event, including between
+    // a synchronous commit and the queued ResizeObserver notification.
+    if (port.scrollTop === savedTop) restore(saved)
     remember()
   }
   function update(commit) {
@@ -92,10 +97,50 @@ export function bindReadingPosition(port, list, options = {}) {
     }
   }
 
+  // Move siblings around a retained selection, without capturing and
+  // replaying a Range. Even moveBefore can collapse a selection when moving
+  // the selected element itself. Keep the focused row when no text is selected.
+  function order(rows) {
+    if (disposed || !writing) throw Error('Order rows inside an update')
+    if (!Array.isArray(rows)) throw TypeError('Expected an ordered array of elements')
+    const wanted = new Set(rows)
+    if (wanted.size !== rows.length ||
+        rows.some(node => node?.nodeType !== 1 || node.ownerDocument !== list.ownerDocument ||
+          node.contains(list) || (node.parentNode && node.parentNode !== list)) ||
+        [...list.children].some(node => !wanted.has(node)))
+      throw TypeError('Expected all surviving rows and distinct detached elements')
+
+    const doc = list.ownerDocument
+    const selection = doc.getSelection?.()
+    function rowOf(node) {
+      while (node && node.parentNode !== list) node = node.parentNode
+      return node && wanted.has(node) ? node : null
+    }
+    const selected = selection && !selection.isCollapsed && rowOf(selection.anchorNode)
+    const pivot = selected || rowOf(doc.activeElement)
+    function move(node, next) {
+      if (node.parentNode === list && node.isConnected && list.moveBefore) list.moveBefore(node, next)
+      else list.insertBefore(node, next)
+    }
+    const at = pivot ? rows.indexOf(pivot) : -1
+    let cursor = pivot
+    for (let i = at - 1; i >= 0; --i) {
+      const node = rows[i]
+      if (node.parentNode !== list || node.nextElementSibling !== cursor) move(node, cursor)
+      cursor = node
+    }
+    cursor = pivot ? pivot.nextElementSibling : list.firstElementChild
+    for (let i = at + 1; i < rows.length; ++i) {
+      const node = rows[i]
+      if (node !== cursor) move(node, cursor)
+      cursor = node.nextElementSibling
+    }
+  }
+
   const Resize = port.ownerDocument?.defaultView?.ResizeObserver
   const observer = Resize ? new Resize(refresh) : null
   const api = Object.freeze({
-    update, refresh, reset:remember,
+    update, order, refresh, reset:remember,
     destroy() {
       if (disposed) return
       disposed = true

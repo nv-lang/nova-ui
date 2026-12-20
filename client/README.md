@@ -253,6 +253,14 @@ elements. Native scroll anchoring may have compensated for some movement
 already. The binding applies only the remaining difference, subject to
 browser rounding and scroll limits.
 
+When an update also reorders rows, remove obsolete children in the callback
+and call `reading.order(elements)` inside the same callback. Pass all remaining
+direct element children and any new detached elements in display order.
+It arranges siblings around the row containing the selection anchor, or the
+focused row if there is no selection. This keeps an unchanged selection
+inside one surviving row. No old range or focus is restored. Editing the
+selected nodes or changing the rows spanned by a range can invalidate it.
+
 The binding watches the list and scroll port with ResizeObserver when
 available. Call `refresh()` after an external size change on platforms
 without it. Use `reset()` after switching content or an intentional jump.

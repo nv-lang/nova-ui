@@ -79,6 +79,41 @@ def check(browser, width, anchor):
       await wait()
       errors.push(top('14')-fresh)
       const offsets=[selection.anchorNode===selected,selection.anchorOffset,selection.focusOffset]
+      const ordered=()=>[...list.children]
+      const before=ordered()
+      const moveUp=[...before]
+      moveUp.splice(moveUp.indexOf(row('15')),1)
+      moveUp.splice(moveUp.indexOf(row('14')),0,row('15'))
+      const attempts=[()=>api.order(moveUp),()=>api.update(()=>api.order([...before,before[0]])),
+        ()=>api.update(()=>api.order(before.slice(1))),()=>api.update(()=>api.order([...before,input]))]
+      for (const attempt of attempts) {
+        let failed=false
+        try { attempt() } catch { failed=true }
+        if (!failed || before.some((n,i)=>list.children[i]!==n)) throw Error('Invalid order mutated the list')
+      }
+      const checkRange=()=>{
+        if (selection.anchorNode!==selected || selection.focusNode!==selected ||
+            selection.anchorOffset!==10 || selection.focusOffset!==2) throw Error('Changed selection')
+      }
+      api.update(()=>api.order(moveUp))
+      checkRange()
+      api.update(()=>api.order(before))
+      checkRange()
+      selection.removeAllRanges()
+      const local=input.cloneNode()
+      row('15').append(local)
+      local.focus({preventScroll:true})
+      local.setSelectionRange(1,5,'forward')
+      const fallback=list.moveBefore
+      list.moveBefore=undefined
+      api.update(()=>api.order([make(-5),...moveUp]))
+      list.moveBefore=fallback
+      if (document.activeElement!==local || local.selectionStart!==1 || local.selectionEnd!==5)
+        throw Error('Lost focus or caret')
+      local.blur()
+      selection.removeAllRanges()
+      api.update(()=>api.order(ordered().reverse()))
+      if (!selection.isCollapsed) throw Error('Reinstated an old selection')
       port.scrollTop=port.scrollHeight
       await wait()
       api.update(()=>list.append(make(30)))
