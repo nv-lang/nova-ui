@@ -26,7 +26,7 @@ class Assets(SimpleHTTPRequestHandler):
         pass
 
 
-def prepare(tmp):
+def prepare(tmp, builder='build-canopus.mjs'):
     archive = tmp / 'web.zip'
     subprocess.run(['git', '-C', os.environ['CANOPUS'], 'archive', '--format=zip',
                     '-o', str(archive), BASE, 'src/web'], check=True)
@@ -34,7 +34,7 @@ def prepare(tmp):
         z.extractall(tmp)
     web = tmp / 'src/web'
     out = web / 'novaui'
-    subprocess.run(['node', str(HERE/'build-canopus.mjs'), os.environ['ALULA_JS'], str(out)], check=True)
+    subprocess.run(['node', str(HERE/builder), os.environ['ALULA_JS'], str(out)], check=True)
     source = (web/'view.js').read_text('utf-8')
     lists = (web/'lists.js').read_text('utf-8')
     priority = 'glyphPriority[status] > glyphPriority[worst] ? status : worst'
@@ -338,15 +338,16 @@ def compare(browser, url, width):
         p.close()
 
 
-with tempfile.TemporaryDirectory() as temp:
-    web=prepare(Path(temp))
-    with AssetServer(('127.0.0.1',0),partial(Assets,directory=web)) as server:
-        threading.Thread(target=server.serve_forever,daemon=True).start()
-        try:
-            with sync_playwright() as pw:
-                browser=pw.chromium.launch()
-                for width in (1280,1024):
-                    compare(browser, f'http://127.0.0.1:{server.server_port}/', width)
-                browser.close()
-        finally:
-            server.shutdown()
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as temp:
+        web=prepare(Path(temp))
+        with AssetServer(('127.0.0.1',0),partial(Assets,directory=web)) as server:
+            threading.Thread(target=server.serve_forever,daemon=True).start()
+            try:
+                with sync_playwright() as pw:
+                    browser=pw.chromium.launch()
+                    for width in (1280,1024):
+                        compare(browser, f'http://127.0.0.1:{server.server_port}/', width)
+                    browser.close()
+            finally:
+                server.shutdown()
