@@ -226,3 +226,40 @@ The caller owns ARIA roles, modality outside the overlay and Escape handling
 for controls outside the combobox. A repeated bind on the same element reuses
 the binding. Call both `combo.destroy()` and `overlay.destroy()` to release
 listeners before changing owners. No policy or network request is built in.
+
+### Keep the same row in view
+
+```js
+import {bindReadingPosition} from 'nova-ui-client'
+
+const reading = bindReadingPosition(scrollPort, list, {
+  key: row => row.dataset.id
+})
+const page = await loadEarlier()
+reading.update(() => prependRows(page))
+// On disposal
+reading.destroy()
+```
+
+Use an ordinary vertical list with direct children in visual order. Capture
+the position as part of the synchronous DOM update, after the request
+finishes. At the bottom (within one CSS pixel) the list follows the newest
+row. Pass an optional `follow` callback to supply the host's current policy.
+Elsewhere the first visible row keeps its offset. If that row disappears,
+the next surviving visible row is used. Keys allow shell replacement and
+must be stable and unique within this list. Without keys, keep the same
+elements. Native scroll anchoring may have compensated for some movement
+already. The binding applies only the remaining difference, subject to
+browser rounding and scroll limits.
+
+The binding watches the list and scroll port with ResizeObserver when
+available. Call `refresh()` after an external size change on platforms
+without it. Use `reset()` after switching content or an intentional jump.
+Repeated binding with the same nodes and callbacks reuses one owner.
+`destroy()` releases listeners and observer references. A host that
+replaces the whole list or changes its callbacks must unbind first.
+
+The position refers to a row's top edge. Reflow inside a tall paragraph
+can still move individual characters. The binding never changes focus,
+selection or input values. Keep selected text nodes alive in the commit
+or preserve that range in the renderer.

@@ -15,6 +15,7 @@
     "draft-form.js",
     "combobox.js",
     "dialog.js",
+    "reading-position.js",
     "attachment-previews.js",
     "attachments.js",
     "drafts.js",

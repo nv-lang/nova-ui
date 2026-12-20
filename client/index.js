@@ -1,6 +1,7 @@
 // Portable browser entry. Application-specific adapters and compiled policies
 // are supplied by consumers; importing the package does not modify the DOM.
 export {bindCombobox} from './combobox.js'
+export {bindReadingPosition} from './reading-position.js'
 export {bindDialog} from './dialog.js'
 export {bindDraftForm} from './draft-form.js'
 export {choiceForm} from './choice-form.js'
