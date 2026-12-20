@@ -1,3 +1,5 @@
 # Compare machine trees with native compiler output byte for byte.
 *.json text eol=lf
 *.alula.md text eol=lf
+*.sh text eol=lf
+*_test.nv text eol=lf
