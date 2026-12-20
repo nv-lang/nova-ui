@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Выбор исполнителя</title>
+<link rel="icon" href="data:,">
+<script type="importmap"><!--importmap--></script>
+<script type="application/json" id="route"><!--route--></script>
+<script type="application/json" id="attempt"><!--attempt--></script>
+<style>
+  body { margin: 16px; font: 16px system-ui, sans-serif; color: #1c1c1c; background: #fff; }
+  main { max-width: 420px; display: grid; gap: 12px; }
+  [hidden] { display: none !important; }
+  section, form { border: 1px solid #bbb; border-radius: 6px; padding: 8px; display: grid; gap: 8px; }
+  #picker { position: fixed; inset: 0; background: rgb(0 0 0 / 35%); display: grid; place-items: center; }
+  #picker-panel { background: #fff; border-radius: 6px; padding: 12px; width: 300px; display: grid; gap: 8px; }
+  #picker-list { margin: 0; padding: 0; list-style: none; max-height: 96px; overflow: auto; border: 1px solid #bbb; }
+  #picker-list [role=option] { padding: 2px 4px; }
+  #picker-list [aria-selected=true] { background: #dbe9f9; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  textarea { box-sizing: border-box; width: 100%; font: inherit; resize: none; height: 3lh; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Задача</h1>
+  <section aria-label="Исполнитель">
+    <button id="opener" type="button" aria-haspopup="dialog" aria-controls="picker">Выбрать исполнителя</button>
+    <p>Исполнитель: <output id="chosen">не выбран</output></p>
+  </section>
+
+  <form id="questions" aria-labelledby="q-title">
+    <p id="q-title">Вопрос <span id="q-number">1</span> из 3</p>
+    <fieldset id="q-body">
+      <legend id="q-legend"></legend>
+      <div id="q-options"></div>
+      <label id="q-text-label" hidden>Свой вариант <input id="q-text" type="text"></label>
+    </fieldset>
+    <div class="actions">
+      <button id="q-skip" type="button">Пропустить</button>
+      <button id="q-next" type="button">Далее</button>
+    </div>
+    <output id="q-outcome" role="status">не отправлено</output>
+  </form>
+
+  <form id="draft" aria-label="Заметка">
+    <label for="draft-text">Заметка</label>
+    <textarea id="draft-text" name="text"></textarea>
+    <div class="actions"><button id="draft-send" type="submit">Передать</button></div>
+    <output id="draft-outcome" role="status">—</output>
+  </form>
+</main>
+
+<!-- Ordinary server markup: the overlay waits here until the binding attaches it to the host. -->
+<div id="staging" hidden>
+  <div id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+    <div id="picker-panel">
+      <h2 id="picker-title">Исполнитель</h2>
+      <input id="picker-input" type="text" role="combobox" aria-autocomplete="list"
+             aria-expanded="true" aria-controls="picker-list" aria-activedescendant=""
+             placeholder="Имя или команда" autocomplete="off">
+      <ul id="picker-list" role="listbox" aria-label="Найденные исполнители"></ul>
+      <p id="picker-status" role="status"></p>
+      <div class="actions">
+        <button id="picker-clear" type="button">Очистить</button>
+        <button id="picker-cancel" type="button">Отмена</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
