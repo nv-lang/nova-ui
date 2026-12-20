@@ -3,8 +3,8 @@
 # packages. Both are packed from clean git archives, installed offline into two fresh directories
 # and exercised in Chromium twice. Fails closed: a missing tool or input is an error, not a skip.
 #
-# usage: run.sh [--alula-js DIR] [--alula-ref REF] [--nova-sdk-env FILE] [--python FILE]
-#               [--scratch DIR]
+# usage: run.sh --nova-ui REPO [--nova-ui-ref REF] --alula-js DIR [--alula-ref REF]
+#               [--nova-sdk-env FILE] [--python FILE] [--scratch DIR]
 #   --alula-js     git checkout of alula-js (default: ALULA_JS; required)
 #   --alula-ref    commit or branch to archive (default: ALULA_JS_REF or bb/decision19)
 #   --nova-sdk-env setup-env.sh of the Nova SDK. With it the fragment is built by the real Nova
@@ -12,10 +12,16 @@
 #                  is used and the report says so.
 #   --python       interpreter with Playwright and Chromium (default: PYTHON or python3)
 #   --scratch      new working directory (default: under ~/.bb-scratch/<BB_THREAD_ID>/ or mktemp)
-# nova-ui itself is always the clean `git archive HEAD` of the checkout holding this script.
+#   --nova-ui      git repository whose nova-ui sources are archived (default: NOVA_UI or the
+#                  checkout holding this script; a plain git archive of it has no .git and fails)
+#   --nova-ui-ref  commit or branch of nova-ui to archive (default: HEAD)
+# nova-ui is always a clean `git archive` of that ref; nothing is read from a working tree.
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+root=$(cd -- "$here/../.." && pwd)
+nova_ui=${NOVA_UI:-$root}
+nova_ui_ref=HEAD
 alula_js=${ALULA_JS:-}
 alula_ref=${ALULA_JS_REF:-bb/decision19}
 nova_env=${NOVA_SDK_ENV:-}
@@ -23,10 +29,12 @@ python=${PYTHON:-python3}
 scratch=
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --alula-js|--alula-ref|--nova-sdk-env|--python|--scratch)
+        --alula-js|--alula-ref|--nova-ui|--nova-ui-ref|--nova-sdk-env|--python|--scratch)
             [[ $# -ge 2 ]] || { echo "run.sh: $1 needs a value" >&2; exit 2; }
             case "$1" in
                 --alula-js) alula_js=$2 ;;
+                --nova-ui) nova_ui=$2 ;;
+                --nova-ui-ref) nova_ui_ref=$2 ;;
                 --alula-ref) alula_ref=$2 ;;
                 --nova-sdk-env) nova_env=$2 ;;
                 --python) python=$2 ;;
@@ -37,6 +45,8 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 [[ -n "$alula_js" ]] || { echo 'run.sh: --alula-js is required' >&2; exit 2; }
+git -C "$nova_ui" rev-parse --verify --quiet "$nova_ui_ref^{commit}" >/dev/null || {
+    echo "run.sh: $nova_ui is not a git repository with ref $nova_ui_ref" >&2; exit 2; }
 git -C "$alula_js" rev-parse --verify --quiet "$alula_ref^{commit}" >/dev/null || {
     echo "run.sh: $alula_js has no commit $alula_ref" >&2; exit 2; }
 command -v npm >/dev/null || { echo 'run.sh: npm is not in PATH' >&2; exit 2; }
@@ -54,15 +64,16 @@ if [[ -z "$scratch" ]]; then
     scratch="${base:-${TMPDIR:-/tmp}}/nova-ui-consumer.$(date +%s).$$"
 fi
 [[ ! -e "$scratch" ]] || { echo "run.sh: $scratch already exists" >&2; exit 2; }
-mkdir -p "$scratch"/{tmp,src,tarballs,inputs,harness/app,report}
+mkdir "$scratch"
+for dir in tmp src src/alula src/nova-ui tarballs inputs harness harness/app report; do mkdir "$scratch/$dir"; done
 scratch="$(cd "$scratch" && pwd)"
 export TMPDIR="$scratch/tmp"
-mkdir "$scratch/src/alula"
 git -C "$alula_js" archive "$alula_ref" | tar -x -C "$scratch/src/alula"
-git -C "$here" archive HEAD | tar -x -C "$scratch/src/nova-ui"
+git -C "$nova_ui" archive "$nova_ui_ref" | tar -x -C "$scratch/src/nova-ui"
 cp "$scratch"/src/nova-ui/tests/consumer/server.mjs "$scratch/harness/"
 cp "$scratch"/src/nova-ui/tests/consumer/app/* "$scratch/harness/app/"
 cp "$scratch/src/nova-ui/examples/daemons/policy/disclosure.json" "$scratch/inputs/"
+cp "$scratch/src/alula/fixtures/move/move.json" "$scratch/inputs/"
 
 # The SSR fragment: the real Nova toolchain when its SDK is given, else the committed file.
 src="$scratch/src/nova-ui"
@@ -88,8 +99,9 @@ pack() {
 }
 pack "$scratch/src/alula" >"$scratch/pack-alula.json"
 pack "$src/client" >"$scratch/pack-client.json"
-alula_tgz="$scratch/tarballs/$(node -p "require('$scratch/pack-alula.json')[0].filename")"
-client_tgz="$scratch/tarballs/$(node -p "require('$scratch/pack-client.json')[0].filename")"
+tgz() { node -p 'require(process.argv[1])[0].filename' "$1"; }
+alula_tgz="$scratch/tarballs/$(tgz "$scratch/pack-alula.json")"
+client_tgz="$scratch/tarballs/$(tgz "$scratch/pack-client.json")"
 shopt -s globstar nullglob
 files=("$scratch/tarballs/"*.tgz)
 [[ ${#files[@]} == 2 ]] || { echo "run.sh: expected two tarballs in $scratch/tarballs" >&2; exit 1; }
@@ -97,10 +109,12 @@ files=("$scratch/tarballs/"*.tgz)
 for i in a b; do
     install="$scratch/install-$i"
     mkdir "$install"
-    node - "file://$alula_tgz" "file://$client_tgz" "$install/package.json" <<'JS'
-const [alula, client, out] = process.argv.slice(2)
+    node - "$(basename "$alula_tgz")" "$(basename "$client_tgz")" "$install/package.json" <<'JS'
+const [name, client, out] = process.argv.slice(2)
+// Relative to the dependent package: no absolute path, space or quote reaches npm.
+const alula = '../tarballs/' + name
 require('node:fs').writeFileSync(out, JSON.stringify({name: `consumer-${process.pid}`, private: true,
-  dependencies: {alula, 'nova-ui-client': client}}, null, 2))
+  dependencies: {alula, 'nova-ui-client': '../tarballs/' + client}}, null, 2))
 JS
     # A separate empty cache per install: nothing is shared between the two.
     npm install --prefix "$install" --cache "$scratch/npm-cache-$i" "${npm_common[@]}"
@@ -114,4 +128,4 @@ done
     --node-check "a=$scratch/node-check-a.json" --node-check "b=$scratch/node-check-b.json" \
     --inputs "$scratch/inputs" --harness "$scratch/harness" --tarballs "$scratch/tarballs" \
     --report "$scratch/report" --node "$node_bin/node"
-echo "OK consumer acceptance: fragment=$fragment alula=$alula_ref@$(git -C "$alula_js" rev-parse --short "$alula_ref^{commit}") nova-ui@$(git -C "$here" rev-parse --short HEAD) scratch=$scratch"
+echo "OK consumer acceptance: fragment=$fragment alula=$alula_ref@$(git -C "$alula_js" rev-parse --short "$alula_ref^{commit}") nova-ui=$nova_ui_ref@$(git -C "$nova_ui" rev-parse --short "$nova_ui_ref^{commit}") scratch=$scratch"

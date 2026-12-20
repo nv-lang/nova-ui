@@ -1,6 +1,6 @@
 // Import the two installed packages by bare specifier from inside a clean install and
 // check the exports boundary. Nothing outside the install is read except the policy input.
-// usage: node-check.mjs <install> <inputs>
+// usage: node-check.mjs <install> <inputs>   (inputs: disclosure.json, move.json)
 import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {lstatSync, readFileSync, readdirSync, realpathSync} from 'node:fs'
@@ -14,6 +14,8 @@ if (!install || !inputs) {
 const fail = message => { console.error('FAIL ' + message); process.exit(1) }
 const PACKAGES = ['alula', 'nova-ui-client']
 const PUBLIC = ['alula', 'alula/session', 'nova-ui-client', 'nova-ui-client/diagram.css', 'nova-ui-client/message-blocks.css']
+// Exports of the base client; later versions add more, taken from the packed index.js.
+const BASELINE_EXPORTS = ['bind', 'keyedList', 'tree', 'nativeForest', 'nativeRows', 'keepViewport', 'actionOpening', 'blocks', 'directive', 'messageBlocks', 'diagram', 'validateDiagram', 'votePanel']
 const PRIVATE = ['nova-ui-client/browser.js', 'alula/src/machine.mjs', 'nova-ui-client/threads-readonly.mjs']
 
 // Runs with the install as its base URL, so bare specifiers resolve like in a real consumer.
@@ -32,6 +34,17 @@ for (const spec of ['alula', 'nova-ui-client']) {
 for (const spec of ['nova-ui-client/diagram.css', 'nova-ui-client/message-blocks.css']) {
   out.css[spec] = readFileSync(out.resolved[spec], 'utf8').length
 }
+const sessionApi = await import('alula/session')
+const {session, resume, sessionProfile} = sessionApi
+out.session = {functions: Object.keys(sessionApi).filter(k => typeof sessionApi[k] === 'function')}
+out.session.profile = sessionProfile
+const tree = JSON.parse(readFileSync(${JSON.stringify(join(inputs, 'move.json'))}, 'utf8'))
+const run = session(tree)
+out.session.fed = run.feed('drop', 'A')
+const checkpoint = JSON.parse(JSON.stringify(run.checkpoint()))
+out.session.resumed = resume(tree, checkpoint).snapshot()
+out.session.fresh = run.snapshot()
+out.session.rejected = (() => { try { resume(tree, {...checkpoint, profile: 'other'}); return 'accepted' } catch (error) { return error instanceof Error ? error.name : 'thrown non-error' } })()
 const {loadDecision} = await import('alula')
 const decide = loadDecision(JSON.parse(readFileSync(${JSON.stringify(join(inputs, 'disclosure.json'))}, 'utf8')))
 const input = {panel: 'Closed', intent: 'Toggle'}
@@ -70,9 +83,19 @@ for (const spec of PRIVATE) {
   if (spec in out.resolved) fail('non-public file resolves through exports: ' + spec)
   if (out.blocked[spec] !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') fail('unexpected failure for ' + spec + ': ' + out.blocked[spec])
 }
-for (const name of ['bind', 'keyedList', 'tree', 'nativeForest', 'nativeRows', 'keepViewport', 'actionOpening', 'blocks', 'directive', 'messageBlocks', 'diagram', 'validateDiagram', 'votePanel']) {
+// Every name the packed index.js exports must be a function on the installed entry.
+const declared = [...readFileSync(join(install, 'node_modules/nova-ui-client/index.js'), 'utf8')
+  .matchAll(/export \{([^}]*)\}/g)].flatMap(match => match[1].split(',').map(name => name.trim()))
+for (const name of new Set([...BASELINE_EXPORTS, ...declared])) {
   if (!out.api['nova-ui-client'].includes(name)) fail('nova-ui-client does not export ' + name)
 }
+out.declared = declared
+const sess = out.session
+if (sess.profile !== 'alula/session/1' || !['session', 'resume'].every(name => sess.functions.includes(name)) ||
+    ['accepted', 'thrown non-error'].includes(sess.rejected)) fail('alula/session API: ' + JSON.stringify(sess))
+if (JSON.stringify(sess.fed) !== JSON.stringify(sess.resumed) || JSON.stringify(sess.fed) !== JSON.stringify(sess.fresh) ||
+    JSON.stringify(sess.fed) !== JSON.stringify({state: 'Waiting', data: {pending: 'A'}, answer: null}))
+  fail('session, resume or snapshot differs: ' + JSON.stringify(sess))
 for (const name of ['load', 'loadDecision']) {
   if (!out.api.alula.includes(name)) fail('alula does not export ' + name)
 }
@@ -101,4 +124,4 @@ for (const name of PACKAGES) {
   const manifest = JSON.parse(readFileSync(join(install, 'node_modules', name, 'package.json'), 'utf8'))
   if (manifest.private !== true) fail(name + ' is not private in the installed manifest')
 }
-console.log(JSON.stringify({install, resolved: out.resolved, blocked: out.blocked, css: out.css, digest}))
+console.log(JSON.stringify({install, resolved: out.resolved, blocked: out.blocked, css: out.css, session: out.session, declared, digest}))
