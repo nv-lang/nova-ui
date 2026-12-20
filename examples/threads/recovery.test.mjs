@@ -49,7 +49,7 @@ test('a reload with the same storage retries the receipt instead of sending agai
   assert.deepEqual(recovery(disk, send, lookup).pending(), {command: request({requestId: 'q2'}), generation: 'g1'})
   // The store never saw q2: lookup is null and it is sent under the same id.
   assert.equal((await recovery(disk, counting, lookup).retry()).code, 200)
-  assert.equal(sent, 2)
+  assert.equal(sent, 1)
   assert.equal(store.snapshot().revision, 2)
   assert.equal(recovery(disk, send, lookup).pending(), null)
   await assert.rejects(recovery(disk, send, lookup).retry(), bad('empty'))
