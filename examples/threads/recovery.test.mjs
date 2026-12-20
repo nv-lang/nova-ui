@@ -46,10 +46,16 @@ test('a reload with the same storage retries the receipt instead of sending agai
     return send(command)
   }
   await assert.rejects(recovery(disk, async () => { throw new Error('offline') }, lookup).start(request({requestId: 'q2'}), 'g1'))
+  // A fresh client on the same storage refuses to overwrite the unknown q2.
+  let sent2 = 0
+  const refused = recovery(disk, async command => { sent2 += 1; return send(command) }, lookup)
+  await assert.rejects(refused.start(request({requestId: 'q5'}), 'g1'), bad('pending'))
+  assert.deepEqual(refused.pending(), {command: request({requestId: 'q2'}), generation: 'g1'})
+  assert.equal(sent2, 0)
   assert.deepEqual(recovery(disk, send, lookup).pending(), {command: request({requestId: 'q2'}), generation: 'g1'})
   // The store never saw q2: lookup is null and it is sent under the same id.
   assert.equal((await recovery(disk, counting, lookup).retry()).code, 200)
-  assert.equal(sent, 2)
+  assert.equal(sent, 1)
   assert.equal(store.snapshot().revision, 2)
   assert.equal(recovery(disk, send, lookup).pending(), null)
   await assert.rejects(recovery(disk, send, lookup).retry(), bad('empty'))
@@ -164,6 +170,54 @@ test('concurrent calls are refused', async () => {
   release()
   assert.equal((await running).code, 200)
   assert.equal(slow.pending(), null)
+})
+
+test('start never overwrites a saved command whose outcome is unknown', async () => {
+  const {send, lookup} = host()
+  const disk = storage()
+  const first = recovery(disk, async () => other, lookup)
+  await assert.rejects(first.start(request({}), 'g1'), bad('unconfirmed'))
+  // Same instance and a new one on the same storage both stop before send.
+  let sent = 0
+  const counting = async command => {
+    sent += 1
+    return send(command)
+  }
+  for (const client of [first, recovery(disk, counting, lookup)]) {
+    await assert.rejects(client.start(request({requestId: 'q6'}), 'g1'), bad('pending'))
+    assert.deepEqual(client.pending(), {command: request({}), generation: 'g1'})
+  }
+  assert.equal(sent, 0)
+  // Another generation does not make the overwrite acceptable either.
+  await assert.rejects(recovery(disk, counting, lookup).start(request({}), 'g2'), bad('pending'))
+  assert.equal(sent, 0)
+})
+
+test('the stored command is a copy made at start', async () => {
+  const disk = storage()
+  const {send, lookup} = host()
+  const seen = []
+  const recording = async command => {
+    seen.push(command)
+    return send(command)
+  }
+  const client = recovery(disk, recording, lookup)
+  const command = request({})
+  const running = client.start(command, 'g1')
+  command.requestId = 'hijack'
+  command.threadId = 'hijack'
+  assert.equal((await running).code, 200)
+  assert.equal(seen[0].requestId, 'q1')
+  assert.equal(seen[0].threadId, 'a')
+
+  const kept = recovery(disk, async () => other, lookup)
+  const held = request({requestId: 'q7'})
+  const saving = kept.start(held, 'g1')
+  held.requestId = 'hijack'
+  held.parentId = 'hijack'
+  await assert.rejects(saving, bad('unconfirmed'))
+  assert.deepEqual(kept.pending(), {command: request({requestId: 'q7'}), generation: 'g1'})
+  assert.deepEqual(recovery(disk, send, lookup).pending(), {command: request({requestId: 'q7'}), generation: 'g1'})
 })
 
 test('a bad command is not stored and storage failures do not start a send', async () => {

@@ -38,10 +38,10 @@ export function recovery(storage, send, lookup) {
     return pending
   }
 
-  function save(record) {
-    const raw = JSON.stringify(record)
-    JSON.parse(raw)
-    storage.setItem(key, raw)
+  // A copy: later edits by the caller must not change the stored letter.
+  function save(command, generation) {
+    const record = {command: structuredClone(command), generation}
+    storage.setItem(key, JSON.stringify(record))
     pending = record
   }
 
@@ -60,34 +60,31 @@ export function recovery(storage, send, lookup) {
     return answer
   }
 
-  function guard() {
-    if (busy) throw failure('busy')
-    busy = true
-    return done => {
-      busy = false
-      done()
-    }
-  }
-
   return {
     pending() {
       return current() === null ? null : structuredClone(pending)
     },
 
     async start(command, generation) {
-      const release = guard()
+      if (busy) throw failure('busy')
+      busy = true
       try {
-        if (!text(command?.requestId) || !text(generation)) throw new TypeError('A command needs a requestId and a generation')
+        if (!text(command?.requestId) || !text(generation)) {
+          throw new TypeError('A command needs a requestId and a generation')
+        }
+        // Another letter may already be on its way: its outcome is unknown.
+        if (current() !== null) throw failure('pending')
         // Written first: a reload before the answer finds it through retry().
-        save({command, generation})
+        save(command, generation)
         return confirm(await send(structuredClone(command), generation), pending)
       } finally {
-        release(() => {})
+        busy = false
       }
     },
 
     async retry() {
-      const release = guard()
+      if (busy) throw failure('busy')
+      busy = true
       try {
         const record = current()
         if (record === null) throw failure('empty')
@@ -97,7 +94,7 @@ export function recovery(storage, send, lookup) {
           : found
         return confirm(answer, record)
       } finally {
-        release(() => {})
+        busy = false
       }
     }
   }
