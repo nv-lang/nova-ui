@@ -269,8 +269,10 @@ test('text alternative lists nodes and one line per edge for assistive technolog
 });
 
 test('keyboard scroll stop only when the drawing is wider than a phone', () => {
-  assert.ok(!('tabindex' in diagram(makeDocument(), fork()).children[0].attrs));
-  assert.equal(diagram(makeDocument(), chain(8)).children[0].attrs.tabindex, '0');
+  const compact = { version: 1, nodes: [node('a', 'In'), node('b', 'Work'), node('c', 'Out')], edges: [edge('a', 'b'), edge('b', 'c')] };
+  assert.ok(!('tabindex' in diagram(makeDocument(), compact).children[0].attrs));
+  const wideChain = { ...chain(8), nodes: chain(8).nodes.map((n, i) => ({ ...n, label: 'Step ' + i + ' of the flow' })) };
+  assert.equal(diagram(makeDocument(), wideChain).children[0].attrs.tabindex, '0');
 });
 
 test('input is not mutated and repeated calls are deterministic', () => {
@@ -285,4 +287,72 @@ test('input is not mutated and repeated calls are deterministic', () => {
 test('module exposes only the contract', async () => {
   const mod = await import('../../client/diagram.js');
   assert.deepEqual(Object.keys(mod).sort(), ['diagram', 'validateDiagram']);
+});
+
+test('review 1: class attribute is set only when a class is given', () => {
+  const doc = makeDocument();
+  const alt = diagram(doc, fork()).children[1];
+  const lists = [...alt.children];
+  assert.deepEqual(lists.map((l) => l.attrs.class), ['nova-diagram__alt-list', 'nova-diagram__alt-list']);
+  assert.ok(lists.flatMap((l) => l.children).every((li) => !('class' in li.attrs)));
+  assert.ok(doc.created.every((el) => el.attrs.class !== 'undefined' && el.className !== 'undefined'));
+});
+
+test('review 2: widest glyphs stay inside the box for long unbreakable labels', () => {
+  // Widest advances measured in Chromium at 13px (DejaVu Sans), in em.
+  const measured = { Ш: 1.07, Щ: 1.094, Ж: 1.078, '@': 1.016, W: 0.989, m: 0.975, M: 0.889 };
+  for (const [ch, advance] of Object.entries(measured)) {
+    const doc = makeDocument();
+    const label = ch.repeat(80);
+    const el = diagram(doc, { version: 1, nodes: [node('a', label), node('b')], edges: [edge('a', 'b')] });
+    const g = el.children[0].children[0].children[1].children[0];
+    const [rect, ...texts] = g.children;
+    assert.ok(texts.length <= 3, ch);
+    assert.ok(texts.at(-1).text.endsWith('…'), ch);
+    for (const t of texts) {
+      // Measured width plus the 10px padding must not exceed the box.
+      assert.ok([...t.text].length * advance * 13 + 20 <= Number(rect.attrs.width), ch + ' ' + t.text);
+    }
+    assert.equal(rect.attrs.height, String(texts.length * 18 + 11));
+    // The full label survives in the text alternative.
+    assert.ok(el.children[1].children[0].children[0].text.startsWith(ch.repeat(80)));
+  }
+});
+
+test('review 3: index getters, holes and inherited indices are never executed', () => {
+  let ran = 0;
+  const getter = () => {
+    ran++;
+    return node('a');
+  };
+  const withGetter = fork();
+  Object.defineProperty(withGetter.nodes, '0', { get: getter, enumerable: true, configurable: true });
+  invalid(withGetter);
+  const edgeGetter = fork();
+  Object.defineProperty(edgeGetter.edges, '0', { get: getter, enumerable: true, configurable: true });
+  invalid(edgeGetter);
+  const hole = fork();
+  delete hole.nodes[1];
+  invalid(hole);
+  const edgeHole = fork();
+  delete edgeHole.edges[1];
+  invalid(edgeHole);
+  const proto = fork();
+  Object.setPrototypeOf(proto.nodes, { 1: node('ghost') });
+  delete proto.nodes[1];
+  invalid(proto);
+  const frozen = fork();
+  Object.freeze(frozen.nodes);
+  Object.freeze(frozen.nodes[0]);
+  assert.equal(validateDiagram(frozen).nodes.length, 4);
+  assert.equal(ran, 0);
+});
+
+test('review 4: colours mix currentColor with transparency, not canvas keywords', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../../client/diagram.css', import.meta.url), 'utf8');
+  const declarations = css.replace(/\/\*[^]*?\*\//g, '').split('\n').filter((l) => /:\s*(color-mix|#[0-9a-f]|rgb|hsl|canvas)/.test(l));
+  assert.equal(declarations.length, 3);
+  assert.ok(declarations.every((l) => /color-mix\(in srgb, currentColor \d+%, transparent\)/.test(l)));
+  assert.ok(!/\bcanvas\b|\bCanvas\b/i.test(css.replace(/\/\*[^]*?\*\//g, '')));
 });

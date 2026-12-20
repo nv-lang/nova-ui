@@ -1,5 +1,6 @@
 /* Static DAG diagram. Only .nova-diagram classes; colours come from the host
-   text colour so light and dark themes follow the system palette. */
+   text colour mixed with transparency, so light and dark pages work without
+   color-scheme (the canvas keywords would stay light on a dark page). */
 .nova-diagram {
   max-width: 100%;
   min-width: 0;
@@ -20,12 +21,12 @@
 .nova-diagram__svg { display: block; max-width: none; }
 .nova-diagram__edge {
   fill: none;
-  stroke: color-mix(in srgb, currentColor 70%, canvas);
+  stroke: color-mix(in srgb, currentColor 70%, transparent);
   stroke-width: 1.5;
 }
-.nova-diagram__head { fill: color-mix(in srgb, currentColor 70%, canvas); }
+.nova-diagram__head { fill: color-mix(in srgb, currentColor 70%, transparent); }
 .nova-diagram__box {
-  fill: color-mix(in srgb, currentColor 7%, canvas);
+  fill: color-mix(in srgb, currentColor 7%, transparent);
   stroke: currentColor;
   stroke-width: 1;
 }
@@ -33,7 +34,11 @@
   fill: currentColor;
   font-family: inherit;
   font-size: 13px;
+  font-weight: 400;
   line-height: 18px;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
   text-anchor: middle;
   dominant-baseline: auto;
 }

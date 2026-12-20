@@ -12,11 +12,11 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 // widths are estimated per character class; keep these generous.
 const FONT = 13;
 const LINE = 18;
-const PAD_X = 12;
+const PAD_X = 10;
 const PAD_Y = 7;
 const MAX_LINES = 3;
 const MAX_TEXT = 220;
-const COL_GAP = 40;
+const COL_GAP = 28;
 const ROW_GAP = 28;
 const MARGIN = 4;
 const ARROW = 9;
@@ -50,6 +50,14 @@ function field(record, key, where) {
   return d.value;
 }
 
+// Array items are read through own data descriptors only: an index getter,
+// a hole or an inherited index never executes.
+function item(array, i, where) {
+  const d = Object.getOwnPropertyDescriptor(array, i);
+  if (!d || !Object.prototype.hasOwnProperty.call(d, 'value')) fail(where + ' must be a data item');
+  return d.value;
+}
+
 function isLabel(value) {
   if (typeof value !== 'string' || value.length === 0 || value.length > 100) return false;
   if (CONTROL.test(value)) return false;
@@ -64,11 +72,15 @@ export function validateDiagram(data) {
   const edges = field(data, 'edges', 'data');
   if (!Array.isArray(nodes) || nodes.length < 1 || nodes.length > 32) fail('data.nodes must be an array of 1..32 items');
   if (!Array.isArray(edges) || edges.length > 64) fail('data.edges must be an array of up to 64 items');
+  for (const [name, list] of [['nodes', nodes], ['edges', edges]]) {
+    const d = Object.getOwnPropertyDescriptor(list, 'length');
+    if (!d || !Object.prototype.hasOwnProperty.call(d, 'value')) fail('data.' + name + '.length must be a data property');
+  }
 
   const ids = new Map();
   const outNodes = [];
   for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i];
+    const node = item(nodes, i, 'data.nodes');
     const where = 'data.nodes[' + i + ']';
     if (!isRecord(node)) fail(where + ' must be a plain object');
     hasExactKeys(node, NODE_KEYS, where);
@@ -84,7 +96,7 @@ export function validateDiagram(data) {
   const outEdges = [];
   const seen = new Set();
   for (let i = 0; i < edges.length; i++) {
-    const edge = edges[i];
+    const edge = item(edges, i, 'data.edges');
     const where = 'data.edges[' + i + ']';
     if (!isRecord(edge)) fail(where + ' must be a plain object');
     hasExactKeys(edge, EDGE_KEYS, where);
@@ -117,17 +129,52 @@ export function validateDiagram(data) {
   return { version: 1, nodes: outNodes, edges: outEdges };
 }
 
+// Estimated glyph advance in em for a 13px regular font. The table is the
+// widest advance measured in Chromium across DejaVu Sans, Liberation Sans,
+// Noto Sans, FreeSans, Ubuntu, Cantarell and Verdana, plus ~10% margin.
+// Unknown scripts get the wide default so they can only be overestimated.
+const NARROW_ASCII = new Set([0x21, 0x22, 0x27, 0x2c, 0x2e, 0x3a, 0x3b]);
+
 function charWidth(code) {
-  if (code === 32 || code === 0xa0) return 0.3;
-  if (code < 0x2f) return 0.3; // !"#$%&'()*+,-./
-  if (code >= 0x2f && code <= 0x39) return 0.6; // digits
-  if (code === 0x57 || code === 0x4d) return 0.95; // W M
-  if ((code >= 0x41 && code <= 0x5a) || (code >= 0xc0 && code <= 0x1bf)) return 0.68; // Latin/Cyrillic capitals
-  if ([0x69, 0x6a, 0x6c, 0x74, 0x66, 0x72].includes(code)) return 0.34;
-  if (code >= 0x7b && code <= 0x1bf) return 0.55; // lowercase Latin/Cyrillic
-  if (code >= 0x2e80) return 1; // wide scripts and emoji
-  if (code >= 0x2000) return 0.7;
-  return 0.58;
+  if (code === 0x20) return 0.35; // space
+  if (code < 0x30 || (code > 0x39 && code <= 0x40)) {
+    if (code === 0x40) return 1.15; // @
+    if (NARROW_ASCII.has(code)) return 0.4; // ! " ' , . : ;
+    return 1.05; // # $ % & ( ) * + - / < = > ?
+  }
+  if (code <= 0x39) return 0.72; // digits
+  if (code <= 0x5a) return code === 0x57 || code === 0x4d ? 1.1 : 0.8; // Latin capitals
+  if (code <= 0x60) return 0.9; // [ \ ] ^ _ `
+  if (code <= 0x7a) {
+    if (code === 0x6d || code === 0x77) return 1.1;
+    if ([0x69, 0x6a, 0x6c].includes(code)) return 0.35;
+    if ([0x62, 0x64, 0x67, 0x68, 0x6e, 0x70, 0x71, 0x75].includes(code)) return 0.75;
+    return 0.65;
+  }
+  if (code <= 0x7e) return 0.9; // { | } ~
+  if (code === 0x7f) return 0.35;
+  if (code < 0xa0) return 0.35;
+  if (code < 0x100) return 0.85; // Latin-1 supplement
+  if (code < 0x1c4) return 0.85; // Latin Extended-A
+  if (code <= 0x1cc) return 1.6; // DŽ dŽ dž ĳ LJ Nj dz GJ
+  if (code < 0x250) return 0.85;
+  if (code < 0x2b0) return 1.2; // IPA and spacing modifiers
+  if (code < 0x370) return 0.6;
+  if (code < 0x400) return 1.1; // Greek
+  if (code <= 0x42f) return 1.2; // Cyrillic capitals, Щ is the widest
+  if (code <= 0x45f) return 1.05; // Cyrillic lowercase
+  if (code <= 0x52f) return 1.5; // Cyrillic Extended
+  if (code < 0x1ea0) return 1.1;
+  if (code < 0x2000) return 1.1; // Latin Extended Additional, Greek Extended
+  if (code <= 0x200b) return 1.1; // typographic spaces
+  if (code <= 0x2027) return 1.1; // dashes, quotes
+  if (code <= 0x205e) return 2; // ‰ ‱ and similar
+  if (code < 0x2e80) return 1.1;
+  if (code < 0xac00) return 1.05; // CJK
+  if (code < 0xd7b0) return 1.15; // Hangul
+  if (code < 0x1f000) return 1.1;
+  if (code < 0x20000) return 1.4; // emoji
+  return 1.15;
 }
 
 function textWidth(text) {
@@ -211,7 +258,7 @@ function layout(data) {
   for (const n of nodes) layers[n.layer].push(n);
 
   for (const n of nodes) {
-    n.width = Math.max(56, Math.ceil(Math.max(...n.text.map(textWidth)) + PAD_X * 2));
+    n.width = Math.max(48, Math.ceil(Math.max(...n.text.map(textWidth)) + PAD_X * 2));
     n.height = n.text.length * LINE + PAD_Y * 2 - 3;
   }
   const colWidth = layers.map((col) => Math.max(...col.map((n) => n.width)));
@@ -294,7 +341,7 @@ export function diagram(doc, data) {
   const { nodes, width, height, routes, edges, byId } = layout(data);
   const make = (tag, cls, text) => {
     const el = doc.createElement(tag);
-    el.className = cls;
+    if (cls !== undefined) el.className = cls;
     if (text !== undefined) el.textContent = text;
     return el;
   };
