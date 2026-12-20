@@ -28,7 +28,11 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
   const live=()=>sameBinding(owner,source()) && source().access==='Allowed'
   const stamp=()=>live()?finishTarget(source())?.stamp:null
   const key=()=>JSON.stringify([sequence,owner,stamp(),source()?.detailsRevision,review?.request,review?.state])
-  const signature=()=>JSON.stringify([key(),busy,failed])
+  const sameSubject=()=>review?.target.subject===finishSubject(source())
+  const historical=()=>Boolean(review?.result && review.result!==finishSnapshot(source()))
+  // Once Closed, finishTarget is empty. Keep the visible outcome current
+  // even if a contradictory snapshot reuses the same revision.
+  const signature=()=>JSON.stringify([key(),busy,failed,sameSubject(),historical()])
   const open=()=>!failed && live() && service.matchesQuestion(source(),review)
   function project(s) {
     const here=live() && s.id===owner.trace
@@ -142,10 +146,9 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
   function notice(doc) {
     if (!live()) return []
     const stale=!failed && review?.state==='Open' && !service.matchesQuestion(source(),review)
-    if (!stale && !failed && review && review.target.subject!==finishSubject(source())) return []
-    const outdated=review?.result && review.result!==finishSnapshot(source())
+    if (!stale && !failed && review && !sameSubject()) return []
     const text=failed?'Результат не получен. Проверьте состояние.':
-      stale?reasons.Changed:outdated?'Предыдущий ответ относится к другой версии задачи.':
+      stale?reasons.Changed:historical()?'Предыдущий ответ относится к другой версии задачи.':
       reasons[review?.reason]??outcome[review?.state]
     if (!text) return []
     const p=doc.createElement('p')

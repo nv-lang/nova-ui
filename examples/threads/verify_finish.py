@@ -231,6 +231,17 @@ def delayed_commit(b,u,w):
                 expect(tab.locator(RESULT)).to_contain_text('Задача закрыта')
                 issued=tab.evaluate('lab.sent.filter(e=>e.kind==="question_answer").length')
                 assert issued==int(tab is winner)
+                snapshot=tab.evaluate('task.source()')
+                # A contradictory snapshot can keep the revision, turn and
+                # state identical while the reviewed artifact has changed.
+                for field in ['artifact','fingerprint','repository']:
+                    tab.evaluate("k=>task.update({task:{...task.source().task,[k]:'changed'}},false)",field)
+                    tab.evaluate("()=>task.review.reconcile()")
+                    expect(tab.locator(RESULT)).to_contain_text('другой версии')
+                    assert tab.evaluate('task.source().revision')==snapshot['revision']
+                    tab.evaluate("t=>task.update({task:t},false)",snapshot['task'])
+                    expect(tab.locator(RESULT)).to_contain_text('Задача закрыта')
+                assert tab.evaluate('lab.sent.filter(e=>e.kind==="question_answer").length')==issued
                 tab.evaluate("t=>task.update({task:{...t,branch:'fresh',fingerprint:'new'}})",facts)
                 expect(tab.locator(RESULT)).to_contain_text('другой версии')
                 expect(tab.locator('.task-report')).not_to_contain_text('Задача закрыта')
