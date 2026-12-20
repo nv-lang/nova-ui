@@ -58,6 +58,13 @@ for (const name of ['choice','page']) {
   const tree = JSON.parse(readFileSync(new URL('./search/policy/'+name+'.json',import.meta.url),'utf8'))
   writeFileSync(join(out,'search-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
+for (const name of ['contracts','reader','project','environment'])
+  copyFileSync(new URL('./workspace/'+name+'.mjs',import.meta.url),join(out,'workspace-'+name+'.mjs'))
+copyFileSync(new URL('./workspace/canopus-workspace.mjs',import.meta.url),join(out,'canopus-workspace.mjs'))
+for (const [folder,name] of [['policy','read'],['permit','permit'],['setup','setup'],['route','route']]) {
+  const tree = JSON.parse(readFileSync(new URL('./workspace/'+folder+'/'+name+'.json',import.meta.url),'utf8'))
+  writeFileSync(join(out,'workspace-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
 for (const name of ['panel-policy','panel-form','canopus-panel'])
   copyFileSync(new URL('./panels/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
 const panel = new URL('./panels/policy/route.json',import.meta.url)
