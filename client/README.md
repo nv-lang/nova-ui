@@ -60,8 +60,9 @@ function dispose() {
 
 Plain Enter invokes `send(text, event)`. Pass `submitKey(event)` for a
 different shortcut and `shortcut(event)` for actions like command completion.
-Preventing the key event in `shortcut` consumes it. Composition, key code 229
-and already consumed key events bypass both. Gate the requested action again
+Preventing the key event in either callback consumes it. If either callback
+destroys or replaces the binding, that key is left alone. Composition, key
+code 229 and already consumed key events bypass both. Gate the requested action again
 in the host. A disabled button alone does not disable keyboard commands.
 The host controls whether a given press means "send" or "enqueue".
 

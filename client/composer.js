@@ -44,10 +44,13 @@ export function bindComposer(input, {button, send, edit = () => {}, shortcut = (
   on(input, 'compositionend', () => { composing = false })
   on(input, 'blur', () => { composing = false })
   on(input, 'input', e => { edit(input.value, e); api.sync() })
+  const currentKey = e => bound.get(input)?.api === api &&
+    !e.defaultPrevented && !composing && !e.isComposing && e.keyCode !== 229
   on(input, 'keydown', e => {
-    if (e.defaultPrevented || composing || e.isComposing || e.keyCode === 229) return
+    if (!currentKey(e)) return
     shortcut(e)
-    if (bound.get(input)?.api !== api || e.defaultPrevented || !submitKey(e)) return
+    // Both host hooks can consume the key, start an IME or rebind the node.
+    if (!currentKey(e) || !submitKey(e) || !currentKey(e)) return
     e.preventDefault()
     send(input.value, e)
   })
