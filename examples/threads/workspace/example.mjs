@@ -35,7 +35,7 @@ export async function workspaceExample({createView,createProjectsUi,native,guard
     event(trace,'session_created',{name:trace==='A'?'Изменения проекта':'Другой поток',project:project.name,
       project_id:project.id,agent:'codex',folder:path,workspace_cwd:path,workspace_base:'base1',daemon_id:'local'})
     event(trace,'user_message',{turn:'request-'+trace,text:'Что изменилось в проекте?'})
-    event(trace,'agent_chunk',{turn:'request-'+trace,text:'Откройте «Показать изменения» под полем ввода. Для выбора папки и ветки откройте новый чат.'})
+    event(trace,'agent_chunk',{turn:'request-'+trace,text:'Откройте панель „Сведения“ и нажмите „Показать изменения“. Для выбора папки и ветки откройте новый чат.'})
     event(trace,'agent_done',{turn:'request-'+trace})
   }
   const session=()=>model.sessions[ui.selected]
@@ -44,7 +44,13 @@ export async function workspaceExample({createView,createProjectsUi,native,guard
   let generation=1,attempt=null,ids=0
   const adapter=createCanopusUI(document,{generation:'demo',threadId:'A',read:()=>({generation:'demo',
     revision:1,project:()=>true,facts:()=>({lifecycle:'Live',capability:'Allowed'})})})
-  const draw=()=>view.render(model,ui,{state:'connected'})
+  function draw() {
+    view.render(model,ui,{state:'connected'})
+    // This isolated page has no usage source. No usage request is pending.
+    const empty=refs.rail.querySelector('.usage-summary .usage-muted')
+    const message='В примере рабочей среды данные о расходе недоступны.'
+    if (empty && empty.textContent!==message) empty.textContent=message
+  }
   function select(id) {
     if (!model.sessions[id]) return
     scope.opening=String(++generation)

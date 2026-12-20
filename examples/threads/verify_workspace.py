@@ -462,6 +462,9 @@ def workspace_demo(browser,url,width):
     p=page(browser,url,width,False,True)
     p.goto(url+'?workspace=guarded')
     expect(p.locator('html')).to_have_attribute('data-booted','1')
+    expect(p.locator('.log')).to_contain_text('Откройте панель „Сведения“ и нажмите „Показать изменения“')
+    expect(p.locator('.usage-card .usage-summary')).to_have_text('В примере рабочей среды данные о расходе недоступны.')
+    expect(p.locator('.usage-card button')).to_be_disabled()
     assert p.evaluate("typeof window.lab")=='undefined'
     if width<800:
         click('.chat-back')(p)
