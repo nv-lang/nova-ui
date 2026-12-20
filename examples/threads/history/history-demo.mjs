@@ -91,6 +91,9 @@ export function timelineDemo({trace,read,ui,port,mailbox,draw,now,allowed}) {
       discard:()=>{ pagePoint=null }
     })
     port.addEventListener('scroll',older)
+    // The reader may already have reached the top during the preview.
+    // Recheck the live thread and position after publishing the delta.
+    queueMicrotask(older)
   }
   ui.historyPending??=new Set()
   ui.historyPreview??=new Set()

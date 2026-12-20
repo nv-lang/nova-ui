@@ -384,6 +384,66 @@ def demo(browser,url,width):
     print(width,'exported checking to history, same node, earlier page, focus, file and selection')
 
 
+def early_read(browser,url,width):
+    from playwright.sync_api import expect
+    # Fire a real scroll while only the preview is visible. The delta arms
+    # the earlier-page listener later, with no further scroll required.
+    for mode in ('top','away','other','bottom'):
+        p=page(browser,url,width,demo=True)
+        p.goto(url+'?history=guarded')
+        pending=p.locator('.thread .item-user[data-state="checking"]')
+        expect(pending).to_have_count(1)
+        port=p.locator('.log')
+        rows=p.locator('.thread .item-user')
+        earlier=p.locator('.thread .item-user[data-turn="before-0"]')
+        first=p.locator('.thread .item-user[data-turn="recent-0"]')
+        recovered=p.locator('.thread .item-user[data-turn="recovered"]')
+        p.wait_for_function("document.querySelector('.log').scrollTop>64")
+        if mode!='bottom':
+            y=first.evaluate("""async node=>{
+              const port=document.querySelector('.log')
+              await new Promise(done=>{
+                port.addEventListener('scroll',done,{once:true})
+                port.scrollTop=0
+              })
+              await new Promise(done=>requestAnimationFrame(done))
+              return node.getBoundingClientRect().top
+            }""")
+        if mode=='away':
+            port.evaluate('node=>node.scrollTop=63')
+        if mode=='other':
+            p.locator('.session-item[data-thread-menu-id="theme"]').first.evaluate('node=>node.click()')
+            editor=p.locator(FIELD)
+            editor.fill('Не менять при завершении другой истории')
+            editor.evaluate('e=>{e.focus();e.setSelectionRange(2,5)}')
+            before=rows.all_text_contents()
+            p.clock.run_for(2500)
+            assert rows.all_text_contents()==before
+            expect(earlier).to_have_count(0)
+            expect(recovered).to_have_count(0)
+            expect(editor).to_be_focused()
+            expect(editor).to_have_value('Не менять при завершении другой истории')
+            assert editor.evaluate('e=>[e.selectionStart,e.selectionEnd]')==[2,5]
+        else:
+            expect(pending).to_have_count(1)
+            expect(recovered).to_have_count(1)
+            # Advance beyond the simulated page response even on no-op paths.
+            p.clock.run_for(800)
+            if mode=='top':
+                expect(rows).to_have_count(11)
+                assert abs(y-first.evaluate('n=>n.getBoundingClientRect().top'))<=1
+            else:
+                expect(rows).to_have_count(9)
+                expect(earlier).to_have_count(0)
+                assert port.evaluate('e=>e.scrollTop>4')
+            port.evaluate("e=>{e.scrollTop=0;e.dispatchEvent(new Event('scroll'));e.dispatchEvent(new Event('scroll'))}")
+            p.clock.run_for(800)
+            expect(earlier).to_have_count(1)
+            expect(rows).to_have_count(11)
+        p.close()
+    print(width,'early top, moving away, switching threads, tail and repeated scroll OK')
+
+
 def run(browser,url):
     widths=(1280,1024,390)
     counts=[compare_history(browser,url,width) for width in widths]
@@ -396,6 +456,7 @@ def run(browser,url):
         wire(browser,url,width)
         viewport(browser,url,width)
         demo(browser,url,width)
+        early_read(browser,url,width)
 
 
 if __name__=='__main__':
