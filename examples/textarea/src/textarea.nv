@@ -1,0 +1,43 @@
+// textarea — server-side render of a composer field on the real ui package.
+//
+// The module only maps the host state to a View tree. It does not read host
+// state, does not decide anything and does not compare revisions: the host
+// passes the text and receives an HTML fragment.
+module textarea
+
+import ui.{View, modifiers, column, button, textarea, render}
+
+/// What the host knows about the composer at the moment of the render.
+export type Composer {
+    value str,
+    label str,
+    placeholder str,
+    submit_caption str,
+    disabled bool,
+}
+
+/// One root `Column` marked as the Composer component. The text is passed
+/// as is: a leading line break and a `</textarea>` sequence are kept.
+export fn composer(c Composer) -> View =>
+    column(
+        modifiers().component("Composer"),
+        [
+            textarea(
+                modifiers().reference("input").disabled(c.disabled),
+                c.value,
+                c.label,
+                c.placeholder,
+            ),
+            button(modifiers().reference("submit").action("submit"), c.submit_caption),
+        ],
+    )
+
+fn main() {
+    println(render(composer(Composer {
+        value: "\nПервая строка после пустой 👋\n</textarea> как текст, а не тег",
+        label: "Сообщение",
+        placeholder: "Напишите сообщение & нажмите «Отправить»",
+        submit_caption: "Отправить",
+        disabled: false,
+    })))
+}

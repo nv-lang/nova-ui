@@ -1,0 +1,28 @@
+module textarea
+
+import ui.{render}
+
+fn html(value str, label str, placeholder str, submit_caption str, disabled bool) -> str =>
+    ui.render(composer(Composer { value, label, placeholder, submit_caption, disabled }))
+
+test "the composer is one root column with the textarea and the submit button" {
+    ro out = html("\nПривет 👋\nвторая строка", "Сообщение", "Напишите", "Отправить", false)
+    assert(out == "<div class=\"ui-column\" data-nova=\"Composer\"><textarea class=\"ui-textarea\" data-ref=\"input\" aria-label=\"Сообщение\" placeholder=\"Напишите\" rows=\"1\">\n\nПривет 👋\nвторая строка</textarea><button class=\"ui-button\" data-ref=\"submit\" data-action=\"submit\">Отправить</button></div>")
+}
+
+test "a closing tag inside the text stays text and needs no spare line feed in the middle" {
+    ro out = html("a\n</textarea><script>x()</script>", "l", "", "Send", false)
+    assert(out.contains("rows=\"1\">a\n&lt;/textarea&gt;&lt;script&gt;x()&lt;/script&gt;</textarea><button"))
+    assert(!out.contains("<script>"))
+    assert(out.match_indices("<textarea").len() == 1)
+}
+
+test "label, placeholder and caption are escaped in their positions" {
+    ro out = html("", "a & \"b\" 'c'", "<p>'&", "<b>", false)
+    assert(out == "<div class=\"ui-column\" data-nova=\"Composer\"><textarea class=\"ui-textarea\" data-ref=\"input\" aria-label=\"a &amp; &quot;b&quot; &#39;c&#39;\" placeholder=\"&lt;p&gt;&#39;&amp;\" rows=\"1\"></textarea><button class=\"ui-button\" data-ref=\"submit\" data-action=\"submit\">&lt;b&gt;</button></div>")
+}
+
+test "an empty field renders no text and the disabled flag goes to the field only" {
+    ro out = html("", "", "", "Send", true)
+    assert(out == "<div class=\"ui-column\" data-nova=\"Composer\"><textarea class=\"ui-textarea\" data-ref=\"input\" disabled rows=\"1\"></textarea><button class=\"ui-button\" data-ref=\"submit\" data-action=\"submit\">Send</button></div>")
+}

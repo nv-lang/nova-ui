@@ -1,0 +1,13 @@
+[package]
+name = "textarea"
+version = "0.1.0"
+
+[lib]
+src = "src"
+
+[[bin]]
+name = "textarea"
+path = "src/textarea.nv"
+
+[dependencies]
+ui = { path = "../.." }

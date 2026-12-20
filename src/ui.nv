@@ -5,6 +5,9 @@
 // the caller's items, and no compiler support beyond stock Nova is used.
 module ui
 
+/// Stable identity hint for a node; rendered as `data-key`. Keyed DOM
+/// reconciliation on the client is what reads it, this library only emits it.
+///
 /// Per-element modifiers. A heap record with mutable fields: set them
 /// in the literal or through the fluent `mut @…` setters on Modifiers. A
 /// Modifiers is shared by every View that holds it (reference semantics).
@@ -19,13 +22,22 @@ export type Modifiers {
     mut disabled bool,
 }
 
-/// Stable identity hint for a node; rendered as `data-key`. Keyed DOM
-/// reconciliation on the client is what reads it, this library only emits it.
+/// Text, accessible name and hint of a multi-line field. `View.TextArea`
+/// carries them, so `render` sees everything the tag needs.
+export type TextAreaProps {
+    value str,
+    label str,
+    placeholder str,
+}
+
+/// One node of the HTML tree: two containers (`Row`, `Column`) and three
+/// leaves (`Text`, `Button`, `TextArea`).
 export type View enum
     | Row(Modifiers, []View)
     | Column(Modifiers, []View)
     | Text(Modifiers, str)
     | Button(Modifiers, str)
+    | TextArea(Modifiers, TextAreaProps)
 
 export fn modifiers() -> Modifiers => {
     key: None,
@@ -42,6 +54,13 @@ export fn row(m Modifiers, children []View) -> View => Row(m, children)
 export fn column(m Modifiers, children []View) -> View => Column(m, children)
 export fn text(m Modifiers, s str) -> View => Text(m, s)
 export fn button(m Modifiers, label str) -> View => Button(m, label)
+
+/// `value` is the current text of the field, `label` its accessible name
+/// (`aria-label`) and `placeholder` the hint. An empty label or placeholder
+/// is omitted from the markup. The function is a plain constructor: pass the
+/// state of the field on every render.
+export fn textarea(m Modifiers, value str, label str, placeholder str) -> View =>
+    TextArea(m, TextAreaProps { value, label, placeholder })
 
 // --- mutable modifiers (fluent: return the receiver) ----------------------
 //
@@ -81,12 +100,13 @@ export fn Modifiers mut @disabled(v bool) -> @ {
     @disabled = v
 }
 
-/// Children of a container; empty for Text/Button.
+/// Children of a container; empty for Text/Button/TextArea.
 export fn View @children() -> []View => match @ {
     Row(_, cs)    => cs
     Column(_, cs) => cs
     Text(_, _)    => []View.new()
     Button(_, _)  => []View.new()
+    TextArea(_, _) => []View.new()
 }
 
 // --- rendering -------------------------------------------------------------
@@ -142,12 +162,41 @@ fn StringBuilder mut @render_node(v View) -> () {
             @append(escape_html(label))
             @append("</button>")
         }
+        TextArea(m, p) => {
+            @render_start("textarea", "ui-textarea", m)
+            if !p.label.is_empty() {
+                @append(" aria-label=\"")
+                @append(escape_html(p.label))
+                @append("\"")
+            }
+            if !p.placeholder.is_empty() {
+                @append(" placeholder=\"")
+                @append(escape_html(p.placeholder))
+                @append("\"")
+            }
+            @append(" rows=\"1\">")
+            // The HTML parser drops one line feed right after the start tag
+            // and folds CR and CRLF to LF, so a value starting with any line
+            // break gets a spare line feed in front.
+            if p.value.starts_with("\n") || p.value.starts_with("\r") {
+                @append("\n")
+            }
+            @append(escape_html(p.value))
+            @append("</textarea>")
+        }
     }
 }
 
 // `tag class="ui-x <user class>"` + the id/title/data-key attributes; the
 // user-supplied parts go through escape_html, names are fixed here.
 fn StringBuilder mut @render_open(tag str, base_class str, m Modifiers) -> () {
+    @render_start(tag, base_class, m)
+    @append(">")
+}
+
+// `<tag class="ui-x <user class>"` + the modifiers; the attribute list stays
+// open, so the caller can append its own fixed attributes before the `>`.
+fn StringBuilder mut @render_start(tag str, base_class str, m Modifiers) -> () {
     @append("<")
     @append(tag)
     @append(" class=\"")
@@ -190,5 +239,4 @@ fn StringBuilder mut @render_open(tag str, base_class str, m Modifiers) -> () {
     if m.disabled {
         @append(" disabled")
     }
-    @append(">")
 }

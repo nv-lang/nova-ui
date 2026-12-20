@@ -44,4 +44,49 @@ test "children returns the array passed by the caller" {
     ro r = row(modifiers(), kids)
     assert(r.children().len() == 1)
     assert(button(modifiers(), "x").children().len() == 0)
+    assert(textarea(modifiers(), "x", "l", "p").children().len() == 0)
+    assert(textarea(modifiers(), "\n", "", "").children().len() == 0)
+}
+
+test "textarea renders one row with label and placeholder, without a value attribute" {
+    ro html = render(textarea(modifiers(), "hi", "Comment", "Type here"))
+    assert(html == "<textarea class=\"ui-textarea\" aria-label=\"Comment\" placeholder=\"Type here\" rows=\"1\">hi</textarea>")
+    assert(!html.contains("value="))
+}
+
+test "textarea omits an empty label and placeholder and renders an empty field" {
+    assert(render(textarea(modifiers(), "", "", "")) == "<textarea class=\"ui-textarea\" rows=\"1\"></textarea>")
+}
+
+test "textarea escapes the value, label and placeholder, including a closing tag" {
+    ro html = render(textarea(modifiers(), "</textarea><script>x()</script> & \"'", "a & \" b", "<p>'&"))
+    assert(html == "<textarea class=\"ui-textarea\" aria-label=\"a &amp; &quot; b\" placeholder=\"&lt;p&gt;&#39;&amp;\" rows=\"1\">&lt;/textarea&gt;&lt;script&gt;x()&lt;/script&gt; &amp; &quot;&#39;</textarea>")
+    assert(!html.contains("<script>"))
+    assert(html.match_indices("</textarea>").len() == 1)
+}
+
+test "textarea keeps a leading line break with a spare line feed" {
+    ro html = render(textarea(modifiers(), "\nline", "l", ""))
+    assert(html == "<textarea class=\"ui-textarea\" aria-label=\"l\" rows=\"1\">\n\nline</textarea>")
+    // The parser folds CRLF and a lone CR to LF, so they need the same spare.
+    assert(render(textarea(modifiers(), "\r\nline", "", "")).ends_with(">\n\r\nline</textarea>"))
+    assert(render(textarea(modifiers(), "\rline", "", "")).ends_with(">\n\rline</textarea>"))
+    // Only the first character counts.
+    assert(render(textarea(modifiers(), "a\n", "", "")).ends_with(">a\n</textarea>"))
+    assert(render(textarea(modifiers(), "a\r\nb", "", "")).ends_with(">a\r\nb</textarea>"))
+    assert(render(textarea(modifiers(), "\n\n", "", "")).ends_with(">\n\n\n</textarea>"))
+}
+
+test "textarea keeps multi-line Unicode text" {
+    ro value = "Привет\nмир 👋\n\u{1F916}Done"
+    ro html = render(textarea(modifiers(), value, "Текст & <сообщение>", "Напиши «🙂»"))
+    assert(html == "<textarea class=\"ui-textarea\" aria-label=\"Текст &amp; &lt;сообщение&gt;\" placeholder=\"Напиши «🙂»\" rows=\"1\">Привет\nмир 👋\n\u{1F916}Done</textarea>")
+}
+
+test "textarea carries its own modifiers once" {
+    mut m = modifiers().class("wide").id("c1").key("k").reference("input").action("submit").component("Composer")
+    m.disabled = true
+    m.title = Some("t")
+    ro html = render(textarea(m, "", "l", ""))
+    assert(html == "<textarea class=\"ui-textarea wide\" data-key=\"k\" id=\"c1\" title=\"t\" data-nova=\"Composer\" data-ref=\"input\" data-action=\"submit\" disabled aria-label=\"l\" rows=\"1\"></textarea>")
 }
