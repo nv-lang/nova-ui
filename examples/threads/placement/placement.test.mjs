@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {execFileSync, spawnSync} from 'node:child_process'
-import {cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {test} from 'node:test'
@@ -21,25 +21,26 @@ const fields = Object.keys(types)
 const marks = fields.slice(1)
 
 // Независимый оракул: приоритет правил по убыванию; срабатывает первое подошедшее.
-function expected(input) {
-  if (input.source === 'Replaced') return 'Obsolete'
-  if (input.source === 'Unknown') return 'Unverified'
+// Отдаёт номер строки развилки и исход; строка k ведёт в конец End<исход>.
+function oracle(input) {
   const seen = marks.map(mark => input[mark])
-  if (seen.includes('Other')) return 'Diverged'
-  if (seen.every(mark => mark === 'After' || mark === 'Both')) return 'AtGoal'
-  if (seen.every(mark => mark === 'Before' || mark === 'Both')) return 'AtStart'
-  return 'Partial'
+  if (input.source === 'Replaced') return {row: 1, name: 'Obsolete'}
+  if (input.source === 'Unknown') return {row: 2, name: 'Unverified'}
+  if (seen.includes('Other')) return {row: 3, name: 'Diverged'}
+  if (seen.every(mark => mark === 'After' || mark === 'Both')) return {row: 4, name: 'AtGoal'}
+  if (seen.every(mark => mark === 'Before' || mark === 'Both')) return {row: 5, name: 'AtStart'}
+  return {row: 6, name: 'Partial'}
 }
-// Вся таблица примера: 768 пятёрок, каждая с исходом.
+// Вся таблица примера: 768 пятёрок, каждая с исходом и номером строки.
 const cases = sources.flatMap(source => matches.flatMap(location => matches.flatMap(position =>
   matches.flatMap(pin => matches.map(section => {
     const input = {source, location, position, pin, section}
-    return [input, expected(input)]
+    const {row, name} = oracle(input)
+    return [input, name, row]
   })))))
 const names = input => label(Object.values(input))
 // Вход в типизированном виде, как его пишет тест Алулы.
 const typed = input => Object.fromEntries(fields.map(field => [field, {$variant: types[field], name: input[field]}]))
-const outcomeOf = input => cases.find(([candidate]) => names(candidate) === names(input))[1]
 
 const js = process.env.ALULA_JS
 const loader = js ? pathToFileURL(resolve(js, 'src', 'index.mjs')).href : null
@@ -97,6 +98,59 @@ test('768 cases: a typed outcome for every quintuple', options, t => {
     assert.equal(answer(input).name, name, names(input))
   }
   t.diagnostic(`${cases.length} of ${cases.length} cases agree with the table`)
+})
+
+test('768 cases: explain names the oracle row, its end and the same result', options, t => {
+  const decide = loadDecision(tree)
+  // Целевой alula-js для placement — тот, у решения которого есть explain.
+  assert.equal(typeof decide.explain, 'function',
+    'ALULA_JS must be the alula-js with decide.explain (bb/decision19)')
+  for (const [input, name, row] of cases) {
+    const path = {fork: 'Assess', row, end: `End${name}`, result: result(name)}
+    assert.deepEqual(decide.explain(input), path, names(input))
+    assert.deepEqual(decide.explain(input).result, decide(input), names(input))
+    // Другая загрузка того же дерева даёт тот же путь.
+    assert.deepEqual(loadDecision(tree).explain(input), path, names(input))
+  }
+  t.diagnostic(`${cases.length} of ${cases.length} explanations agree with the oracle row`)
+})
+
+// Независимый обход дерева: сам считает условия развилки по JSON.
+function truthOf(input) {
+  const fork = tree.states.find(state => state.name === tree.initial)
+  const value = node => node.op === 'name' ? input[node.name] : node.name
+  const holds = node => node.op === 'and' ? holds(node.left) && holds(node.right)
+    : node.op === 'or' ? holds(node.left) || holds(node.right) : value(node.left) === value(node.right)
+  return fork.rows.map(row => row.else === true || holds(row.cond))
+}
+
+test('the path from the fork to the end is unique: proved on the tree', options, t => {
+  // Структурно, по дереву: одна развилка, каждая строка ведёт в конец, концы
+  // строк разные, у конца одна строка ответа, последняя строка ловит любой вход.
+  const forks = tree.states.filter(state => state.kind === 'fork')
+  const ends = tree.states.filter(state => state.kind === 'end')
+  assert.equal(forks.length, 1)
+  assert.equal(tree.initial, forks[0].name)
+  const rows = forks[0].rows
+  assert.equal(ends.length, rows.length)
+  assert.ok(rows.every(row => ends.some(end => end.name === row.to)), 'every row goes to an end')
+  assert.equal(new Set(rows.map(row => row.to)).size, rows.length, 'the rows go to different ends')
+  const answerOf = end => tree.ends.rows.filter(row => row.state === end).map(row => row.answer.value.name)
+  assert.ok(ends.every(end => answerOf(end.name).length === 1), 'one answer per end')
+  assert.equal(new Set(ends.map(end => answerOf(end.name)[0])).size, ends.length, 'different ends answer differently')
+  assert.equal(rows.at(-1).else, true)
+  // Поведенчески, на каждом входе: первая истинная строка — строка оракула,
+  // она ведёт в конец имени исхода; строка k, конец End<исход> и исход
+  // восстанавливают друг друга по дереву.
+  for (const [input, name, row] of cases) {
+    const truth = truthOf(input)
+    assert.equal(truth.indexOf(true), row - 1, names(input))
+    assert.ok(truth.slice(0, row - 1).every(held => !held), names(input))
+    assert.equal(rows[row - 1].to, `End${name}`, names(input))
+    assert.equal(answerOf(`End${name}`)[0], name)
+    assert.deepEqual(rows.filter(r => r.to === `End${name}`).map(r => r.n), [row])
+  }
+  t.diagnostic('one fork, 6 rows to 6 different ends, one answer per end; the first true row is the oracle row on 768 of 768 inputs')
 })
 
 test('the rules of the task hold in the whole table', options, () => {
@@ -316,10 +370,15 @@ test('CLI parity: the 768 cases pass at once as a folder of tests', runOptions, 
     writeFileSync(join(out, file), JSON.stringify({kind: 'test', machine: 'Placement', name: names(input),
       start_at: 1000, steps: [step]}) + '\n')
   }
-  assert.equal(readdirSync(out).length, cases.length + 1)
-  const text = execFileSync(cli, ['test', out], {timeout: 120000, encoding: 'utf8'})
-  assert.match(text, new RegExp(`^${cases.length} of ${cases.length} tests passed`), text)
-  assert.equal(text.trim().split('\n').length, 1, 'only the summary is printed for passing tests')
+  // Отчёт проверяется по содержанию, а не по числу строк: код 0, строка с точным
+  // счётом и ни одного неудавшегося теста.
+  const run = spawnSync(cli, ['test', out], {timeout: 120000, encoding: 'utf8'})
+  const report = run.stdout + run.stderr
+  assert.equal(run.status, 0, report)
+  assert.ok(report.split('\n').includes(`${cases.length} of ${cases.length} tests passed`), report)
+  assert.doesNotMatch(report, /^FAIL\b/m, report)
+  assert.doesNotMatch(report, /\bdifferences?\b/, report)
+  assert.equal((report.match(/tests passed/g) ?? []).length, 1, report)
   if (loadDecision) {
     for (const [input, name] of cases) assert.deepEqual(answer(input), result(name), names(input))
   }
