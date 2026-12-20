@@ -151,6 +151,8 @@ test('after restart, only evidence for the original answer can settle an uncerta
   const next=h.open().find('A')
   assert.ok(next.restore(saved))
   assert.equal(next.state(),'Checking')
+  assert.equal(next.receive({signal:'accept',ticket:{}}),false)
+  assert.equal(next.receive({signal:'accept',ticket:{...ticket,payload:null}}),false)
   assert.equal(next.form.snapshot().answers[0].text,'  свободный ответ 🙂 ')
   assert.equal(next.dispatch(h.answer),false)
   for (const field of ['attempt','trace','address']) {

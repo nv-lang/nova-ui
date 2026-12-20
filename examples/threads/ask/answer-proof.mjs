@@ -11,11 +11,11 @@ const present=s=>typeof s==='string' && !!s
 export function projectAnswer(session,scope,prompt,permission,questions) {
   if (!present(session?.id) || !present(scope?.generation) || !present(prompt?.request) ||
       !Array.isArray(questions) || !questions.length || (permission && !present(prompt.turn))) return null
-  const {id:trace,incarnation,projectId,daemonId,source,agent}=session
+  const {id:trace,incarnation,projectId,daemonId,source,agent,agentProfile,model}=session
   const {gate,...context}=scope
   const actual=session.messages?.find(m=>m.role==='agent' && m.turn===prompt.turn)?.actual ??
     session.pendingActual?.[prompt.turn]
-  const address=fingerprint({trace,incarnation,projectId,daemonId,agent,source,actual,
+  const address=fingerprint({trace,incarnation,projectId,daemonId,agent,agentProfile,model,source,actual,
     permission,context,prompt,questions})
   return {trace,address,prompt,questions,permission,
     gate:gate==='Open' || gate==='Denied'?gate:'Unavailable',
@@ -56,7 +56,9 @@ export function answerProof(attempts) {
   // authoritative absence. Only a reconciled negative can re-open a form.
   function observe(row,receipt) {
     if (!receipt || !['accept','reject','absent'].includes(receipt.signal)) return null
-    if (!receipt.ticket || key(row.ticket)!==key(receipt.ticket)) return null
+    let observed
+    try { observed=key(receipt.ticket) } catch { return null }
+    if (key(row.ticket)!==observed) return null
     return advance(row,receipt.signal)
   }
   function interrupt(row,signal='doubt') {

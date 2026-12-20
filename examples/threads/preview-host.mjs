@@ -3,6 +3,7 @@
 import {openSourceDemo} from './source-demo.mjs'
 import {openNewChat} from './new-chat.mjs'
 import {createView} from './native/view.js'
+import {nextStep,reduce} from './native/state.js'
 import {createDaemonSettings} from './native/daemon-settings.js'
 import {createCanopusUI} from './assets/canopus-preview.mjs'
 
@@ -145,6 +146,27 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
     settings ??= createDaemonSettings(document,daemonPort)
     settings.open()
   }
+  function commitAnswer({ticket},current) {
+    const {trace,payload,signal}=ticket
+    if (!current() || !allowed(trace)) return false
+    const session=source.model.sessions[trace]
+    const request=session.pending
+    let kind='question_answer'
+    let input=payload
+    if (request) {
+      if (payload.permission_turn!==request.turn || payload.request!=='permission:'+request.request)
+        return false
+      kind='permission_decision'
+      input={turn:request.turn,request:request.request,decision:signal==='once'?'allow':'deny'}
+    } else if (payload.request!==session.pendingQuestion?.request || payload.permission_turn!=null)
+      return false
+    const event={kind,input,trace,step:nextStep(source.model,trace),time:now(),id:'answer-'+ticket.attempt}
+    const next=reduce(source.model,event)
+    if (next.sessions[trace]===session || !current()) return false
+    source.model=next
+    queueMicrotask(draw)
+    return {ticket,signal:'accept'}
+  }
   const handlers = {
     queued:id=>queue(id).length, queuedItems:queue,
     deliveryItems:id=>mailbox?.items(id) ?? [],
@@ -207,6 +229,11 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   mounted.add(document)
   const view = createView(document,refs,{
     actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}], ...newChat?.view,
+    answerTarget:id=>has(id)?source.model.sessions[id]:null,
+    answerLabels:true,
+    answerScope:session=>({generation,revision:session.permissionRevision??0,
+      gate:allowed(session.id)?'Open':'Denied'}),
+    answerPort:commitAnswer,
     now,handlers, onHandoff:mailbox?.onHandoff, onUncertain:mailbox?.onUncertain,
     openSettings:unavailable, openDaemonSettings
   })

@@ -67,5 +67,13 @@ exchange('workspace','plan','Покажи, как обновляется стр�
   'NovaUI сохраняет строку по идентификатору потока. **Alula.js** проверяет доступность действия по данным приложения.\n\n::diagram[Порядок переноса потока]{id:demo}\n\nВ этом примере изменения хранятся только до перезагрузки страницы.',
   flow('Выбор','Проверка','Перенос'))
 
+feed('policy','question_request',{request:'topic',turn:'policy',persistent:true,questions:[
+  {question:'Что проверить в следующем примере?',multiSelect:true,options:[
+    {label:'Порядок правил',description:'Если подходят несколько строк'},
+    {label:'Повтор после сбоя',description:'Как продолжить с сохранённого шага'}]},
+  {question:'Где запустить проверку?',options:[{label:'В браузере'},{label:'В терминале'}]}]})
+feed('review','permission_request',{turn:'review',request:'read-report',
+  action:'Показать отчёт демонстрационной сборки',detail:'Только этот пример, без доступа к файлам.'})
+
 mountPreview({complete:true,generation:'demo',revision:1,model,projects,grants,selected:'workspace'},
              {fixture:true,now:()=>now,localMailbox:memoryMailbox(()=>now),daemonPort:exampleDaemons(),catalog:exampleCatalog()})

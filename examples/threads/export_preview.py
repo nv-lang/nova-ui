@@ -10,6 +10,7 @@ import tempfile
 from native_preview import BASE, HERE
 from composer_preview import composer_preview
 from daemon_preview import adapt as daemon_settings
+from ask_preview import adapt as question_form
 
 # This is a recipe for the pinned web source, not a general JS bundler.
 IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"](\.[^'"]+)['"]""")
@@ -38,6 +39,7 @@ def install_revocation(name, source):
     discardPreview(removed) {
       sideKit.discardPreview(removed);
       for (const id of removed) {
+        discardAnswers(id);
         discardEditor(id);
         drafts.delete(id);
         attachDrafts.delete(id);
@@ -94,6 +96,8 @@ def native_modules(web, dest):
         seen.add(name)
         source = install_revocation(name, (web/name).read_text(encoding='utf-8'))
         source = source.replace("'./novaui/", "'../assets/")
+        if name == 'candidate.js':
+            source = question_form(source)
         if name == 'daemon-settings.js':
             source = daemon_settings(source)
         if name == 'delivery.js':
