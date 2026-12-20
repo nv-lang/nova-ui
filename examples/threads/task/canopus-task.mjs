@@ -1,0 +1,12 @@
+import {loadDecision} from '../alula/index.mjs'
+import {loadSession} from '../alula/session.mjs'
+import {assertContract} from '../alula/contract.mjs'
+import {policies} from '../interface.mjs'
+import {taskPolicies} from './contracts.mjs'
+import {taskController} from './controller.mjs'
+import permit from './permit.mjs'
+import evidence from './evidence.mjs'
+import attempt from './attempt.mjs'
+
+const rules=taskPolicies(policies({loadDecision,loadSession,assertContract}),{permit,evidence,attempt})
+export const openTask=ports=>taskController(rules,ports)

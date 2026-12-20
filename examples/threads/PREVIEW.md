@@ -29,6 +29,11 @@ ACP и хранилище Canopus нет.
 с расходом, бюджетом, задачей, машиной диалога и составом запросов к агенту.
 В примере используются только локальные данные. Кнопки записи отключены.
 
+Вариант `/preview/novaui/?task=guarded` открывает [черновик задачи](task/README.md).
+Редактирование, запуск, выход из Подготовки и закрытие задачи работают
+с имитатором. В этом варианте журнал попыток и данные имитатора сохраняются
+в отдельной базе IndexedDB на этом origin. Используйте вымышленные данные.
+
 ## Собрать текущую версию
 
 Вариант для Linux с Git, Node 24 и Python 3.10 или новее. В переменных
@@ -168,6 +173,7 @@ python3 -B examples/threads/verify_queue.py
 python3 -B examples/threads/verify_history.py
 python3 -B examples/threads/verify_workspace.py
 python3 -B examples/threads/verify_rail.py
+python3 -B examples/threads/verify_task.py
 python3 -B examples/threads/workspace/storage/verify.py
 python3 -B examples/threads/verify_journal.py
 python3 -B examples/threads/verify_stream.py

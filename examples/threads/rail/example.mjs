@@ -6,7 +6,7 @@ import {parseMachineState} from './native/machines.js'
 import {parseTurnRequest} from './native/request.js'
 import {turn,machine,budget} from './rail-samples.mjs'
 
-export async function railExample({createView,reference,guarded=true,automatic=false}) {
+export async function railExample({createView,reference,guarded=true,automatic=false,tasks}) {
   const now=()=>1788854400000
   const refs=Object.fromEntries(['app','side','main','rail','status','overlay'].map(id=>[id,document.getElementById(id)]))
   const calls=[],changes=[],reads=[],sent=[],proof=new WeakMap()
@@ -19,7 +19,8 @@ export async function railExample({createView,reference,guarded=true,automatic=f
   function feed(trace,kind,input) {
     model=reduce(model,makeEvent(kind,trace,nextStep(model,trace),input,ctx))
   }
-  for (const trace of ['s','b']) {
+  for (const trace of tasks?.traces??['s','b']) {
+    if (tasks) { tasks.seed(trace,feed);continue }
     const first=trace==='s'
     feed(trace,'session_created',{name:first?'Обзор проекта':'Проверка сборки',agent:'codex',project_id:first?'A':'B',
       project:first?'Проект Альфа':'Проект Бета',daemon_id:'local',task_number:'038',
@@ -35,7 +36,8 @@ export async function railExample({createView,reference,guarded=true,automatic=f
   function current() {
     const s=session()
     return s && ui.pane==='chat'?{...meta,account:'example',trace:s.id,daemon:s.daemonId,
-      project:s.projectId,mode:s.route,task:s.indexTaskNumber}:null
+      project:s.projectId,mode:s.route,task:s.routeState?.task?.number??s.indexTaskNumber,
+      taskInstance:tasks?.instance(s.id)}:null
   }
 
   function raw(request) {
@@ -57,7 +59,7 @@ export async function railExample({createView,reference,guarded=true,automatic=f
     if (automatic) {
       const link=frame
       const sample=kind==='thread_budget_get'?[budget(trace)]:
-        kind==='task_details_get'?[details(++originId)]:
+        kind==='task_details_get'?[details(++originId,undefined,tasks?session().routeState?.task?.state:'done')]:
         kind==='usage_report_get'?[usage(++originId,trace==='s'?1234:425,input.scope)]:
         kind==='machine_state_get'?[machine(++originId,trace)]:
         kind==='request_get'?[turn(1,{trace,to:16,body:'Покажи сведения о задаче.'}),
@@ -111,13 +113,14 @@ export async function railExample({createView,reference,guarded=true,automatic=f
       parseTurnRequest({...event.input,inspector_key:event.id+':'+event.input.at}))
     const next={...s,taskDetails:record.state==='Ready'?record.value:undefined,requests,
       machine:machineState.state==='Ready'?parseMachineState(machineState.value):null}
-    return {...model,sessions:{...model.sessions,[s.id]:next}}
+    return {...model,sessions:{...model.sessions,[s.id]:task?.project(next)??next}}
   }
 
   function draw() {
     if (painting || !view) return
     painting=true
     try {
+      task?.sync()
       native?.replace(model)
       painted=reader?.capture()
       view.render(project(),ui,{state:'connected'})
@@ -139,12 +142,14 @@ export async function railExample({createView,reference,guarded=true,automatic=f
     else {model=reduce(model,event);draw()}
   }
   function connect() {
+    if (tasks && frame) meta.opening++
     frame=reader.connect()
     frame.frame({kind:'sessions_ready',sessions:[]})
     revision++
     draw()
     return frame
   }
+  const task=await tasks?.mount({current,draw,feed,session,ui,meta,calls,sent,now,automatic})
   if (reader) connect()
   const rail=reader?{...reader,revision:()=>revision,
     listen(node,type,action,belongs=()=>refs.rail.contains(node)) {
@@ -165,8 +170,8 @@ export async function railExample({createView,reference,guarded=true,automatic=f
       onUsageReportGet:(trace,scope)=>trace===ui.selected && reader.request(scope),
       onMachineGet:trace=>trace===ui.selected && reader.hint('machine'),
       onRequestGet:(trace,turn)=>trace===ui.selected && reader.hint('turn',turn)
-    }:native.handlers)}
-  view=createView(document,refs,{handlers,agents,actions:adapter.actions,now,rail,
+    }:native.handlers),...task?.handlers}
+  view=createView(document,refs,{handlers,agents,actions:adapter.actions,now,rail,task:task?.controls,
     fetchTrace:(trace,from,to)=>raw({trace,from,to})})
   function state() {
     const active=document.activeElement,field=document.querySelector('#composer-input')
@@ -184,7 +189,7 @@ export async function railExample({createView,reference,guarded=true,automatic=f
   }
   await document.fonts.ready
   document.documentElement.dataset.booted='1'
-  return {state,view,reader,frame:()=>frame,changes,calls,reads,select,stamp,connect,draw,push,
+  return {state,view,reader,task,frame:()=>frame,changes,calls,reads,select,stamp,connect,draw,push,
     details,usage,budget,machine,turn,meta,sent,raw,
     rotate(){file+='-new';revision++;draw()},
     set:next=>{Object.assign(meta,next);draw()},

@@ -2,8 +2,11 @@
 
 The [Canopus preview](examples/threads/PREVIEW.md) combines an existing
 sidebar and a streaming conversation in one view. It uses the
-[portable browser package](client/README.md) and Alula.js decision tables.
-The test host runs on synthetic data and supports a read-only projection.
+[portable browser package](client/README.md), Alula.js decision tables and
+restartable sessions. The test host runs on synthetic data and supports a
+read-only projection. Try the isolated [workspace](examples/threads/workspace/README.md),
+[right panel](examples/threads/rail/README.md) and [task draft](examples/threads/task/README.md)
+examples to exercise stale replies, confirmation, persistence and recovery.
 
 NovaUI is a Nova package for server-rendered interactive screens. The
 [daemon list](examples/daemons/README.md) shows how to hydrate existing rows
