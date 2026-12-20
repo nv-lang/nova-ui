@@ -4,8 +4,10 @@ import {copyFileSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
 const out=process.argv[3]
-for(const path of ['canopus-list.mjs','../../client/native-rows.js']){
+for(const path of ['canopus-list.mjs','../../client/native-rows.js','../../client/native-forest.js']){
   copyFileSync(new URL(path,import.meta.url),join(out,path.split('/').at(-1)))
 }
-const table=JSON.parse(readFileSync(new URL('./indicator/indicator.json',import.meta.url),'utf8'))
-writeFileSync(join(out,'indicator.mjs'),'export default '+JSON.stringify(table)+'\n')
+for(const name of ['indicator','priority']){
+  const table=JSON.parse(readFileSync(new URL('./'+name+'/'+name+'.json',import.meta.url),'utf8'))
+  writeFileSync(join(out,name+'.mjs'),'export default '+JSON.stringify(table)+'\n')
+}

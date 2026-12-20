@@ -1,9 +1,22 @@
+import {nativeForest} from './native-forest.js'
 import {nativeRows,keepViewport} from './native-rows.js'
 import {loadDecision} from './alula/index.mjs'
+import priority from './priority.mjs'
 import indicator from './indicator.mjs'
 
 const decide = loadDecision(indicator)
 const glyphs = new Set(['done','running','silent','permission','question','error'])
+const pick=loadDecision(priority)
+function glyphName(value){
+  if(!glyphs.has(value)) throw TypeError('Unknown branch glyph')
+  return value[0].toUpperCase()+value.slice(1)
+}
+export function pickGlyph(current,incoming){
+  const result=pick({current:glyphName(current),incoming:glyphName(incoming)})
+  if(result.name==='Replace') return incoming
+  if(result.name==='Keep') return current
+  throw TypeError('Unknown branch priority choice')
+}
 const merges = new Set(['done','ready','unmerged'])
 export function indicatorStatus(glyph, merge, mailCount, unread){
   if (!glyphs.has(glyph) || (merge !== null && !merges.has(merge?.kind)) ||
@@ -22,10 +35,17 @@ export function indicatorStatus(glyph, merge, mailCount, unread){
 
 export function canopusLists(doc,port){
   let lists=new Map(), version=0, next=null
+  const ids=new WeakMap()
+  let edit=null
   const locate=el=>el.matches('.session-item[data-thread-menu-id]:focus-visible')?el.dataset.threadMenuId:null
   const resolve=id=>port.querySelector('.session-menu,.session-rename')?null:Array.from(port.querySelectorAll('.session-item[data-thread-menu-id]'))
     .find(el=>el.dataset.threadMenuId===id)
   function rebuild(commit){
+    const active=doc.activeElement
+    edit=port.contains(active)&&active.matches('.session-rename') ? {
+      key:ids.get(active.closest('li')), text:active.value, start:active.selectionStart,
+      end:active.selectionEnd, direction:active.selectionDirection, left:active.scrollLeft
+    } : null
     version++
     next=new Map()
     try{
@@ -37,7 +57,8 @@ export function canopusLists(doc,port){
   function flat(group,rows,render){
     if(!next || next.has(group) || !rows.length || rows.some(row=>row.depth!==0||row.kids)) return null
     let item=lists.get(group)
-    if(!item){
+    if(!item?.list){
+      item?.controller.destroy()
       const list=doc.createElement('ul')
       list.className='group-list'
       const controller=nativeRows(list,{
@@ -50,5 +71,30 @@ export function canopusLists(doc,port){
     next.set(group,item)
     return item.list
   }
-  return {rebuild,flat}
+  function mark(item,id){
+    ids.set(item,id)
+  }
+  function forest(group,list){
+    if(!next || next.has(group)) return list
+    const old=lists.get(group)
+    if(old?.list) old.controller.destroy()
+    const item=(old?.list ? null : old)??{controller:nativeForest({
+      key:li=>ids.get(li),children:li=>li.querySelector(':scope > ul.thread-children')
+    })}
+    item.controller.update(version,list)
+    next.set(group,item)
+    return list
+  }
+  // Call after the host has created, focused and initialized its new input.
+  function afterRender(){
+    const saved=edit
+    edit=null
+    const active=doc.activeElement
+    if(saved?.key && port.contains(active) && active.matches('.session-rename') &&
+       ids.get(active.closest('li'))===saved.key && active.value===saved.text){
+      active.setSelectionRange(saved.start,saved.end,saved.direction)
+      active.scrollLeft=saved.left
+    }
+  }
+  return {rebuild,flat,mark,forest,afterRender}
 }
