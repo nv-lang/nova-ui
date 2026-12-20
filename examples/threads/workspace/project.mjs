@@ -95,7 +95,7 @@ export function projectSetup({permit,setup},{key,journal,current,post,put,projec
     if (step.status!=='applied') throw Error('Invalid project transition '+signal)
     const record={format:1,key,address,form:row.form,checkpoint:next.checkpoint()}
     const receipt=['lost','created','attached','rejected'].includes(signal)
-    if (!await journal.commit(slot,row.version,record,receipt?undefined:live)) return false
+    if (await journal.commit(slot,row.version,record,receipt?undefined:live)!==true) return false
     row.session=next
     row.version++
     return true
@@ -165,10 +165,14 @@ export function projectSetup({permit,setup},{key,journal,current,post,put,projec
     if (!live()) return halt()
     return local?view(row,'LocalReady'):inspect(row,'first')
   }
+  const saved=()=>exclusive(async()=>{
+    const row=await read()
+    return row?view(row,'Check'):live()?verdict('Missing'):halt()
+  })
   const recover=mode=>exclusive(async()=>{
     const row=await read()
     return row?inspect(row,mode):live()?verdict('Missing'):halt()
   })
-  return Object.freeze({create:form=>exclusive(()=>create(form)),inspect:()=>recover('read'),
+  return Object.freeze({saved,create:form=>exclusive(()=>create(form)),inspect:()=>recover('read'),
     repair:()=>recover('repair'),close(){closed=true}})
 }

@@ -20,19 +20,23 @@ ACP и хранилище Canopus нет.
 Вариант `/preview/novaui/?history=guarded` показывает [восстановление после
 обрыва](history/README.md). Дождитесь ответа, наберите черновик и прокрутите
 ленту до начала. Появятся более ранние сообщения.
+Вариант `/preview/novaui/?workspace=guarded` открывает [рабочую среду](workspace/README.md).
+Можно посмотреть изменения, создать проект в памяти, выбрать демона и отправить
+первое сообщение тестовому получателю. Для запуска реального агента этот экран
+не предназначен.
 
 ## Собрать текущую версию
 
 Вариант для Linux с Git, Node 24 и Python 3.10 или новее. В переменных
 `UI_REPO`, `JS_REPO` и `CANOPUS` задайте абсолютные пути к репозиториям.
-Используйте ветку интеграции NovaUI с редактором и Alula.js с экспортом `alula/contract`. Для временных
+Используйте ветку интеграции NovaUI с редактором и Alula.js с экспортом `alula/contract` и описанием `data` у фабрики сессий. Для временных
 файлов укажите свой каталог в `TMPDIR`.
 
 ```sh
 set -eu
 NOVA_UI_COMMIT=$(git -C "$UI_REPO" rev-parse HEAD)
 export NOVA_UI_COMMIT
-export ALULA_JS_COMMIT=ea03be0951a2f9b1cff4a3347f60b3c3f8216439
+export ALULA_JS_COMMIT=1e955695098e998d60707fc068f6fc61d71c9d1e
 export CANOPUS
 d=$(mktemp -d "$TMPDIR/novaui.XXXXXXXX")
 export ALULA_JS="$d/alula-js"
@@ -158,6 +162,8 @@ python3 -B examples/threads/verify_side.py
 python3 -B examples/threads/verify_search.py
 python3 -B examples/threads/verify_queue.py
 python3 -B examples/threads/verify_history.py
+python3 -B examples/threads/verify_workspace.py
+python3 -B examples/threads/workspace/storage/verify.py
 python3 -B examples/threads/verify_journal.py
 python3 -B examples/threads/verify_stream.py
 python3 -B examples/threads/verify_chat.py

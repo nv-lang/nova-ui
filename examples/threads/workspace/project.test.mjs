@@ -191,6 +191,56 @@ test('storage failures and restart do not replay effects, including after a dura
   assert.deepEqual(a.log(),[])
 })
 
+test('recover the submitted form by intent without any side effect',jsOnly,async()=>{
+  const a=lab()
+  const first=a.open()
+  assert.deepEqual(await first.saved(),{action:'Missing'})
+  a.peer.binding=null
+  await first.create(form)
+  const log=a.log()
+  first.close()
+  assert.deepEqual(await first.saved(),{action:'Drop'})
+  a.state.opening='new'
+  const recovered=await a.open().saved()
+  assert.equal(recovered.state,'Checking')
+  assert.equal(recovered.projectId,id)
+  assert.deepEqual(recovered.form,form)
+  assert.ok(Object.isFrozen(recovered.form))
+  assert.deepEqual(await a.open({key:'another'}).saved(),{action:'Missing'})
+  a.state.access='Denied'
+  assert.deepEqual(await a.open().saved(),{action:'Block'})
+  assert.deepEqual(a.log(),log)
+  const b=lab()
+  b.state.access='Allowed'
+  assert.deepEqual(await b.open({journal:{commit:async()=>({ok:true})}}).create(form),{action:'Check'})
+  assert.deepEqual(b.log(),[])
+})
+
+test('a concurrent assignment between GET and a conditional repair cannot be overwritten',jsOnly,async()=>{
+  const a=lab()
+  a.peer.binding=refused
+  const initial=await a.open().create(form)
+  assert.equal(initial.state,'Unbound')
+  assert.equal(a.count('POST'),1)
+  const client=a.open({conditional:true})
+  let observed
+  a.peer.binding=(projectId,daemon,path,expected)=>{
+    observed={projectId,daemon,path,expected}
+    // A different client changes the revision immediately before the write.
+    a.peer.checkout={ok:true,revision:5,body:{host1:{path:'/other'}}}
+    return expected===5?bound:{ok:false,status:412,refused:true}
+  }
+  const stale=await client.repair()
+  assert.deepEqual(observed,{projectId:id,daemon:'host1',path:form.canonical,expected:4})
+  assert.equal(stale.state,'Unbound')
+  const result=await client.inspect()
+  assert.equal(result.action,'Conflict')
+  assert.equal(a.peer.checkout.body.host1.path,'/other')
+  assert.equal((await client.repair()).action,'Conflict')
+  assert.equal(a.count('PUT'),2)
+  assert.equal(a.count('POST'),1)
+})
+
 test('a stale inspection cannot publish or release a write, even across an identical path',jsOnly,async()=>{
   const a=lab()
   a.peer.binding=null

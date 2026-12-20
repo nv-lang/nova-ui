@@ -13,6 +13,7 @@ from daemon_preview import adapt as daemon_settings
 from ask_preview import adapt as question_form
 from queue_preview import adapt as queue_form
 from history_preview import adapt as history_form
+from workspace_preview import adapt as workspace_form, projects as workspace_projects, project_api as workspace_api
 from panel_preview import adapt as panel_forms, handlers as panel_handlers
 from search_preview import dialog as search_dialog, split as split_form, handlers as search_handlers
 
@@ -91,7 +92,7 @@ def install_revocation(name, source):
 
 def native_modules(web, dest):
     dest.mkdir()
-    pending = ['candidate.js', 'state.js', 'search-ui.js']
+    pending = ['candidate.js', 'state.js', 'search-ui.js', 'projects-api.js']
     seen = set()
     while pending:
         name = pending.pop()
@@ -102,6 +103,13 @@ def native_modules(web, dest):
         source = source.replace("'./novaui/", "'../assets/")
         if name == 'candidate.js':
             source = history_form(queue_form(split_form(panel_forms(question_form(source)))))
+            source = workspace_form(source)
+        if name == 'projects-api.js':
+            source = workspace_api(source)
+            # Its introductory comment says "fetch (" even though only the injected port is used.
+            source = source.replace('Только fetch (его подставляют)', 'Только переданный порт')
+        if name == 'projects-ui.js':
+            source = workspace_projects(source)
         if name == 'search-ui.js':
             source = search_dialog(source)
         if name == 'daemon-settings.js':
@@ -200,6 +208,8 @@ def export_preview(dest, bootstrap=None):
         app = (web/'app.js').read_text('utf-8')
         write(out/'panel-native.mjs',panel_handlers(app))
         write(out/'search-native.mjs',search_handlers(app))
+        for module in ('controller','service','example'):
+            write(out/('workspace-'+module+'.mjs'),(HERE/'workspace'/(module+'.mjs')).read_text('utf-8'))
         write(out/'history-demo.mjs',(HERE/'history'/'history-demo.mjs').read_text('utf-8'))
         write(out/'search-demo.mjs',(HERE/'search'/'search-demo.mjs').read_text('utf-8'))
         shutil.copytree(web/'novaui', out/'assets')

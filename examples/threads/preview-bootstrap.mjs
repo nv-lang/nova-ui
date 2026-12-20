@@ -84,5 +84,10 @@ if (queueDemo) {
   feed('queue','user_message',{turn:'queue-start',text:'Как работает очередь?'})
   feed('queue','agent_chunk',{turn:'queue-start',text:'Отправьте сообщение, пока я отвечаю. Через несколько секунд ход завершится, и сообщение перейдёт из очереди в ленту. Всё останется на этой странице.'})
 }
-mountPreview({complete:true,generation:'demo',revision:1,model,projects,grants,selected:historyDemo||queueDemo||'workspace'},
+if (params.get('workspace')==='guarded') {
+  const {workspaceExample}=await import('./workspace-example.mjs')
+  const {createView}=await import('./native/view.js')
+  const {createProjectsUi}=await import('./native/projects-ui.js')
+  await workspaceExample({createView,createProjectsUi})
+} else mountPreview({complete:true,generation:'demo',revision:1,model,projects,grants,selected:historyDemo||queueDemo||'workspace'},
              {fixture:true,queueDemo,historyDemo,now:()=>now,localMailbox:memoryMailbox(()=>now),daemonPort:exampleDaemons(),catalog:exampleCatalog()})
