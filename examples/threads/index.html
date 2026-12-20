@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Потоки · NovaUI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8fa;color:#1b283d;font:15px/1.5 system-ui}
+main{display:grid;grid-template-columns:minmax(340px,380px) 1fr;min-height:100vh}
+aside{background:#fff;border-right:1px solid #dfe4ec;padding:24px 14px}
+h1,h2,p{margin:0 0 16px}h1{font-size:22px}h2{font-size:28px}
+header{display:flex;align-items:baseline;justify-content:space-between}
+small,#note{color:#52647b}button,input,select{font:inherit;color:inherit;border:0;border-radius:8px;padding:7px 9px}
+button{cursor:pointer;background:transparent}button:hover:not(:disabled){background:#e5ebf6}
+button:focus-visible{outline:2px solid #2954de}button:disabled{cursor:default}
+input,select{width:100%;background:#f1f4f9;margin:4px 0 16px}
+#tree{overflow:auto;max-height:65vh} [hidden]{display:none!important}
+[data-key]{border-radius:9px;margin:3px 0;padding:4px 0 4px min(48px,calc(var(--depth,0)*15px))}
+[data-key],.ui-row{display:flex;align-items:center;min-width:0;width:100%}
+[data-key]:has([aria-pressed=true]){background:#e6edff;color:#204bc5}
+[data-key] button:nth-of-type(2){flex:1;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+[data-key] button:last-of-type{font-size:12px}
+.ui-text{font-size:11px;color:#58718d}.ui-text[data-status=running]{color:#008461}
+[data-drop=inside]{outline:2px solid #4265ce;outline-offset:-2px}[data-drop=before]{box-shadow:0 -2px #4265ce}[data-drop=after]{box-shadow:0 2px #4265ce}
+article{width:min(100%,740px);min-width:0;margin:0 auto;padding:clamp(18px,5vw,72px)}
+section,dialog{background:white;border:1px solid #dfe4ec;border-radius:16px;padding:22px;margin:24px auto}
+dialog{width:min(90vw,400px);margin:auto}dialog::backdrop{background:#14244655}
+.primary{background:#284fc6;color:white}button.primary:hover{background:#1738a1}
+#note{margin:14px 6px;font-size:13px}code{overflow-wrap:anywhere}#card{margin-top:16px;overflow-wrap:anywhere}#card [data-key] button{overflow-wrap:anywhere;min-width:0}
+@media(max-width:760px){main{display:block}aside{padding:14px}article{padding-top:12px}}
+</style>
+<main><aside><header><h1>Потоки</h1><button id="refresh">Обновить ↻</button></header>
+<button id="project" aria-expanded="true" aria-controls="tree">▾ Проект · Пилот</button>
+<input type="search" aria-label="Поиск" placeholder="Поиск потоков">
+<div id="tree"><!--rows--></div>
+<p id="note" role="status">Перетащите строку на другую, чтобы вложить её, или к краю, чтобы изменить порядок.</p>
+</aside><article><small>NovaUI · Тестовые данные</small><h2 id="heading">Выберите поток</h2>
+<section><small>Сообщение агента · Карточка потока</small>
+<div id="card"></div></section>
+<form id="compose"><label>Пример сообщения агента
+<input id="source" maxlength="4096" value="::thread[Панель потоков]{id:sidebar}"></label>
+<button class="primary">Показать в чате</button></form>
+<p><small>Подставьте ID потока из контекстного меню. Незнакомые команды останутся текстом.</small></p></article></main>
+<dialog id="actions"><button id="open">Открыть</button><button id="copy">Скопировать ID</button><button id="relocate">Переместить</button></dialog>
+<dialog id="relocation"><form><h1>Переместить</h1><label>Родитель<select id="parent"></select></label>
+<label>Поставить перед<select id="before"></select></label>
+<button type="button" id="cancel">Отмена</button> <button class="primary">Переместить</button></form></dialog>
+<script type="application/json" id="initial"><!--initial--></script>
+<script type="application/json" id="policy"><!--policy--></script>
+<script type="module" src="/screen.mjs"></script></html>
