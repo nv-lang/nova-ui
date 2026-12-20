@@ -9,6 +9,7 @@ the consumer or serve the files together as native ES modules. Import
 |---|---|---|
 | bind, keyedList, tree | Optional decision on a user event | Render SSR markup, supply stable keys and snapshots, release handlers |
 | nativeRows, nativeForest, keepViewport | None | Retain host HTML and focus across list updates |
+| choiceForm | Decide progression, submission and the outcome of an attempt | Supply counts, labels and access scope, bind controls and serialize answers |
 | bindComposer, fitTextarea | Decide the action for the current editor facts | Bind the existing controls and execute one command |
 | bindAttachments, attachmentPreviews | None | Validate files and manage draft and preview lifetimes |
 | trackDrafts | Decide whether to clear each acknowledged part | Track revisions, scopes and ownership of receipts |
@@ -125,3 +126,33 @@ An equal or older revision is ignored. Only return true from `retain` if both
 the content and the captured handlers are still valid. `destroy()` drops the
 registry. The host still owns focus recovery, its subscriptions and removal of
 the list. See [the daemon settings example](../examples/daemons/README.md).
+
+## Choice fields
+
+```js
+import {choiceForm} from 'nova-ui-client'
+
+const form = choiceForm([{count:3, multiple:true}, {count:0, multiple:false}])
+form.choose(0, 2)
+form.choose(0, 0)
+form.edit(1, 'Delivery before Friday')
+if (form.ready()) {
+  const answers = form.snapshot().answers
+  form.sent()
+  // Pass answers to the owning host. On a definite refusal call form.sent(false).
+}
+```
+
+Give each question its number of named options and whether multiple choices
+are allowed. Index `count` stands for the free-text field. Text is preserved
+when a different option is active. Serialize it only if `other` is true.
+Indices in `picked` are sorted in option order. The optional second argument
+`{preselect:true}` selects the first option of a single radio question.
+Use the default empty selection for any permission prompt.
+
+`visit(index)` changes the displayed question. `move(index, from, direction)`
+moves one position in either direction and wraps. For checkbox groups the
+cursor moves independently of selection. `missing(from)` returns the first
+unanswered question in circular order, or −1. Snapshots are immutable.
+The host supplies accessible labels, rechecks the request and owns the effect.
+Keep late acknowledgements and user drafts scoped to a particular opening.

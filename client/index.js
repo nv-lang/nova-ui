@@ -1,5 +1,6 @@
 // Portable browser entry. Application-specific adapters and compiled policies
 // are supplied by consumers; importing the package does not modify the DOM.
+export {choiceForm} from './choice-form.js'
 export {bindComposer,fitTextarea} from './composer.js'
 export {trackDrafts} from './drafts.js'
 export {bindAttachments} from './attachments.js'
