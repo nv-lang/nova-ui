@@ -373,6 +373,42 @@ test('a suspended reservation is revoked without dispatch before a fresh explici
   }
 })
 
+test('reopening a cancelled Save restores the edit without inheriting dispatch rights',jsOnly,async()=>{
+  const d=desk({opening:3}),p=d.mount(),gate=pauseAfter(d,1)
+  await p.ready()
+  p.input('my text')
+  const sending=p.request('Save',yes)
+  await gate.paused
+  d.change({opening:1})
+  for (const opening of [1,2]) {
+    d.change({opening})
+    const q=d.mount()
+    assert.equal(await q.ready(),'Cancelled')
+    const s=q.state()
+    assert.deepEqual([s.state,s.dirty,s.text,s.actions.Start],['Cancelled',true,'my text','Invalid'])
+    assert.equal(await q.request('Start',yes),'Invalid')
+  }
+  gate.release()
+  assert.equal(await sending,'Drop')
+  assert.equal(d.log.length,0)
+  for (const patch of [{grant:2},{instance:'other'},{daemon:'other'},{registration:'other'},{project:'other'}]) {
+    const old={...d.current()}
+    d.change(patch)
+    const q=d.mount()
+    await q.ready()
+    assert.equal(q.state().dirty,false)
+    assert.equal(q.state().text,'A')
+    d.change(old)
+  }
+  d.change({revision:2,manual:'peer edit'})
+  const q=d.mount()
+  await q.ready()
+  assert.equal(q.state().conflict,true)
+  assert.equal(q.state().text,'my text')
+  assert.equal(q.state().actions.Save,'Confirm')
+  assert.equal(d.log.length,0)
+})
+
 test('a suspended admission winner can send exactly once after recovery of Waiting',jsOnly,async()=>{
   for (const intent of ['Start','Close','Save','Leave']) {
     const d=desk(ctxFor(intent)),old=d.mount(),gate=pauseAfter(d,2)

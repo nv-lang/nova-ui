@@ -44,11 +44,15 @@ def click(selector):
     return lambda p:p.locator(selector).click()
 
 
-def select(p,trace):
+def choose_thread(p,trace):
     row=p.locator('.session-item[data-thread-menu-id="'+trace+'"]')
     if not row.is_visible() and p.locator('.chat-back').is_visible():
         p.locator('.chat-back').click()
     row.click()
+
+
+def select(p,trace):
+    choose_thread(p,trace)
     p.evaluate('task.ready()')
 
 
@@ -541,6 +545,40 @@ def paused(b,u,width):
                 context.close()
 
 
+def restored_edit(b,u,width):
+    for move in ['reconnect','switch']:
+        context,blocked=shared_context(b,u,width)
+        try:
+            p=context.new_page()
+            reopen(p,u)
+            if move=='reconnect':
+                p.evaluate('lab.connect();task.ready()')
+            else:
+                select(p,'b')
+                select(p,'s')
+            assert p.evaluate('task.source().opening')>1
+            text='Моя правка после возврата 🙂'
+            p.locator(EDITOR).fill(text)
+            pause_notification(p,'ReadyChange')
+            p.locator(SAVE).click()
+            p.wait_for_function('!!window.resumeCommit')
+            p.close()
+            q=context.new_page()
+            for _ in range(2):
+                reopen(q,u)
+                wait(q,'Cancelled')
+                expect(q.locator(EDITOR)).to_have_value(text)
+                expect(q.locator(SAVE)).to_be_enabled()
+                expect(q.locator(START)).to_be_disabled()
+                assert q.evaluate('snapshot().dirty && task.commands.length===0')
+            q.evaluate('lab.set({grant:2});task.ready()')
+            expect(q.locator(EDITOR)).to_have_value(TITLE)
+            assert text not in q.evaluate('JSON.stringify(snapshot())')
+            assert not blocked,blocked
+        finally:
+            context.close()
+
+
 def late_status(b,u,width):
     for state in ['ReadyChange','WaitingChange']:
         p=opened(b,u,width)
@@ -585,6 +623,34 @@ def aborted_write(b,u,width):
     p.close()
 
 
+def export_recovery(b,u,width):
+    p=page(b,u,width,False,True)
+    p.goto(u+'?task=guarded')
+    expect(p.locator('html')).to_have_attribute('data-booted','1')
+    choose_thread(p,'b')
+    expect(p.locator(NUMBER)).to_have_text('038')
+    choose_thread(p,'s')
+    expect(p.locator(START)).to_be_enabled()
+    text='Начать только с этой правкой'
+    p.locator(EDITOR).fill(text)
+    pause_notification(p,'ReadyChange')
+    p.locator(SAVE).click()
+    p.wait_for_function('!!window.resumeCommit')
+    for _ in range(2):
+        p.reload()
+        expect(p.locator('html')).to_have_attribute('data-booted','1')
+        assert p.evaluate('typeof window.lab')=='undefined'
+        expect(p.locator(EDITOR)).to_have_value(text)
+        expect(p.locator(START)).to_be_disabled()
+        expect(p.locator(SAVE)).to_be_enabled()
+    p.locator(SAVE).click()
+    expect(p.locator(START)).to_be_enabled()
+    confirm(p)
+    expect(p.locator(NUMBER)).to_have_text('038')
+    expect(p.locator('.log').get_by_text(text,exact=True)).to_have_count(1)
+    p.close()
+
+
 def exported(b,u,width):
     p=page(b,u,width,False,True)
     p.goto(u+'?task=guarded')
@@ -619,12 +685,12 @@ def run(browser,url):
         for guarded in (False,True):
             total+=parity(browser,url,width,guarded)
         for probe in (saved_and_started,restore,conflict,editing,provisional,stale_consent,stale_close,detail_status,
-                      old_controls,encoded_and_composing,authority,race,paused,late_status,aborted_write,exported):
+                      old_controls,encoded_and_composing,authority,race,paused,restored_edit,late_status,aborted_write,export_recovery,exported):
             probe(browser,url,width)
             assert not ERRORS,ERRORS
             groups+=1
             print(width,probe.__name__,'OK')
-    assert (total,groups)==(96,48),(total,groups)
+    assert (total,groups)==(96,54),(total,groups)
     print('PASS',total,'task comparisons and',groups,'guarded scenarios')
 
 

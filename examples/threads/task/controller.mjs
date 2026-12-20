@@ -49,6 +49,12 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
   }
 
   const pending=intent=>slot?.command?.intent===intent && unresolved(slot)
+  // A draft can outlive a panel. This predicate is intentionally narrower
+  // in use than sameBinding: it never authorizes a callback or a send.
+  function draftOwner(c,s) {
+    return c?.intent==='Save' && sameScope(c.owner,s) && c.owner.grant===s.grant &&
+      s.route==='planning' && typeof s.manual==='string' && s.task===null && s.archived===false
+  }
   function locked(s) {
     return s.archived!==false || !loaded || pending('Start') ||
       (unresolved(slot) && !sameScope(owner,slot.command.owner))
@@ -58,7 +64,8 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
     if (!s) return {state:'Closed',flow:'Unknown'}
     const c=slot?.command
     const own=Boolean(c && sameScope(c.owner,s) && (unresolved(slot) ||
-      stillCurrent(c,s) || observation(c,s)==='Matches'))
+      stillCurrent(c,s) || observation(c,s)==='Matches' ||
+      (stateOf(slot)!=='Completed' && draftOwner(c,s))))
     const status=fault?'Unavailable':!loaded?'Loading':asking?'Deciding':
       own?stateOf(slot):unresolved(slot)?'Occupied':'Idle'
     const changed=edit && (edit.base!==s.manual || edit.revision!==s.revision)
@@ -130,9 +137,7 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
       entry=await store.advance(entry.command,'lost',available)
     }
     const result=publish(entry)
-    if (result!=='Drop' && !edit && serial===0 && entry.command?.intent==='Save' &&
-        sameBinding(owner,entry.command.owner) && result!=='Completed' &&
-        typeof live()?.manual==='string') {
+    if (result!=='Drop' && result!=='Completed' && !edit && serial===0 && draftOwner(entry.command,live())) {
       const c=entry.command
       edit={base:c.base,revision:c.revision,text:c.text}
       issuedEdit={command:c,serial}
