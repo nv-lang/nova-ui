@@ -18,14 +18,14 @@ ACP и хранилище Canopus нет.
 
 Вариант для Linux с Git, Node 24 и Python 3.10 или новее. В переменных
 `UI_REPO`, `JS_REPO` и `CANOPUS` задайте абсолютные пути к репозиториям.
-Используйте ветку интеграции NovaUI с редактором и Alula.js с методом `describe()`. Для временных
+Используйте ветку интеграции NovaUI с редактором и Alula.js с экспортом `alula/contract`. Для временных
 файлов укажите свой каталог в `TMPDIR`.
 
 ```sh
 set -eu
 NOVA_UI_COMMIT=$(git -C "$UI_REPO" rev-parse HEAD)
 export NOVA_UI_COMMIT
-export ALULA_JS_COMMIT=bca77d2314fdf92d01ecbeb8c0caad74d885ffcf
+export ALULA_JS_COMMIT=7b79a8600fe30d5eb9021af014e48e7fcfeca66e
 export CANOPUS
 d=$(mktemp -d "$TMPDIR/novaui.XXXXXXXX")
 export ALULA_JS="$d/alula-js"

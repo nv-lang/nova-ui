@@ -10,7 +10,8 @@ import {createHash} from 'node:crypto'
 const [alula,out] = process.argv.slice(2)
 const entry = 'canopus-preview.mjs'
 copyFileSync(new URL('./'+entry,import.meta.url),join(out,entry))
-copyFileSync(join(alula,'src','session.mjs'),join(out,'alula','session.mjs'))
+for (const name of ['session.mjs','contract.mjs'])
+  copyFileSync(join(alula,'src',name),join(out,'alula',name))
 for (const name of ['composer.js','attachments.js','drafts.js','attachment-previews.js'])
   copyFileSync(new URL('../../client/'+name,import.meta.url),join(out,name))
 for (const name of ['editor.mjs','canopus-composer.mjs','card-store.mjs','outbox.mjs','card-mailbox.mjs'])

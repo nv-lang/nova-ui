@@ -1,4 +1,4 @@
-import {table,session} from './interface.mjs'
+import {policies} from './interface.mjs'
 import {admission,selection,creationInput} from './selection.mjs'
 
 const operations = ['registration','environment','message']
@@ -20,23 +20,24 @@ function openEffect(factory, entry, role) {
   return address
 }
 
-export function compileFirst({loadDecision,loadSession},{admission:rules,workspace,request,effect}) {
-  const admit = table(loadDecision(rules),'FirstAdmission','Admission',{
+export function compileFirst(api,{admission:rules,workspace,request,effect}) {
+  const {table,session}=policies(api)
+  const admit = table(rules,'FirstAdmission','Admission',{
     Eligibility:'Current Stale Denied', Registry:'Loading Known Unavailable',
     Checkout:'Working Ready', Daemon:'Available Incompatible Unavailable',
     Source:'Present Connect Missing', Selection:'Ready Blocked',
     Admission:'Stop Load Wait Incompatible Unavailable Connect Missing Blocked Reserve'
   })
-  const place = table(loadDecision(workspace),'WorkspaceChoice','Workspace',{
+  const place = table(workspace,'WorkspaceChoice','Workspace',{
     Scope:'None Local Remote', Folder:'Absent Git Plain', Reuse:'Requested Missing',
     Tree:'Default Off On', Route:'Planning Other', Workspace:'Local LocalTree Reuse ReuseTree Checkout RemoteTree'
   })
-  const requests = session(loadSession(request),'FirstRequest','Inspect',{
-    load:'',wait:'',connect:'',refresh:'',reserve:'',stored:'value:str',refuse:'',cancel:''
-  })
-  const effects = session(loadSession(effect),'FirstEffect','Ready',{
-    begin:'value:str',accept:'',reject:'',doubt:'',absent:''
-  })
+  const requests = session(request,'FirstRequest','Inspect',{
+    load:'',wait:'',connect:'',refresh:'',reserve:'',stored:'value',refuse:'',cancel:''
+  },'Inspect Loading Waiting Connecting Reserving','Prepared Refused Cancelled')
+  const effects = session(effect,'FirstEffect','Ready',{
+    begin:'value',accept:'',reject:'',doubt:'',absent:''
+  },'Ready Pending Checking','Accepted Rejected Absent')
 
   // A port owns all I/O. A request cursor exists for each draft. Bind every
   // external receipt to a single effect before advancing its session.

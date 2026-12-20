@@ -18,7 +18,8 @@ let policy,native,build
 if (js && repo) {
   const {loadDecision} = await load('index')
   const {loadSession} = await load('session')
-  build = set=>compileFirst({loadDecision,loadSession},set)
+  const {assertContract}=await load('contract')
+  build = set=>compileFirst({loadDecision,loadSession,assertContract},set)
   policy = build(trees)
   const dir = mkdtempSync(join(tmpdir(),'first port '))
   after(()=>rmSync(dir,{force:true,recursive:true}))
