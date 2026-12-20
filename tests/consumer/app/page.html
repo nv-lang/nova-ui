@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Потребитель Nova UI</title>
+<link rel="stylesheet" href="/vendor/nova-ui-client/message-blocks.css">
+<script type="importmap"><!--importmap--></script>
+<style>
+  body { margin: 16px; font: 16px system-ui, sans-serif; color: #1c1c1c; background: #fff; }
+  #daemons { display: grid; gap: 8px; max-width: 360px; }
+  .ui-column { border: 1px solid #bbb; border-radius: 6px; padding: 8px; }
+  .ui-row { display: flex; gap: 12px; align-items: center; }
+  .ui-button { margin-inline-start: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Демоны</h1>
+  <section id="daemons" aria-label="Список демонов"><!--rows--></section>
+</main>
+<script type="application/json" id="policy"><!--policy--></script>
+<script type="application/json" id="initial"><!--initial--></script>
+<script type="module" src="/app/app.mjs"></script>
+</body>
+</html>
