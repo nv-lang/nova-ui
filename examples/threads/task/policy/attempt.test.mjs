@@ -6,20 +6,28 @@ import {jsOnly,policy,trees} from '../support.mjs'
 const commands={save:'Save',overwrite:'Save',beginTask:'Start',leave:'Leave',close:'Close'}
 const names=[...Object.keys(commands),'confirm','cancel','dispatch','unsent','lost','queued','observed',
   'accepted','committed','refused']
-const settled={accepted:'Started',committed:'Completed',refused:'Refused'}
+const settled={accepted:'Started',refused:'Refused'}
+const changed={committed:'Completed',refused:'Refused'}
 const rules={
-  Draft:{save:'Ready',overwrite:'Asking',beginTask:'Asking',leave:'Asking',close:'Asking',cancel:'Cancelled'},
+  Draft:{save:'ReadyChange',overwrite:'AskingChange',beginTask:'Asking',leave:'AskingChange',close:'AskingChange',cancel:'Cancelled'},
   Asking:{confirm:'Ready',cancel:'Cancelled'},
   Ready:{dispatch:'Waiting',cancel:'Cancelled'},
   Waiting:{unsent:'Unsent',lost:'Checking',queued:'Deferred',observed:'Observed',...settled},
   Deferred:{lost:'Checking',observed:'Observed',accepted:'Started',refused:'Refused'},
   Checking:{queued:'Deferred',observed:'Observed',...settled},
-  Observed:{lost:'Checking',queued:'Deferred',...settled}
+  Observed:{lost:'Checking',queued:'Deferred',...settled},
+  AskingChange:{confirm:'ReadyChange',cancel:'Cancelled'},
+  ReadyChange:{dispatch:'WaitingChange',cancel:'Cancelled'},
+  WaitingChange:{unsent:'Unsent',lost:'CheckingChange',observed:'ObservedChange',...changed},
+  CheckingChange:{observed:'ObservedChange',...changed},
+  ObservedChange:{lost:'CheckingChange',...changed}
 }
 const sent=['beginTask','confirm','dispatch']
 const ways={
-  Draft:[],Asking:['beginTask'],Ready:['save'],Waiting:sent,Deferred:[...sent,'queued'],
-  Checking:[...sent,'lost'],Observed:['save','dispatch','observed'],
+  Draft:[],Asking:['beginTask'],Ready:['beginTask','confirm'],Waiting:sent,Deferred:[...sent,'queued'],
+  Checking:[...sent,'lost'],Observed:[...sent,'observed'],
+  AskingChange:['overwrite'],ReadyChange:['save'],WaitingChange:['save','dispatch'],
+  CheckingChange:['save','dispatch','lost'],ObservedChange:['save','dispatch','observed'],
   Cancelled:['close','cancel'],Unsent:[...sent,'unsent'],Started:[...sent,'accepted'],
   Completed:['leave','confirm','dispatch','committed'],Refused:[...sent,'refused']
 }
@@ -36,14 +44,14 @@ function step({state:from,data},name) {
     snapshot:{data:values,state,answer:rules[state]?null:state}}
 }
 
-test('TaskAttempt has seven ongoing states, five outcomes and only three identifiers',()=>{
+test('TaskAttempt has twelve ongoing states, five outcomes and only three identifiers',()=>{
   const tree=trees().attempt
   assert.deepEqual(tree.states.map(s=>[s.name,s.kind]),Object.keys(ways).map(k=>[k,rules[k]?'appeal':'end']))
   assert.deepEqual(tree.parties[0].signals.map(s=>[s.name,s.fields?.[0]?.name]),
     names.map(k=>[k,commands[k]?'id':k==='accepted'?'turn':undefined]))
   assert.deepEqual(tree.data.map(d=>[d.name,d.type,d.initial.expr.value]),
     ['operation','attempt','turnId'].map(k=>[k,'str','']))
-  assert.equal(pairs.length,180)
+  assert.equal(pairs.length,255)
 })
 
 function walk(path,factory=policy.attempt) {
@@ -78,22 +86,22 @@ test('the initial session has no intent until the host supplies a signal',jsOnly
   assert.equal(run.snapshot().data.attempt,'')
 })
 
-test('180 state/signal pairs preserve the action, client id and turn through every restart',jsOnly,()=>{
+test('255 state/signal pairs preserve the action, client id and turn through every restart',jsOnly,()=>{
   for (const {path} of pairs) walk(path)
   for (const first of Object.keys(commands)) {
     const path=[first,...(first==='save'?[]:['confirm']),'dispatch','lost','observed','dispatch','save','beginTask']
     const run=walk(path)
-    assert.equal(run.snapshot().state,'Observed')
+    assert.equal(run.snapshot().state,first==='beginTask'?'Observed':'ObservedChange')
     assert.equal(run.snapshot().data.operation,commands[first])
     assert.equal(run.snapshot().data.attempt,'event-7')
     const signal=first==='beginTask'?'accepted':'committed'
-    assert.equal(walk([...path,signal,'lost','dispatch']).snapshot().state,settled[signal])
+    assert.equal(walk([...path,signal,'lost','dispatch']).snapshot().state,settled[signal]??changed[signal])
   }
 })
 
 test('the attempt does not dispatch before confirmation, repeat after loss, or complete on a status',jsOnly,()=>{
   const held=walk(['overwrite','dispatch','observed'])
-  assert.equal(held.snapshot().state,'Asking')
+  assert.equal(held.snapshot().state,'AskingChange')
   const unknown=walk([...sent,'queued','lost','dispatch','observed','dispatch'])
   assert.equal(unknown.snapshot().answer,null)
   assert.equal(unknown.snapshot().state,'Observed')
@@ -101,6 +109,23 @@ test('the attempt does not dispatch before confirmation, repeat after loss, or c
     const before=unknown.checkpoint()
     assert.throws(()=>unknown.transition(signal,value),TypeError)
     assert.deepEqual(unknown.checkpoint(),before)
+  }
+})
+
+test('the session itself refuses a turn for Save and a generic commit for Start',jsOnly,()=>{
+  for (const prefix of [['save'],['overwrite','confirm'],['leave','confirm'],['close','confirm']]) {
+    for (const pause of [[],['lost'],['observed']]) {
+      const attempt=walk([...prefix,'dispatch',...pause])
+      assert.equal(attempt.transition('accepted','other-turn').status,'ignored')
+      assert.equal(attempt.transition('queued').status,'ignored')
+      assert.equal(attempt.snapshot().data.turnId,'')
+      assert.equal(attempt.transition('committed').snapshot.answer,'Completed')
+    }
+  }
+  for (const pause of [[],['lost'],['observed'],['queued']]) {
+    const attempt=walk([...sent,...pause])
+    assert.equal(attempt.transition('committed').status,'ignored')
+    assert.equal(attempt.transition('accepted','turn').snapshot.answer,'Started')
   }
 })
 
@@ -116,7 +141,7 @@ test('switching a lost command back to Ready would let one extra dispatch throug
   assert.equal(walk([...sent,'lost']).transition('dispatch').status,'ignored')
 })
 
-test('native TaskAttempt verifies 180 restart paths, state and answer controls',cliOnly,t=>{
+test('native TaskAttempt verifies 255 restart paths, state and answer controls',cliOnly,t=>{
   const expect=s=>({state:s.state,outcome:s.answer?'answer:'+s.answer:'none'})
   const scenarios=pairs.map(({path})=>{
     let state=initial()

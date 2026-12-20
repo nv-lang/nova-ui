@@ -28,11 +28,11 @@
 
 | Event | Condition | Actions | To |
 |---|---|---|---|
-| signal(save { id: value }) |  | operation = "Save"<br>attempt = value | Ready |
-| signal(overwrite { id: value }) |  | operation = "Save"<br>attempt = value | Asking |
+| signal(save { id: value }) |  | operation = "Save"<br>attempt = value | ReadyChange |
+| signal(overwrite { id: value }) |  | operation = "Save"<br>attempt = value | AskingChange |
 | signal(beginTask { id: value }) |  | operation = "Start"<br>attempt = value | Asking |
-| signal(leave { id: value }) |  | operation = "Leave"<br>attempt = value | Asking |
-| signal(close { id: value }) |  | operation = "Close"<br>attempt = value | Asking |
+| signal(leave { id: value }) |  | operation = "Leave"<br>attempt = value | AskingChange |
+| signal(close { id: value }) |  | operation = "Close"<br>attempt = value | AskingChange |
 | signal(cancel) |  |  | Cancelled |
 
 ### Asking — appeal
@@ -61,7 +61,6 @@
 | signal(queued) |  |  | Deferred |
 | signal(observed) |  |  | Observed |
 | signal(accepted { turn: value }) |  | turnId = value | Started |
-| signal(committed) |  |  | Completed |
 | signal(refused) |  |  | Refused |
 
 ### Deferred — appeal
@@ -82,7 +81,6 @@
 | signal(queued) |  |  | Deferred |
 | signal(observed) |  |  | Observed |
 | signal(accepted { turn: value }) |  | turnId = value | Started |
-| signal(committed) |  |  | Completed |
 | signal(refused) |  |  | Refused |
 
 ### Observed — appeal
@@ -93,6 +91,50 @@
 | signal(lost) |  |  | Checking |
 | signal(queued) |  |  | Deferred |
 | signal(accepted { turn: value }) |  | turnId = value | Started |
+| signal(refused) |  |  | Refused |
+
+### AskingChange — appeal
+- Party: host
+
+| Event | Condition | Actions | To |
+|---|---|---|---|
+| signal(confirm) |  |  | ReadyChange |
+| signal(cancel) |  |  | Cancelled |
+
+### ReadyChange — appeal
+- Party: host
+
+| Event | Condition | Actions | To |
+|---|---|---|---|
+| signal(dispatch) |  |  | WaitingChange |
+| signal(cancel) |  |  | Cancelled |
+
+### WaitingChange — appeal
+- Party: host
+
+| Event | Condition | Actions | To |
+|---|---|---|---|
+| signal(unsent) |  |  | Unsent |
+| signal(lost) |  |  | CheckingChange |
+| signal(observed) |  |  | ObservedChange |
+| signal(committed) |  |  | Completed |
+| signal(refused) |  |  | Refused |
+
+### CheckingChange — appeal
+- Party: host
+
+| Event | Condition | Actions | To |
+|---|---|---|---|
+| signal(observed) |  |  | ObservedChange |
+| signal(committed) |  |  | Completed |
+| signal(refused) |  |  | Refused |
+
+### ObservedChange — appeal
+- Party: host
+
+| Event | Condition | Actions | To |
+|---|---|---|---|
+| signal(lost) |  |  | CheckingChange |
 | signal(committed) |  |  | Completed |
 | signal(refused) |  |  | Refused |
 

@@ -14,7 +14,7 @@ export function taskPolicies(api,{permit,evidence,attempt}) {
     attempt:api.session(attempt,'TaskAttempt','Draft',
       {save:'id',overwrite:'id',beginTask:'id',leave:'id',close:'id',confirm:'',cancel:'',dispatch:'',
         unsent:'',lost:'',queued:'',observed:'',accepted:'turn',committed:'',refused:''},
-      'Draft Asking Ready Waiting Deferred Checking Observed','Cancelled Unsent Started Completed Refused',
+      'Draft Asking Ready Waiting Deferred Checking Observed AskingChange ReadyChange WaitingChange CheckingChange ObservedChange','Cancelled Unsent Started Completed Refused',
       ['operation','attempt','turnId'].map(name=>({name,type:'str'})))
   })
 }
