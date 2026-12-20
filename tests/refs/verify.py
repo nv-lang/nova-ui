@@ -32,7 +32,8 @@ REBIND = """
       first.sync(FIRST_ID)
       const before = {attrs: attrs(), has: has()}
       const other = make()
-      const next = bindCombobox(input, other.options)
+      if (bindCombobox(input, other.options) !== first) throw Error('implicit owner replacement')
+      const next = bindCombobox(input, {...other.options, replace:true})
       const distinct = next !== first
       next.sync('second')
       const afterNext = attrs()

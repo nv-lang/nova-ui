@@ -61,22 +61,26 @@ test('combobox uses the current result and cannot activate an expired index or a
   assert.equal(key('Escape'),false)
 })
 
-test('changing callbacks replaces only this combobox and preserves an active composition',()=>{
+test('explicit replacement updates only this combobox and preserves an active composition',()=>{
   const input=Object.assign(new EventTarget(),{setAttribute(){}})
   const hits=[]
   const options={rows:()=>['row'],index:()=>0,move(){},choose:()=>hits.push('old'),dismiss(){}}
   const first=bindCombobox(input,options)
   assert.equal(bindCombobox(input,{...options}),first)
   fire(input,'compositionstart')
-  const second=bindCombobox(input,{...options,choose:()=>hits.push('new')})
+  const changed={...options,choose:()=>hits.push('new')}
+  assert.equal(bindCombobox(input,changed),first)
+  assert.throws(()=>bindCombobox(input,{...changed,replace:'yes'}),TypeError)
+  assert.throws(()=>bindCombobox(input,{...changed,replace:true,rows:null}),TypeError)
+  const second=bindCombobox(input,{...changed,replace:true})
   assert.notEqual(second,first)
   first.destroy()
   assert.equal(fire(input,'keydown',{key:'Enter'}),false)
   fire(input,'compositionend')
   assert.equal(fire(input,'keydown',{key:'Enter'}),true)
-  const last=bindCombobox(input,{...options,index:()=>{
+  const last=bindCombobox(input,{...options,replace:true,index:()=>{
     second.destroy()
-    bindCombobox(input,options)
+    bindCombobox(input,{...options,replace:true})
     return 0
   }})
   assert.equal(fire(input,'keydown',{key:'Enter'}),false)

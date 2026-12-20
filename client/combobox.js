@@ -3,13 +3,13 @@
 const combos=new WeakMap()
 const alwaysActive=()=>true
 
-export function bindCombobox(input,{rows,index,move,choose,dismiss,active=alwaysActive}) {
+export function bindCombobox(input,{rows,index,move,choose,dismiss,active=alwaysActive,replace=false}) {
   const callbacks=[rows,index,move,choose,dismiss,active]
-  if (!input?.addEventListener || !input.setAttribute ||
+  if (typeof replace!=='boolean' || !input?.addEventListener || !input.setAttribute ||
       !callbacks.every(f=>typeof f==='function'))
     throw TypeError('Expected a combobox and navigation callbacks')
   const bound=combos.get(input)
-  if (bound && callbacks.every((fn,i)=>bound.callbacks[i]===fn)) return bound.api
+  if (bound && !replace) return bound.api
   let composing=bound?.composing()??false, published=null
   bound?.api.destroy()
   const life=new AbortController()
@@ -61,6 +61,6 @@ export function bindCombobox(input,{rows,index,move,choose,dismiss,active=always
       }
     }
   })
-  combos.set(input,{api,callbacks,composing:()=>composing})
+  combos.set(input,{api,composing:()=>composing})
   return api
 }
