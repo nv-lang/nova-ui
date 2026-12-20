@@ -105,7 +105,8 @@ test('a mutation of the receipt rule changes the decision', options, t => {
   assert.deepEqual(outcomes(decide), base, 'the shared tree is not changed')
 })
 
-// Перестановки строк на копии дерева с перенумерованными n. Различают итог и номер строки объяснения.
+// Moves a fork row in a copy of the tree and renumbers the rows. The outcome and the explained
+// row are compared apart: some moves change both, some only the row.
 const moved = (m, from, to) => {
   const rows = m.states[0].rows
   const [row] = rows.splice(from, 1)
@@ -114,7 +115,7 @@ const moved = (m, from, to) => {
 }
 const rowsOf = machine => cases.map(([input]) => machine.explain(input).row)
 
-test('every swap of the rows is caught by the outcome or by the explained row', options, t => {
+test('Six row moves change the outcome or the explained row', options, t => {
   const base = outcomes(decide)
   const baseRows = rowsOf(decide)
   // Current + Rejected + Same + Same + Allowed is the only Restore.
