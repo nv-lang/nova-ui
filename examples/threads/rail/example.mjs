@@ -146,8 +146,16 @@ export async function railExample({createView,reference,guarded=true,automatic=f
     return frame
   }
   if (reader) connect()
-  const rail=reader?{...reader,revision:()=>revision,owns:node=>!!painted && painted===reader.capture() &&
-    node.isConnected && refs.rail.contains(node)}:null
+  const rail=reader?{...reader,revision:()=>revision,
+    listen(node,type,action,belongs=()=>refs.rail.contains(node)) {
+      const binding=painted
+      node.addEventListener(type,event=>{
+        // The synchronisation itself can retire nodes during an event.
+        const live=reader.capture()
+        if (binding && binding===live && painted===binding && node.isConnected && belongs()) action(event)
+      })
+    }
+  }:null
   const handlers={queued:()=>0,queuedItems:()=>[],queuePaused:()=>false,deliveryItems:()=>[],
     onSelect:select,onBack(){meta.opening++;ui.pane='list';draw()},
     onCopy:text=>{calls.push(['copy',text])},onSend:()=>false,onTaskClose:()=>{},

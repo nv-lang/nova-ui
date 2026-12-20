@@ -311,6 +311,106 @@ def replaced_machine(browser,url,width):
     print(width,'machine serial, restart and delayed old machine copy OK')
 
 
+def overlapping_traces(browser,url,width):
+    for ready in (True,False):
+        p=panel(browser,url,width)
+        click(REQUEST)(p)
+        p.evaluate("lab.push(lab.turn(1,{from:2,to:11}))")
+        click(RAW)(p)
+        if ready:
+            trace_reply(p,0,9,'Неоднозначная строка')
+            expect(p.locator('.req-raw')).to_contain_text('Неоднозначная строка')
+            p.evaluate("window.staleCopy=document.querySelector('.req-rawcard .req-copy')")
+        p.evaluate("lab.push(lab.turn(2,{from:8,to:15}))")
+        if ready:
+            p.evaluate('staleCopy.click()')
+        else:
+            trace_reply(p,0,9,'Неоднозначная строка')
+        expect(p.locator(RAW)).to_be_disabled()
+        click(CHIP)(p)
+        expect(p.locator(RAW)).to_be_disabled()
+        expect(p.locator('.req-raw')).to_have_count(0)
+        assert requests(p,'copy')==0 and p.evaluate('lab.reads.length')==1
+        p.close()
+    print(width,'overlapping closed traces quarantine both reads and prior copies OK')
+
+
+def in_capture(p,selector,code,event='click'):
+    p.evaluate("""([selector,event,change])=>{
+      window.captured=false
+      const node=document.querySelector(selector)
+      node.addEventListener(event,e=>{
+        window.captured=e.isTrusted
+        lab.set({instance:'reopened',registration:'new',grant:lab.meta.grant+1})
+        if(change==='turns') {
+          lab.push(lab.turn(1,{to:16}))
+          lab.push(lab.turn(2,{to:25}))
+        } else if(change==='report') {
+          lab.view.tick()
+          lab.push(lab.usage(12,222))
+          document.querySelector('.usage-card > button').click()
+        } else if(change==='revoke') lab.set({access:'Denied'})
+      },{capture:true,once:true})
+    }""",[selector,event,code])
+
+
+def retired_buttons(browser,url,width):
+    for selector in ('.req-ask','.req-part .req-head',CHIP,'.mach-debug-head'):
+        p=panel(browser,url,width)
+        click(MACHINE if selector=='.mach-debug-head' else REQUEST)(p)
+        if selector not in ('.req-ask','.mach-debug-head'):
+            p.evaluate("lab.push(lab.turn(1,{to:16}));lab.push(lab.turn(2,{to:25}))")
+        before=requests(p,'request_get'),requests(p,'machine_state_get')
+        in_capture(p,selector,'turns')
+        click(selector)(p)
+        assert p.evaluate('captured')
+        assert (requests(p,'request_get'),requests(p,'machine_state_get'))==before
+        if selector=='.mach-debug-head':
+            expect(p.locator(selector)).to_have_attribute('aria-expanded','false')
+            click(selector)(p)
+            assert requests(p,'machine_state_get')==before[1]+1
+        else:
+            expect(p.locator('.req-part .req-head')).to_have_attribute('aria-expanded','false')
+            expect(p.locator('.req-chip[aria-pressed=true]')).to_have_attribute('data-turn','2')
+            click(CHIP)(p)
+            expect(p.locator('.req-chip[aria-pressed=true]')).to_have_attribute('data-turn','1')
+        p.close()
+    print(width,'trusted request and machine clicks across a capture-phase replacement OK')
+
+
+def retired_reports(browser,url,width):
+    p=panel(browser,url,width)
+    p.evaluate('lab.push(lab.usage(10,111))')
+    click(MORE)(p)
+    select='.usage-controls select'
+    period=p.locator(select).first
+    in_capture(p,select,'report','change')
+    period.press('ArrowDown')
+    assert p.evaluate('captured')
+    expect(p.locator('.usage-content')).to_contain_text('222')
+    expect(period).to_have_value('all')
+    period.press('ArrowDown')
+    expect(period).to_have_value('7')
+    period.press('Home')
+    expect(period).to_have_value('all')
+    in_capture(p,'.usage-breakdown button','revoke')
+    p.locator('.usage-breakdown button').first.click()
+    assert p.evaluate('captured')
+    expect(p.locator('.usage-dialog')).not_to_be_visible()
+    assert not ERRORS,ERRORS
+    p.close()
+    p=panel(browser,url,width)
+    p.evaluate('lab.push(lab.usage(13,333))')
+    click(MORE)(p)
+    before=p.evaluate('lab.meta.opening')
+    p.evaluate('lab.meta.grant++')
+    click('.usage-table button[title="u"]')(p)
+    assert p.evaluate('lab.meta.opening')==before
+    expect(p.locator('.usage-dialog')).not_to_be_visible()
+    p.close()
+    print(width,'retired report controls, revocation during click and sync before opening turn OK')
+
+
 def exported(browser,url,width):
     p=page(browser,url,width,False,True)
     p.goto(url+'?rail=guarded')
@@ -345,11 +445,12 @@ def run(browser,url):
     total=0
     for width in (1280,1024,390):
         total+=parity(browser,url,width)
-        for probe in (active_task,usage_order,scope_proof,raw_window,restarted_turn,replaced_machine,exported):
+        for probe in (active_task,usage_order,scope_proof,raw_window,restarted_turn,replaced_machine,
+                      overlapping_traces,retired_buttons,retired_reports,exported):
             probe(browser,url,width)
             assert not ERRORS,ERRORS
     assert total==98,total
-    print('PASS',total,'rail comparisons and 21 guarded scenarios')
+    print('PASS',total,'rail comparisons and 30 guarded scenarios')
 
 
 if __name__=='__main__':

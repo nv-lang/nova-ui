@@ -299,3 +299,61 @@ test('a conflicting identity is quarantined until a different opening',jsOnly,as
   f.rotate()
   assert.equal(f.available(1),false)
 })
+
+test('intersecting ranges in one file quarantine both traces regardless of arrival or completion order',jsOnly,async()=>{
+  for (const reverse of [false,true]) for (const early of [false,true]) {
+    const f=fixture()
+    const events=[turn(1,{from:2,to:11}),turn(2,{from:8,to:15})]
+    const first=reverse?2:1
+    f.emit(events[first-1])
+    const load=f.load(first)
+    if (early) {
+      f.reads[0].resolve(lines(9))
+      assert.equal(await load,true)
+    }
+    const copy=f.copy(first)
+    f.emit(events[2-first])
+    if (!early) {
+      f.reads[0].resolve(lines(9))
+      assert.equal(await load,false)
+    }
+    assert.equal(copy(assert.fail),false)
+    for (const n of [1,2]) {
+      assert.equal(f.page(n),null)
+      assert.equal(f.available(n),false)
+      assert.equal(await f.load(n),false)
+    }
+    assert.equal(f.reads.length,1)
+    f.emit(events[first-1])
+    assert.equal(f.available(first),false)
+    f.reconnect()
+    f.emit(events[first-1])
+    assert.equal(f.available(first),true)
+  }
+})
+
+test('ranges are inclusive and checked beyond the visible window, even on a late seal',jsOnly,async()=>{
+  for (const [end,from] of [[8,8],[11,2],[500,450],[16,1]]) {
+    const f=fixture({coversTrace:()=>true})
+    f.emit(turn(1,{from:2}))
+    f.emit(turn(3,{from,to:from+2}))
+    f.emit(turn(1,{from:2,to:end}))
+    assert.equal(f.available(1),false)
+    assert.equal(f.available(3),false)
+  }
+  const f=fixture()
+  f.emit(turn(2,{from:8,to:15}))
+  f.emit(turn(1,{from:2,to:7}))
+  assert.equal(f.available(1),true)
+  assert.equal(f.available(2),true)
+  const second=f.load(2)
+  f.emit(turn(3,{from:9}))
+  f.reads[0].resolve(lines(9))
+  assert.equal(await second,false)
+  assert.equal(f.available(1),true)
+  assert.equal(f.available(2),false)
+  assert.equal(f.available(3),false)
+  f.rotate()
+  f.emit(turn(4,{from:2,to:7}))
+  assert.equal(f.available(4),true)
+})

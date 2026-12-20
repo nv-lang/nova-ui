@@ -74,18 +74,66 @@ def view(source):
     return source
 
 
+def listeners(source, component, names):
+    """The pinned factories create these buttons while rendering an opening."""
+    start = f'export function create{component}Panel(doc, deps) {{'
+    source = replace(source, start, start + """
+  function listen(node, action) {
+    if (deps.rail) deps.rail.listen(node, 'click', action);
+    else node.addEventListener('click', action);
+  }""")
+    for name, count in names.items():
+        source = replace(source, f"{name}.addEventListener('click', () =>", f"listen({name}, () =>", count)
+    return source
+
+
 def usage(source):
     source = replace(source, 'createUsageReport(doc, { openTurn })', 'createUsageReport(doc, { openTurn, rail })')
-    source = replace(source, "  more.addEventListener('click', () => {", """  more.addEventListener('click', () => {
-    if (rail && (!report || !rail.owns(more))) return;""")
-    source = replace(source, "      link.addEventListener('click', () => {", """      link.addEventListener('click', () => {
-        if (rail && (!link.isConnected || !rail.capture())) return;""")
+    # The dialog is outside refs.rail. Its controls belong to one specific
+    # displayed report even if the associated trace and scope are unchanged.
+    source = replace(source, '  function select(label, options, value, onChange) {', """  function detail(node, type, action) {
+    if (!rail) return node.addEventListener(type, action);
+    const instance = detailReport;
+    rail.listen(node, type, action, () =>
+      instance && instance === detailReport && instance === report && dialog.open && dialog.contains(node));
+  }
+
+  function select(label, options, value, onChange) {""")
+    for name in ('node', 'input', 'bar', 'button', 'showMore', 'link', 'reset'):
+        event = 'change' if name in ('node', 'input') else 'click'
+        source = replace(source, f"{name}.addEventListener('{event}', () =>", f"detail({name}, '{event}', () =>")
+    source = replace(source, "  const more = h(doc,", "  let more = h(doc,")
+    source = replace(source, "  const close = h(doc,", "  let close = h(doc,")
+    source = replace(source, "  close.addEventListener('click', () => dialog.close());",
+                     "  if (!rail) close.addEventListener('click', () => dialog.close());")
+    source = replace(source, "  more.addEventListener('click', () => {", "  function openDetails() {")
+    source = replace(source, """    dialog.showModal();
+  });""", """    dialog.showModal();
+  }
+  if (!rail) more.addEventListener('click', openDetails);
+
+  function bindReport(response) {
+    if (dialog.open) dialog.close();
+    detailReport = undefined;
+    controls.replaceChildren();
+    content.replaceChildren();
+    const nextMore = more.cloneNode(true);
+    const nextClose = close.cloneNode(true);
+    more.replaceWith(nextMore);
+    close.replaceWith(nextClose);
+    more = nextMore;
+    close = nextClose;
+    if (!response) return;
+    rail.listen(more, 'click', openDetails);
+    rail.listen(close, 'click', () => dialog.close(), () =>
+      detailReport === response && dialog.open && dialog.contains(nextClose));
+  }""")
+    source = replace(source, '        report = response;', """        if (rail) bindReport(response);
+        report = response;""")
     return replace(source, '    update(next, response) {', """    reset() {
-      if (dialog.open) dialog.close();
-      current = report = detailReport = undefined;
+      bindReport(undefined);
+      current = report = undefined;
       dialogTitle.textContent = 'Расход';
-      controls.replaceChildren();
-      content.replaceChildren();
       summary.replaceChildren();
       more.disabled = true;
     },
@@ -94,9 +142,7 @@ def usage(source):
 
 
 def machines(source):
-    source = replace(source, "    copy.addEventListener('click', () => onCopy(machineJson(m)));", """    copy.addEventListener('click', () => {
-      if (!deps.rail || deps.rail.owns(copy)) onCopy(machineJson(m));
-    });""")
+    source = listeners(source, 'Machines', {'b': 1, 'head': 2, 'ask': 1, 'copy': 1, 'toggle': 1})
     return replace(source, '    signature(session, queued) {', """    reset() {
       stamps.clear();
       treeState.clear();
@@ -109,7 +155,6 @@ def machines(source):
 def request(source):
     source = replace(source, '  function copyButton(text) {', '  function copyButton(text, publish) {')
     source = replace(source, "    b.addEventListener('click', () => onCopy(text));", """    b.addEventListener('click', () => {
-      if (deps.rail && !deps.rail.owns(b)) return;
       if (publish) publish(onCopy);
       else onCopy(text);
     });""")
@@ -122,7 +167,6 @@ def request(source):
         b.textContent = 'Не удалось подтвердить файл трассы';
       }""")
     source = replace(source, "        if (got && got.state === 'ok') { traces.delete(key); changed(); return; }", """        if (guard) {
-          if (!guard.owns(b)) return;
           if (got?.state === 'ok') guard.turns.hide(req.turn);
           else void guard.turns.load(req.turn);
           return;
@@ -132,6 +176,7 @@ def request(source):
                      '        body.push(copyButton(text, guard?.turns.copy(req.turn)));')
     source = replace(source, "t('req.raw_error', { why: got.why })",
                      "t('req.raw_error', { why: guard ? 'Границы строк не подтверждены' : got.why })")
+    source = listeners(source, 'Request', {'b': 3, 'head': 1, 'ask': 1})
     return replace(source, '    signature(session) {', """    reset() {
       picked.clear();
       opened.clear();

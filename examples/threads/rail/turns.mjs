@@ -53,6 +53,25 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
     max=0
   }
 
+  // Two turns in the same file must be strictly ordered. Compare the full
+  // attested boundaries, not just the 200 lines currently visible. A conflict
+  // stays with both records even if one is later evicted or repeated.
+  function checkNeighbours(n) {
+    const item=turns.get(n)
+    const start=item.event.input.raw_ref.from_line
+    if (!item.file || !start) return
+    for (const [number,other] of turns) {
+      const from=other.event.input.raw_ref.from_line
+      if (number===n || other.file!==item.file || !from) continue
+      const ordered=n<number ? (item.end || start)<from : (other.end || from)<start
+      if (!ordered) {
+        item.blocked=other.blocked=true
+        pages.delete(n)
+        pages.delete(number)
+      }
+    }
+  }
+
   function accept(event,file,alive) {
     const n=event.input?.turn
     const previous=turns.get(n)
@@ -74,12 +93,13 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
       }
     } else {
       max=Math.max(max,n)
-      turns.set(n,{event,body,end,file,conflict:false})
+      turns.set(n,{event,body,end,file,conflict:false,blocked:previous?.blocked??false})
       pages.delete(n)
       for (const turn of turns.keys()) if (turn<=max-20) {
         turns.delete(turn)
         pages.delete(turn)
       }
+      checkNeighbours(n)
       // Even an open range can shrink when the next turn arrives first.
       for (const [turn,page] of pages) if (!sameRange(turn,page)) pages.delete(turn)
     }
@@ -89,7 +109,7 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
 
   function range(n) {
     const item=turns.get(n)
-    if (!item || item.conflict) return null
+    if (!item || item.conflict || item.blocked) return null
     const {from_line:from}=item.event.input.raw_ref
     if (!from) return null
     let last=item.end
@@ -122,7 +142,7 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
     const item=turns.get(n)
     if (!address || !item?.file || !range(n) || !fetchTrace) return false
     try {
-      return currentFile?.(address,n)===item.file && address===owner() && turns.get(n)===item
+      return currentFile?.(address,n)===item.file && address===owner() && turns.get(n)===item && !!range(n)
     } catch { return false }
   }
 
