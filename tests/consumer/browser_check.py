@@ -110,9 +110,12 @@ def table(app, key):
     row = page.locator(f'[data-key="{key}"]')
     toggle.evaluate(COUNT_TRANSITIONS)
     done = app.stats()['decides']
+    changes = 0
 
     def one(ident, expected):
-        nonlocal done
+        nonlocal done, changes
+        changes += 1
+        check(ident + '/changes', page.evaluate('window.__transitions') == changes, 'expected exactly one aria-expanded change')
         check(ident, app.stats()['decides'] == done + 1, f"{app.stats()['decides'] - done} decide calls, expected 1")
         done += 1
         check(f'{ident}/state', app.expanded(key) == expected, f"aria-expanded {app.expanded(key)}, expected {expected}")
@@ -131,6 +134,7 @@ def table(app, key):
     toggle.press('Escape')
     check('A-KEEP-CALL', app.stats()['decides'] == done + 1, f"{app.stats()['decides'] - done} decide calls, expected 1")
     done += 1
+    check('A-KEEP-UNCHANGED', page.evaluate('window.__transitions') == changes, 'Keep changed aria-expanded')
     check('A-KEEP', app.expanded(key) == 'false' and toggle.text_content() == 'Подробнее', f"aria-expanded {app.expanded(key)}")
     # Keyboard: Enter, Space and Escape are one call each
     toggle.press('Enter')
@@ -198,6 +202,8 @@ def exercise(app):
     check('A-SAME-ORIGIN', all(url.startswith(app.url) for url in app.requests), [url for url in app.requests if not url.startswith(app.url)])
     check('A-ALLOWED-PATHS', all(path in OWN or path.startswith(VENDORS) for path in paths), sorted(set(paths)))
     check('A-EACH-ONCE', len(set(paths)) == len(paths), 'a resource was requested twice')
+    for vendor in VENDORS:
+        check('A-INSTALLED-IMPORT', any(path.startswith(vendor) and path.endswith(('.js', '.mjs')) for path in paths), paths)
     check('A-CSS-REQUESTED', '/vendor/nova-ui-client/message-blocks.css' in paths, paths)
     check('A-NO-JS-ERRORS', not app.errors and not app.console, {'pageerror': app.errors, 'console': app.console})
 
@@ -221,7 +227,7 @@ CONTROLS = [
      "subscribe('toggle', () => apply('Toggle'))",
      "subscribe('toggle', () => apply('Toggle')); subscribe('toggle', () => apply('Toggle'))",
      'A-SHOW'),
-    ('double-load', '**/app/app.mjs', 'stats.loads++', "stats.loads++; loadDecision(read('#policy')); stats.loads++", 'A-LOAD-ONCE'),
+    ('double-load', '**/app/app.mjs', 'const decide = loadPolicy()', 'const decide = loadPolicy()\nloadPolicy()', 'A-LOAD-ONCE'),
     ('wrong-policy', re.compile(r'^http://127\.0\.0\.1:\d+/$'), '"type":"Action","name":"Show"', '"type":"Action","name":"Hide"', 'A-SHOW'),
 ]
 
@@ -268,17 +274,23 @@ def install_digests(tarballs, node_checks):
     for label, path in node_checks.items():
         result = json.loads(Path(path).read_text())
         check(f'I-{label}-FROM-TARBALL', result['digest'] == from_tarball, f"{result['digest']} != {from_tarball}")
-    check('I-SAME-TARBALLS', len({json.loads(Path(path).read_text())['digest']['nova-ui-client'] for path in node_checks.values()}) == 1, 'installs differ')
+    check('I-PACKAGES', set(from_tarball) == {'alula', 'nova-ui-client'}, 'unexpected package set')
 
 
 def run(args):
     harness, inputs = Path(os.path.realpath(args.harness)), Path(os.path.realpath(args.inputs))
     node_checks = dict(value.split("=", 1) for value in args.node_check)
+    installs = dict(value.split("=", 1) for value in args.install)
+    check('I-PAIRS', set(installs) == set(node_checks) == {'a', 'b'}, 'expected two matching installs and checks')
+    check('I-PATHS', len({Path(path).resolve() for path in installs.values()}) == 2, 'install paths must differ')
+    for label, path in node_checks.items():
+        actual = json.loads(Path(path).read_text())['install']
+        check('I-ROOT', Path(actual).resolve() == Path(installs[label]).resolve(), 'wrong report for ' + label)
     report_dir = Path(args.report)
     report_dir.mkdir(parents=True, exist_ok=True)
     install_digests(args.tarballs, node_checks)
     with sync_playwright() as pw:
-        for label, install in (value.split("=", 1) for value in args.install):
+        for label, install in installs.items():
             install = os.path.realpath(install)
             allowed = []
             for directory in (install, inputs, harness):

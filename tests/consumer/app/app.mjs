@@ -11,8 +11,12 @@ const initial = read('#initial')
 const stats = {loads: 0, decides: 0}
 const lists = new Set()
 
-const decide = loadDecision(read('#policy'))
-stats.loads++
+function loadPolicy() {
+  const policy = loadDecision(read('#policy'))
+  stats.loads++
+  return policy
+}
+const decide = loadPolicy()
 const counted = input => { stats.decides++; return decide(input) }
 
 let sequence = 0

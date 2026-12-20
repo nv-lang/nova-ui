@@ -14,8 +14,8 @@ if (!install || !inputs) {
 const fail = message => { console.error('FAIL ' + message); process.exit(1) }
 const PACKAGES = ['alula', 'nova-ui-client']
 const PUBLIC = ['alula', 'alula/session', 'nova-ui-client', 'nova-ui-client/diagram.css', 'nova-ui-client/message-blocks.css']
-// Exports of the base client; later versions add more, taken from the packed index.js.
-const BASELINE_EXPORTS = ['bind', 'keyedList', 'tree', 'nativeForest', 'nativeRows', 'keepViewport', 'actionOpening', 'blocks', 'directive', 'messageBlocks', 'diagram', 'validateDiagram', 'votePanel']
+// Keep the expected API independent of the installed package's own source.
+const REQUIRED_EXPORTS = ['updateTextStream', 'bind', 'keyedList', 'tree', 'nativeForest', 'nativeRows', 'keepViewport', 'actionOpening', 'blocks', 'directive', 'messageBlocks', 'diagram', 'validateDiagram', 'votePanel']
 const PRIVATE = ['nova-ui-client/browser.js', 'alula/src/machine.mjs', 'nova-ui-client/threads-readonly.mjs']
 
 // Runs with the install as its base URL, so bare specifiers resolve like in a real consumer.
@@ -42,7 +42,9 @@ const tree = JSON.parse(readFileSync(${JSON.stringify(join(inputs, 'move.json'))
 const run = session(tree)
 out.session.fed = run.feed('drop', 'A')
 const checkpoint = JSON.parse(JSON.stringify(run.checkpoint()))
-out.session.resumed = resume(tree, checkpoint).snapshot()
+const restored = resume(tree, checkpoint)
+out.session.resumed = restored.snapshot()
+out.session.confirmed = restored.transition('confirm')
 out.session.fresh = run.snapshot()
 // The checkpoint profile check throws Unsupported, a TypeError subclass in alula.
 out.session.rejected = (() => { try { resume(tree, {...checkpoint, profile: 'other'}); return false } catch (error) { return error instanceof TypeError } })()
@@ -84,13 +86,10 @@ for (const spec of PRIVATE) {
   if (spec in out.resolved) fail('non-public file resolves through exports: ' + spec)
   if (out.blocked[spec] !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') fail('unexpected failure for ' + spec + ': ' + out.blocked[spec])
 }
-// Every name the packed index.js exports must be a function on the installed entry.
-const declared = [...readFileSync(join(install, 'node_modules/nova-ui-client/index.js'), 'utf8')
-  .matchAll(/export \{([^}]*)\}/g)].flatMap(match => match[1].split(',').map(name => name.trim()))
-for (const name of new Set([...BASELINE_EXPORTS, ...declared])) {
-  if (!out.api['nova-ui-client'].includes(name)) fail('nova-ui-client does not export ' + name)
+const declared = out.api['nova-ui-client']
+for (const name of REQUIRED_EXPORTS) {
+  if (!declared.includes(name)) fail('nova-ui-client does not export ' + name)
 }
-out.declared = declared
 const sess = out.session
 if (sess.profile !== 'alula/session/1' || !['session', 'resume'].every(name => sess.functions.includes(name)) ||
     sess.rejected !== true) fail('alula/session API: ' + JSON.stringify(sess))
@@ -99,6 +98,10 @@ if (!fed || fed.state !== 'Waiting' || fed.data?.pending !== 'A' || fed.answer !
   fail('session after drop(A): ' + JSON.stringify(fed))
 if (JSON.stringify(fed) !== JSON.stringify(sess.resumed) || JSON.stringify(fed) !== JSON.stringify(sess.fresh))
   fail('resumed session differs: ' + JSON.stringify(sess))
+const confirmed = sess.confirmed
+if (confirmed.status !== 'applied' || confirmed.from !== 'Waiting' || confirmed.row !== 1 ||
+    confirmed.snapshot.state !== 'Applied' || confirmed.snapshot.answer !== 'A')
+  fail('confirm after resume: ' + JSON.stringify(confirmed))
 for (const name of ['load', 'loadDecision']) {
   if (!out.api.alula.includes(name)) fail('alula does not export ' + name)
 }

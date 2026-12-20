@@ -15,7 +15,7 @@
 #   --nova-ui      git repository whose nova-ui sources are archived (default: NOVA_UI or the
 #                  checkout holding this script; a plain git archive of it has no .git and fails)
 #   --nova-ui-ref  commit or branch of nova-ui to archive (default: HEAD)
-# nova-ui is always a clean `git archive` of that ref; nothing is read from a working tree.
+# Both library sources and fixture inputs come from the resolved commits.
 # The harness (server and consumer app) is taken from the directory holding this script.
 set -euo pipefail
 
@@ -46,9 +46,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 [[ -n "$alula_js" ]] || { echo 'run.sh: --alula-js is required' >&2; exit 2; }
-git -C "$nova_ui" rev-parse --verify --quiet "$nova_ui_ref^{commit}" >/dev/null || {
+# Resolve once so a moving branch cannot change the archive or its attribution.
+ui_sha=$(git -C "$nova_ui" rev-parse --verify --quiet --end-of-options "$nova_ui_ref^{commit}") || {
     echo "run.sh: $nova_ui is not a git repository with ref $nova_ui_ref" >&2; exit 2; }
-git -C "$alula_js" rev-parse --verify --quiet "$alula_ref^{commit}" >/dev/null || {
+alula_sha=$(git -C "$alula_js" rev-parse --verify --quiet --end-of-options "$alula_ref^{commit}") || {
     echo "run.sh: $alula_js has no commit $alula_ref" >&2; exit 2; }
 command -v npm >/dev/null || { echo 'run.sh: npm is not in PATH' >&2; exit 2; }
 node_bin="$(dirname "$(command -v node)")"
@@ -62,15 +63,18 @@ node_bin="$(dirname "$(command -v node)")"
 
 if [[ -z "$scratch" ]]; then
     base=${BB_THREAD_ID:+$HOME/.bb-scratch/$BB_THREAD_ID}
-    scratch="${base:-${TMPDIR:-/tmp}}/nova-ui-consumer.$(date +%s).$$"
+    base=${base:-${TMPDIR:-/tmp}}
+    mkdir -p -- "$base"
+    scratch=$(mktemp -d "$base/nova-ui-consumer.XXXXXXXX")
+else
+    [[ ! -e "$scratch" ]] || { echo "run.sh: $scratch already exists" >&2; exit 2; }
+    mkdir -- "$scratch"
 fi
-[[ ! -e "$scratch" ]] || { echo "run.sh: $scratch already exists" >&2; exit 2; }
-mkdir "$scratch"
 for dir in tmp src src/alula src/nova-ui tarballs inputs harness harness/app report; do mkdir "$scratch/$dir"; done
 scratch="$(cd "$scratch" && pwd)"
 export TMPDIR="$scratch/tmp"
-git -C "$alula_js" archive "$alula_ref" | tar -x -C "$scratch/src/alula"
-git -C "$nova_ui" archive "$nova_ui_ref" | tar -x -C "$scratch/src/nova-ui"
+git -C "$alula_js" archive "$alula_sha" | tar -x -C "$scratch/src/alula"
+git -C "$nova_ui" archive "$ui_sha" | tar -x -C "$scratch/src/nova-ui"
 cp "$here"/server.mjs "$scratch/harness/"
 cp "$here"/app/app.mjs "$here"/app/page.html "$scratch/harness/app/"
 cp "$scratch/src/nova-ui/examples/daemons/policy/disclosure.json" "$scratch/inputs/"
@@ -103,7 +107,7 @@ pack "$src/client" >"$scratch/pack-client.json"
 tgz() { node -p 'require(process.argv[1])[0].filename' "$1"; }
 alula_tgz="$scratch/tarballs/$(tgz "$scratch/pack-alula.json")"
 client_tgz="$scratch/tarballs/$(tgz "$scratch/pack-client.json")"
-shopt -s globstar nullglob
+shopt -s nullglob
 files=("$scratch/tarballs/"*.tgz)
 [[ ${#files[@]} == 2 ]] || { echo "run.sh: expected two tarballs in $scratch/tarballs" >&2; exit 1; }
 
@@ -129,4 +133,4 @@ done
     --node-check "a=$scratch/node-check-a.json" --node-check "b=$scratch/node-check-b.json" \
     --inputs "$scratch/inputs" --harness "$scratch/harness" --tarballs "$scratch/tarballs" \
     --report "$scratch/report" --node "$node_bin/node"
-echo "OK consumer acceptance: fragment=$fragment alula=$alula_ref@$(git -C "$alula_js" rev-parse --short "$alula_ref^{commit}") nova-ui=$nova_ui_ref@$(git -C "$nova_ui" rev-parse --short "$nova_ui_ref^{commit}") scratch=$scratch"
+echo "OK consumer acceptance: fragment=$fragment alula=$alula_sha nova-ui=$ui_sha scratch=$scratch"
