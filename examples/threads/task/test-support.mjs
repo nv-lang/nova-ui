@@ -19,7 +19,7 @@ export function memoryJournal() {
       if (port.before) await port.before()
       if ((rows.get(key)?.version??0)!==version || !current()) return false
       rows.set(key,{version:version+1,value:copy})
-      saved.push(copy.checkpoint.state)
+      saved.push((copy.checkpoint??copy.review.checkpoint).state)
       if (port.after) await port.after()
       return true
     }

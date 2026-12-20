@@ -2,22 +2,29 @@
 // "source" rows stand in for a service providing conditional writes and
 // authenticated lookups. No request goes to a real transport or agent.
 import {railExample} from './rail-example.mjs'
-import {openTask} from './assets/canopus-preview.mjs'
+import {openFinish,openTask} from './assets/canopus-preview.mjs'
 import {openIntentJournal} from './assets/task/storage.mjs'
 import {binding,envelope,sameBinding,sameCommand,sameScope} from './assets/task/command.mjs'
+import {finishControls} from './assets/task/finish-ui.mjs'
 import {taskControls} from './assets/task/controls.mjs'
 import {deliveryEvent,taskService} from './assets/task/service.mjs'
 
 const starter='Проверить список файлов и сохранить выбранную ветку.'
-const traces=['s','b','legacy']
+const traces=['s','b','legacy','ready','early']
 const freshId=()=>crypto.randomUUID()
 const active=(id,opening=1)=>({id,opening,number:'038',title:starter,state:'active',
   current:true,closeable:true,branch:'topic'})
-const seedState=trace=>({route:trace==='b'?'interactive':'planning',manual:trace==='s'?starter:null,
-  task:trace==='b'?active('task-b'):null,revision:1,accepts:true,archived:false,idle:true,queued:false})
+const finishing=trace=>({...active('finish-'+trace),state:trace==='ready'?'ready':'active',
+  finish:trace==='early',closeable:false,worktree:'/example/'+trace,repository:'demo',
+  fingerprint:'demo-tree-1',artifact:'review-1',reviewedArtifact:'review-1',documents:true,checked:true})
+const seedState=trace=>({route:['b','ready','early'].includes(trace)?'interactive':'planning',
+  manual:trace==='s'?starter:null,revision:1,accepts:true,archived:false,idle:true,queued:false,
+  task:trace==='b'?active('task-b'):['ready','early'].includes(trace)?finishing(trace):null})
 const speech={
   s:['Постановка задачи','Проверьте черновик. Сохраните правку и подтвердите запуск. Здесь все действия выполняются на примере.'],
   b:['Задача в работе','Нажмите на номер задачи в заголовке, чтобы открыть карточку и проверить закрытие.'],
+  ready:['Результат готов','Откройте вопрос о завершении задачи. Выберите, что делать с результатом. В этом примере слияние только отмечается в журнале.'],
+  early:['Выбор проверки','Откройте вопрос о завершении задачи и выберите путь проверки. Действия выполняются в имитаторе.'],
   legacy:['Подготовка по истории','В этом потоке нет ручного черновика. Выход из Подготовки меняет только режим.']
 }
 function seed(trace,feed) {
@@ -127,7 +134,7 @@ export async function taskExample({createView,automatic=false,reference,taskHost
         data={...data,story,revision:data.revision+1,task:active('task-'+c.owner.trace,data.revision+1)}
       }
       const revision=source().revision
-      const saved=await journal.commit(key,row?.version??0,{data,results:[...prior,result]},
+      const saved=await journal.commit(key,row?.version??0,{...row?.value,data,results:[...prior,result]},
         ()=>live() && revision===source().revision)
       if (!saved) return 'Held'
       effects.push(...service.effects())
@@ -159,13 +166,18 @@ export async function taskExample({createView,automatic=false,reference,taskHost
       if (automatic) queueMicrotask(()=>finish(index).catch(report))
       return true
     }
+    const review=guarded?finishControls({source,log,now,feed,session,draw,paint,report,newId:freshId,
+      service:openFinish({journal,key:sourceKey,local:trace=>values.get(trace),current:source,newId:freshId})}):null
     function sync() {
       if (original) { original.show(session());return }
       const s=source()
       if (s?.access==='Allowed' && sameBinding(owner,s)) return
       run?.retire()
       run=owner=null
-      if (s?.access!=='Allowed' || !binding(s)) return
+      if (s?.access!=='Allowed' || !binding(s)) {
+        review.activate()
+        return
+      }
       const key=sourceKey(s)
       if (sources.get(s.trace)!==key) {
         // A new synthetic authority starts from its own fixture, never
@@ -175,7 +187,7 @@ export async function taskExample({createView,automatic=false,reference,taskHost
       }
       owner=binding(s)
       run=openTask({current:source,journal,newId:freshId,send,lookup,change:draw})
-      boot=run.ready()
+      boot=Promise.all([run.ready(),review.activate()])
     }
     sync()
     await boot
@@ -188,11 +200,14 @@ export async function taskExample({createView,automatic=false,reference,taskHost
       const visible=hidden?null:values.get(s.id)?.story?.turn
       if (rendered.size)
         s={...s,messages:s.messages.filter(m=>!rendered.has(m.turn) || m.turn===visible)}
-      if (hidden) return {...s,route:'interactive',routeState:null,indexTaskNumber:'',taskDetails:undefined}
-      return s
+      const next=review.project(s)
+      if (hidden) return {...next,route:'interactive',routeState:null,indexTaskNumber:'',taskDetails:undefined,pendingQuestion:null}
+      return next
     }
     addEventListener('pagehide',()=>{run?.retire();journal?.close()},{once:true})
-    return {sync,controls,project,handlers:original?.handlers,source,update,showCard,commands,effects,finish,errors,
+    const answer=review?.answer??{answerTarget:trace=>session()?.id===trace?session():null,
+      answerScope:()=>({generation:String(meta.opening),gate:'Open'})}
+    return {sync,controls,project,review,answer,handlers:original?.handlers,source,update,showCard,commands,effects,finish,errors,
       ready:()=>boot,get:()=>run,receipt:(i,fields)=>run.receive(deliveryEvent(commands[i].command,fields))}
   }
   return railExample({createView,reference,automatic,guarded,tasks:{seed,mount,traces,instance,

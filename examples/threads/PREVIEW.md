@@ -31,7 +31,8 @@ ACP и хранилище Canopus нет.
 
 Вариант `/preview/novaui/?task=guarded` открывает [черновик задачи](task/README.md).
 Редактирование, запуск, выход из Подготовки и закрытие задачи работают
-с имитатором. В этом варианте журнал попыток и данные имитатора сохраняются
+с имитатором. В потоках «Результат готов» и «Выбор проверки» можно открыть
+вопрос владельцу и ответить во второй вкладке. Журнал попыток и данные имитатора сохраняются
 в отдельной базе IndexedDB на этом origin. Используйте вымышленные данные.
 
 ## Собрать текущую версию
@@ -174,6 +175,7 @@ python3 -B examples/threads/verify_history.py
 python3 -B examples/threads/verify_workspace.py
 python3 -B examples/threads/verify_rail.py
 python3 -B examples/threads/verify_task.py
+python3 -B examples/threads/verify_finish.py
 python3 -B examples/threads/workspace/storage/verify.py
 python3 -B examples/threads/verify_journal.py
 python3 -B examples/threads/verify_stream.py

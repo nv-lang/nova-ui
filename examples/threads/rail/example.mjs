@@ -123,7 +123,12 @@ export async function railExample({createView,reference,guarded=true,automatic=f
       task?.sync()
       native?.replace(model)
       painted=reader?.capture()
+      // Rendering the side panel can reserve a read behind an older one.
+      // Project that barrier before the first click, even with a silent port.
+      const before=task && reader?.state('details').state
       view.render(project(),ui,{state:'connected'})
+      if (task && before!==reader?.state('details').state)
+        view.render(project(),ui,{state:'connected'})
     } finally { painting=false }
   }
 
@@ -172,6 +177,7 @@ export async function railExample({createView,reference,guarded=true,automatic=f
       onRequestGet:(trace,turn)=>trace===ui.selected && reader.hint('turn',turn)
     }:native.handlers),...task?.handlers}
   view=createView(document,refs,{handlers,agents,actions:adapter.actions,now,rail,task:task?.controls,
+    finish:task?.review,...task?.answer,
     fetchTrace:(trace,from,to)=>raw({trace,from,to})})
   function state() {
     const active=document.activeElement,field=document.querySelector('#composer-input')

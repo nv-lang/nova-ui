@@ -3,6 +3,13 @@ from composer_preview import replace
 
 
 def task_form(source):
+    source = replace(source, 'JSON.stringify([session.id, task, criterion, stale, overlap, session.state])',
+                     'JSON.stringify([session.id, task, criterion, stale, overlap, session.state, deps.finish?.signature()])')
+    source = replace(source, "      button.addEventListener('click', () => handlers.onOwnerAction?.(session.id, action, n));",
+                     """      if (deps.finish && action === 'finish_task') deps.finish.attach(button, session);
+      else button.addEventListener('click', () => handlers.onOwnerAction?.(session.id, action, n));""")
+    source = replace(source, '    taskReport.replaceChildren(...[', """    taskReport.replaceChildren(...[
+      ...(deps.finish?.notice(doc) ?? []),""")
     source = replace(source, "  const taskNo = h(doc, 'button', { type: 'button', class: 'task-no link-btn', hidden: true });",
                      "  let taskNo = h(doc, 'button', { type: 'button', class: 'task-no link-btn', hidden: true });")
     source = replace(source, "  taskNo.addEventListener('click', () => openTaskDetails(current.session));",
