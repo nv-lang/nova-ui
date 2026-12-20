@@ -10,10 +10,12 @@ import { SHA, show, checkCheckout, declaration } from '../../create/reference/na
 
 // Mutations are applied to the extracted copy only, each anchored and each required to match once.
 export const MUTATIONS = Object.freeze({
-  // A transcript event of another trace and a repeated event id are no longer filtered by the replay.
+  // The replay no longer skips the events of another trace; the filter of repeated ids stays.
   trace_check_skipped: [['    if (event.trace !== trace || seen[event.id]) continue;', '    if (seen[event.id]) continue;']],
   // The delta branch is never taken: a matching `from` still rebuilds the whole thread.
   replay_instead_of_delta: [['      if (usingPreview && from > 0 && from === previewVersion.get(trace)?.count) {', '      if (usingPreview && from > 0 && false) {']],
+  // A delta applies the events of other traces too.
+  delta_trace_check_skipped: [['          if (event.trace === trace) model = reduce(model, event);', '          model = reduce(model, event);']],
   // A mismatching `from` is accepted as a delta.
   from_mismatch_accepted: [['      if (usingPreview && from > 0 && from === previewVersion.get(trace)?.count) {', '      if (usingPreview && from > 0) {']],
 });
@@ -29,8 +31,17 @@ export function applyMutations(text, names) {
   return out;
 }
 
+/** What the generated module must not contain: an import declaration, the import expression with or without a space before the parenthesis, eval, the Function constructor, a node builtin. */
+export const FORBIDDEN = Object.freeze([
+  ['an import declaration', /^\s*import\b(?!\s*\()/m],
+  ['the import expression', /\bimport\s*\(/],
+  ['eval', /\beval\s*\(/],
+  ['the Function constructor', /\bnew\s+Function\s*\(/],
+  ['a node builtin', /\bnode:/],
+]);
+
 function assertPlainModule(text, label) {
-  assert.ok(!/\beval\s*\(|new\s+Function\s*\(|\bimport\s*[\(\{'*]\b|^\s*import\s/m.test(text) && !/\bnode:/.test(text), `${label}: dynamic code, import or node: is not allowed`);
+  for (const [name, pattern] of FORBIDDEN) assert.equal(pattern.test(text), false, `${label}: ${name} is not allowed`);
 }
 
 const HEAD = `
@@ -133,7 +144,8 @@ export function createHistoryReference(repo, dir, { mutations = [] } = {}) {
   assert.equal(method.split('\n').length - 1, 22, 'onThreadHistory is expected to span 22 lines');
 
   for (const name of BINDINGS) assert.ok(functions.includes(name) || method.includes(name), `the history code is expected to use ${name}`);
-  // The extracted code reads nothing but the binding: every identifier it uses is checked by the test rig.
+  // The extracted text is not searched for identifiers. The module has no imports and writes no global,
+  // so a free name that is not bound above fails with a ReferenceError when the test rig runs its path.
   const code = applyMutations([HEAD, HOST.replace('__FUNCTIONS__', functions.trimEnd()).replace('__METHOD__', method.trimEnd())].join('\n'), mutations);
   assert.equal(code.includes('__'), false, 'the module still contains a placeholder');
   assertPlainModule(code, 'history-native.mjs');
