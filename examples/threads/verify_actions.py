@@ -69,11 +69,16 @@ def mount(browser,url,width,file,fixture=FIXTURE):
     p.goto(url)
     p.add_style_tag(content='*,*::before,*::after{animation:none!important;transition:none!important}')
     p.evaluate(fixture,file)
-    # The provider logo is a CSS mask, not an <img>. A fast scenario can
-    # otherwise navigate away while Chromium is still fetching its first icon.
-    p.wait_for_function("""() => performance.getEntriesByType('resource').some(e =>
-        e.initiatorType === 'css' && e.name.endsWith('/provider-icons/codex.svg') &&
-        e.responseEnd > 0 && e.encodedBodySize > 0 && e.responseStatus === 200)""")
+    # A CSS mask is requested only when the browser lays out a visible
+    # logo. Check the actual masks before navigation, including on mobile.
+    p.wait_for_function("""() => {
+      const loaded = performance.getEntriesByType('resource').filter(e =>
+        e.initiatorType === 'css' && e.responseEnd > 0 && e.encodedBodySize > 0 &&
+        e.responseStatus === 200)
+      return [...document.querySelectorAll('.provider-logo')].every(logo =>
+        !logo.getClientRects().length ||
+        loaded.some(e => getComputedStyle(logo).maskImage.includes(e.name)))
+    }""")
     return p
 
 
