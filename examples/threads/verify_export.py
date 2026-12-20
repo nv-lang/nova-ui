@@ -128,6 +128,33 @@ def revocation(p):
     search.focus()
     assert p.evaluate('pair(11,[])')
     expect(search).to_be_focused()
+    # Global search is local too. Discard a visible excerpt and an open
+    # second timeline on authoritative revocation, even in read-only mode.
+    assert p.evaluate("pair(12,['B','A'])")
+    editor.fill('Draft B')
+    p.keyboard.press('Control+k')
+    p.locator('.search-field').fill('Old chunk')
+    hit=p.locator('.search-row[data-id="A"]')
+    expect(hit).to_contain_text('Old chunk A')
+    assert not p.evaluate("pair(13,['B'],{complete:false})")
+    expect(hit).to_be_visible()
+    assert p.evaluate("pair(13,['B','A'])")
+    expect(p.locator('.search-field')).to_be_focused()
+    expect(p.locator('.search-field')).to_have_value('Old chunk')
+    expect(hit).to_be_visible()
+    p.keyboard.press('Control+Enter')
+    expect(p.locator('.split-message[data-hit="true"]')).to_contain_text('Old chunk A')
+    expect(p.locator('.split-form textarea')).to_be_disabled()
+    expect(p.locator('.split-form button')).to_be_disabled()
+    p.keyboard.press('Control+k')
+    p.locator('.search-field').fill('Old chunk')
+    expect(hit).to_be_visible()
+    assert p.evaluate("pair(14,['B'])")
+    expect(p.locator('.search-layer')).to_have_count(0)
+    expect(p.locator('.split-pane')).to_be_hidden()
+    expect(editor).to_have_value('Draft B')
+    assert p.evaluate("!document.body.innerHTML.includes('Old chunk A')")
+    assert p.evaluate("pair(15,[])")
     return attachment
 
 

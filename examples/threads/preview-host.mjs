@@ -1,6 +1,7 @@
 // Preview-only bridge. The host supplies an already authorized Canopus model,
 // its projects, and a per-thread map of explicitly authorized message blocks.
 import {openSourceDemo} from './source-demo.mjs'
+import {localSearch} from './search-demo.mjs'
 import {localPanels} from './panel-demo.mjs'
 import {openNewChat} from './new-chat.mjs'
 import {createView} from './native/view.js'
@@ -181,6 +182,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
     onRetry:(id,key)=>allowed(id) && mailbox?.retry?.(id,key) === true,
     onSelect(id) {
       if (!has(id)) return unavailable()
+      if (ui.split?.id===id) ui.split=null
       if (id !== ui.selected) {
         ui.selected = id
         publish()
@@ -214,7 +216,6 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       draw()
     },
     onNotice:notice,
-    onOpenSearch(){refs.side.querySelector('.search input')?.focus()},
     onCopy:unavailable, onBell:unavailable, onSound:unavailable,
     onNewToggle:unavailable, onCancel:unavailable,
     onChoose:unavailable, onOpenSideChat:unavailable, onSwitchAgent:unavailable,
@@ -231,12 +232,13 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
         ? draftHandler?.(id,...args) : handler(id,...args))
     }
   }
+  const historySearch=localSearch(document,{ui,read:()=>source,handlers,render:draw,now})
   mounted.add(document)
   const view = createView(document,refs,{
     actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}], ...newChat?.view,
     panelTarget:id=>has(id)?source.model.sessions[id]:null,guardPanels:true,
     panelScope:id=>({generation,revision:source.model.sessions[id]?.permissionRevision??0,
-      gate:allowed(id)?'Open':'Denied'}),
+      gate:allowed(id)?'Open':has(id)?'Unavailable':'Denied'}),
     answerTarget:id=>has(id)?source.model.sessions[id]:null,
     answerLabels:true,
     answerScope:session=>({generation,revision:session.permissionRevision??0,
@@ -263,6 +265,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   document.documentElement.setAttribute('data-booted','1')
   window.addEventListener('pagehide',event=>{
     if (!event.persisted) {
+      historySearch.destroy()
       settings?.destroy()
       for (const id of Object.keys(source.model.sessions)) {
         newChat?.discard(id)
@@ -286,6 +289,8 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       const hadFocus=focused && focused!==document.body
       source=next
       revision++
+      if (removed.size) historySearch.dialog.invalidate()
+      else if (historySearch.dialog.isOpen()) historySearch.dialog.request()
       if (removed.size) {
         for (const id of removed) {
           delete ui.pins[id]
@@ -296,6 +301,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
         }
         if (removed.has(ui.selected)) adapter.select(scope(),{reset:true})
         view.discardPreview(removed)
+        if (removed.has(ui.split?.id)) ui.split=null
         if (removed.has(ui.sidePanel?.id) || removed.has(ui.sidePanel?.source)) ui.sidePanel=null
       }
       ui.projects=source.projects

@@ -12,7 +12,7 @@ const entry = 'canopus-preview.mjs'
 copyFileSync(new URL('./'+entry,import.meta.url),join(out,entry))
 for (const name of ['session.mjs','contract.mjs'])
   copyFileSync(join(alula,'src',name),join(out,'alula',name))
-for (const name of ['composer.js','attachments.js','drafts.js','attachment-previews.js','choice-form.js','draft-form.js'])
+for (const name of ['composer.js','attachments.js','drafts.js','attachment-previews.js','choice-form.js','draft-form.js','combobox.js','dialog.js'])
   copyFileSync(new URL('../../client/'+name,import.meta.url),join(out,name))
 for (const name of ['editor.mjs','canopus-composer.mjs','card-store.mjs','outbox.mjs','card-mailbox.mjs'])
   copyFileSync(new URL('./composer/'+name,import.meta.url),join(out,name))
@@ -37,6 +37,12 @@ for (const name of ['context','route','attempt']) {
   const source = new URL('./source/'+folder+'/'+name+'.json',import.meta.url)
   const tree = JSON.parse(readFileSync(source,'utf8'))
   writeFileSync(join(out,'source-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
+for (const name of ['canopus-search','search-controller'])
+  copyFileSync(new URL('./search/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
+for (const name of ['choice','page']) {
+  const tree = JSON.parse(readFileSync(new URL('./search/policy/'+name+'.json',import.meta.url),'utf8'))
+  writeFileSync(join(out,'search-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
 for (const name of ['panel-policy','panel-form','canopus-panel'])
   copyFileSync(new URL('./panels/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))

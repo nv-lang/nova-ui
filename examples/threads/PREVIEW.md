@@ -13,7 +13,8 @@ ACP и хранилище Canopus нет.
 
 В синтетическом варианте доступны [штатный диалог «Демоны»](../daemons/native/README.md),
 [новый чат с первой отправкой](create/README.md), [смена модели](source/README.md),
-[вопросы и разрешения](ask/README.md) и [боковой чат](panels/README.md). Все действия локальные.
+[вопросы и разрешения](ask/README.md), [боковой чат](panels/README.md) и
+[поиск по истории со второй лентой](search/README.md). Все действия локальные.
 
 ## Собрать текущую версию
 
@@ -129,6 +130,7 @@ page.update(nextProjection)
 | [Смена модели](source/README.md) | Таблицы ContextChange и SourceRoute определяют способ смены, сессия SourceAttempt различает две квитанции | Хост перепроверяет выбор до каждого обращения | Локальный пример и отдельная проба перезапуска |
 | [Вопросы и разрешения](ask/README.md) | Таблица AnswerRoute выбирает шаг формы, таблица GrantScope проверяет область, сессия AnswerAttempt ведёт открытие до итоговой квитанции | Хост повторно проверяет адрес, команду и полномочия в момент передачи | Разовый выбор в локальной модели. Две вкладки проверяются отдельно |
 | [Боковой чат](panels/README.md) | Таблица PanelRoute выбирает ввод, отправку или очередь. Сессия SendAttempt и таблица DraftReceipt ведут передачу. Открытие AnswerAttempt общее с основной формой вопроса | Хост сверяет адресата, права, ключ попытки и ревизию черновика | Локальная очередь и тестовый получатель |
+| [Поиск и разделённый вид](search/README.md) | Таблица SearchChoice выбирает действие. Сессия SearchPage ведёт загрузку каждой страницы. PanelRoute управляет вводом во второй ленте | Хост управляет фокусом, курсором, таймерами и проверкой области | Поиск только по предоставленному снимку |
 | Объяснение | Alula.js сообщает развилку, исходный номер строки и достигнутый конец | Хост связывает объяснение с версией дерева | При общей цели CLI не доказывает, какая из строк сработала |
 
 ## Приёмка
@@ -146,6 +148,7 @@ python3 -B examples/threads/verify_create.py
 python3 -B examples/threads/verify_source.py
 python3 -B examples/threads/verify_ask.py
 python3 -B examples/threads/verify_side.py
+python3 -B examples/threads/verify_search.py
 python3 -B examples/threads/verify_stream.py
 python3 -B examples/threads/verify_chat.py
 python3 -B examples/threads/verify_transfers.py
