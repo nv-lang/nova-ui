@@ -186,3 +186,43 @@ the draft. For asynchronous outcomes use `trackDrafts` or another revision
 tracker to protect later edits. Keep state per instance. Calling
 `bindDraftForm` on the same form and controls returns its existing binding
 until `destroy()` removes the original listeners.
+
+## Combobox and dialog bindings
+
+```js
+import {bindCombobox,bindDialog} from 'nova-ui-client'
+
+const overlay = bindDialog(root, {
+  host: document.body, panel, initial: input, dismiss: close
+})
+const combo = bindCombobox(input, {
+  active: () => root.isConnected,
+  rows: () => options, index: () => selected,
+  move(i) { selected = i; paint() },
+  choose(item, event) { openResult(item, event.ctrlKey || event.metaKey) },
+  dismiss: close
+})
+function paint() {
+  renderOptions(options, selected)
+  combo.sync(options[selected]?.domId ?? '')
+}
+function close() { overlay.close() }
+overlay.open()
+paint()
+```
+
+The host supplies the markup, IDs, labels, list and current selection. Keep
+the input focused and call `sync` after rendering a new list. Arrow keys wrap,
+Home and End move to the edges, Escape requests dismissal and Enter selects
+the current row once. An unselected or missing row cannot be submitted.
+IME composition stays in the input. Recheck the selected object against
+current authorization and data before acting on it.
+
+The dialog binding attaches an existing overlay, focuses its initial control,
+cycles Tab across visible controls and requests dismissal on a backdrop press.
+Closing removes the overlay. Focus returns to the opener when it remains in
+the document and focus has stayed in the overlay or moved to the body.
+The caller owns ARIA roles, modality outside the overlay and Escape handling
+for controls outside the combobox. A repeated bind on the same element reuses
+the binding. Call both `combo.destroy()` and `overlay.destroy()` to release
+listeners before changing owners. No policy or network request is built in.

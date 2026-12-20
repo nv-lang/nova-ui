@@ -13,6 +13,8 @@
     "composer.js",
     "choice-form.js",
     "draft-form.js",
+    "combobox.js",
+    "dialog.js",
     "attachment-previews.js",
     "attachments.js",
     "drafts.js",
