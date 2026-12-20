@@ -48,7 +48,8 @@ type Projection enum Hidden | Check | Keep | Link | Dismiss
 | link == Match.Absent |  | EndKeep |
 | receipt == Receipt.Rejected |  | EndCheck |
 | receipt == Receipt.Budget |  | EndCheck |
-| link == Match.Mapped && receipt == Receipt.Open |  | EndCheck |
+| link == Match.Mapped && receipt != Receipt.Accepted |  | EndCheck |
+| link == Match.Direct |  | EndCheck |
 | else |  | EndLink |
 
 ### EndHidden — end
