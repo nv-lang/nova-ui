@@ -83,7 +83,7 @@ def pair(browser,url,width):
     step('retry after 400ms','lab.tick(400)')
     step('history match',"""lab.ui.historyPending.add('A');lab.reply(-1,[
              lab.row('A','turn-5','user','Что произошло на шаге?'),'B'])""")
-    step('hit beside main',press('Control+Enter'),lambda s:s['split']=={
+    step('hit beside main',lambda p:p.locator(FIELD).press('Control+Enter'),lambda s:s['split']=={
          'id':'A','turn':'turn-5','role':'user','scrolled':True} and
          s['calls'][-1]==['history','A'] and s['edit'] and not s['send'] and s['scroll'][1]>0)
     step('write during load',type_in(DRAFT,'  Ответ A  '))
