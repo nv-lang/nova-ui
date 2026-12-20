@@ -23,8 +23,13 @@ export function bind(root, run) {
     roots.set(root, registry);
   }
 
+  // Preflight the entire mount before running any component or changing an
+  // existing one. A conflict in the last row must not partially rebind the first.
+  const components = Array.from(root.querySelectorAll('[data-nova]'));
+  for (const el of components) collectRefs(el);
+
   const live = new Map();
-  for (const el of root.querySelectorAll('[data-nova]')) {
+  for (const el of components) {
     const name = el.dataset.nova;
     const key = el.dataset.key ?? '';
     let inst = registry.get(el);
@@ -50,11 +55,30 @@ export function bind(root, run) {
   return live;
 }
 
+// After an ambiguous refresh, delegated events stay disabled for just this
+// instance until its next valid refresh. Siblings and children remain live.
+const ambiguous = new WeakSet();
+
+function collectRefs(el) {
+  const refs = Object.create(null);
+  for (const node of el.querySelectorAll('[data-ref]')) {
+    if (node.closest('[data-nova]') !== el) continue;
+    const ref = node.dataset.ref;
+    if (Object.hasOwn(refs, ref)) {
+      ambiguous.add(el);
+      throw new TypeError('bind: duplicate data-ref ' + JSON.stringify(ref));
+    }
+    refs[ref] = node;
+  }
+  return refs;
+}
+
 function createInstance(el, name, key, run, registry) {
   const listeners = new Map(); // type -> Set(fn)
   const domListeners = [];
   const cleanups = [];
   let destroyed = false;
+  let actions = new WeakMap();
 
   const inst = {
     name,
@@ -74,21 +98,29 @@ function createInstance(el, name, key, run, registry) {
     },
     refresh() {
       if (destroyed) return;
-      for (const k of Object.keys(inst.refs)) delete inst.refs[k];
-      for (const node of el.querySelectorAll('[data-ref]')) {
-        if (owns(el, node, '[data-nova]')) inst.refs[node.dataset.ref] = node;
-      }
+      const refs = collectRefs(el);
       const events = new Set();
+      const next = new WeakMap();
       for (const node of el.querySelectorAll('[data-action]')) {
-        if (owns(el, node, '[data-nova]')) events.add(node.dataset.event ?? 'click');
+        if (node.closest('[data-nova]') !== el) continue;
+        const type = node.dataset.event ?? 'click';
+        next.set(node, {type, action: node.dataset.action});
+        events.add(type);
       }
+      for (const k of Object.keys(inst.refs)) delete inst.refs[k];
+      Object.assign(inst.refs, refs);
+      actions = next;
+      ambiguous.delete(el);
       for (const type of events) {
         if (domListeners.some((x) => x.type === type)) continue;
         const handler = (event) => {
-          if (event.target?.closest?.('[data-nova]') !== el) return;
+          if (destroyed || ambiguous.has(el) || el.dataset.nova !== name ||
+              (el.dataset.key ?? '') !== key || event.target?.closest?.('[data-nova]') !== el) return;
           const target = owns(el, event.target, '[data-action]');
-          if ((target?.dataset.event ?? 'click') !== type) return;
-          if (target) inst.dispatch(target.dataset.action, { event, el: target });
+          const bound = actions.get(target);
+          if (!bound || bound.type !== type || (target.dataset.event ?? 'click') !== type ||
+              bound.action !== target.dataset.action) return;
+          inst.dispatch(bound.action, { event, el: target });
         };
         el.addEventListener(type, handler);
         domListeners.push({ type, handler });

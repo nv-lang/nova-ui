@@ -9,7 +9,9 @@ export function bindCombobox(input,{rows,index,move,choose,dismiss,active=()=>tr
   const bound=combos.get(input)
   if (bound) return bound
   const life=new AbortController()
-  let composing=false
+  let composing=false, published=null
+  const attribute='aria-activedescendant'
+  const previous=input.getAttribute?.(attribute)??null
   const on=(type,fn)=>input.addEventListener(type,fn,{signal:life.signal})
   on('compositionstart',()=>{ composing=true })
   on('compositionend',()=>{ composing=false })
@@ -42,12 +44,17 @@ export function bindCombobox(input,{rows,index,move,choose,dismiss,active=()=>tr
     sync(id) {
       if (life.signal.aborted) return
       if (typeof id!=='string') throw TypeError('Expected option ID or empty string')
-      input.setAttribute('aria-activedescendant',id)
+      input.setAttribute(attribute,id)
+      published=id
     },
     destroy() {
       if (life.signal.aborted) return
       life.abort()
       combos.delete(input)
+      if (published!==null && input.getAttribute?.(attribute)===published) {
+        if (previous===null) input.removeAttribute(attribute)
+        else input.setAttribute(attribute,previous)
+      }
     }
   })
   combos.set(input,api)

@@ -191,6 +191,21 @@ tracker to protect later edits. Keep state per instance. Calling
 `bindDraftForm` on the same form and controls returns its existing binding
 until `destroy()` removes the original listeners.
 
+## Binding server-rendered components
+
+Call `bind(container, run)` on the parent of the rendered components.
+A descendant with `data-nova` owns its nearest `data-ref` and `data-action`
+nodes. Nested and sibling instances can reuse the same names. Names within
+one instance are case-sensitive and each reference must be unique.
+
+Call `bind` again after changing the DOM. The initial scan rejects duplicate
+references with a TypeError before mounting or updating any component.
+The conflicting component ignores delegated actions until a successful
+refresh. Its previous reference object and subscriptions survive. A newly
+inserted or renamed action also requires a refresh. You can add icons inside
+a bound button without refreshing. A subscription stores each callback
+once per event name. Two different closures are separate callbacks.
+
 ## Combobox and dialog bindings
 
 ```js
@@ -216,7 +231,9 @@ paint()
 ```
 
 The host supplies the markup, IDs, labels, list and current selection. Keep
-the input focused and call `sync` after rendering a new list. Arrow keys wrap,
+the input focused and call `sync` after rendering a new list. On `destroy()`
+the binding restores the previous active descendant if its own last
+attribute value is still present. Arrow keys wrap,
 Home and End move to the edges, Escape requests dismissal and Enter selects
 the current row once. An unselected or missing row cannot be submitted.
 IME composition stays in the input. Recheck the selected object against
