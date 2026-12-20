@@ -44,7 +44,8 @@ out.session.fed = run.feed('drop', 'A')
 const checkpoint = JSON.parse(JSON.stringify(run.checkpoint()))
 out.session.resumed = resume(tree, checkpoint).snapshot()
 out.session.fresh = run.snapshot()
-out.session.rejected = (() => { try { resume(tree, {...checkpoint, profile: 'other'}); return 'accepted' } catch (error) { return error instanceof Error ? error.name : 'thrown non-error' } })()
+// The checkpoint profile check throws Unsupported, a TypeError subclass in alula.
+out.session.rejected = (() => { try { resume(tree, {...checkpoint, profile: 'other'}); return false } catch (error) { return error instanceof TypeError } })()
 const {loadDecision} = await import('alula')
 const decide = loadDecision(JSON.parse(readFileSync(${JSON.stringify(join(inputs, 'disclosure.json'))}, 'utf8')))
 const input = {panel: 'Closed', intent: 'Toggle'}
@@ -92,10 +93,12 @@ for (const name of new Set([...BASELINE_EXPORTS, ...declared])) {
 out.declared = declared
 const sess = out.session
 if (sess.profile !== 'alula/session/1' || !['session', 'resume'].every(name => sess.functions.includes(name)) ||
-    ['accepted', 'thrown non-error'].includes(sess.rejected)) fail('alula/session API: ' + JSON.stringify(sess))
-if (JSON.stringify(sess.fed) !== JSON.stringify(sess.resumed) || JSON.stringify(sess.fed) !== JSON.stringify(sess.fresh) ||
-    JSON.stringify(sess.fed) !== JSON.stringify({state: 'Waiting', data: {pending: 'A'}, answer: null}))
-  fail('session, resume or snapshot differs: ' + JSON.stringify(sess))
+    sess.rejected !== true) fail('alula/session API: ' + JSON.stringify(sess))
+const fed = sess.fed
+if (!fed || fed.state !== 'Waiting' || fed.data?.pending !== 'A' || fed.answer !== null)
+  fail('session after drop(A): ' + JSON.stringify(fed))
+if (JSON.stringify(fed) !== JSON.stringify(sess.resumed) || JSON.stringify(fed) !== JSON.stringify(sess.fresh))
+  fail('resumed session differs: ' + JSON.stringify(sess))
 for (const name of ['load', 'loadDecision']) {
   if (!out.api.alula.includes(name)) fail('alula does not export ' + name)
 }

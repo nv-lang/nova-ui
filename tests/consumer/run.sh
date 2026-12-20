@@ -16,6 +16,7 @@
 #                  checkout holding this script; a plain git archive of it has no .git and fails)
 #   --nova-ui-ref  commit or branch of nova-ui to archive (default: HEAD)
 # nova-ui is always a clean `git archive` of that ref; nothing is read from a working tree.
+# The harness (server and consumer app) is taken from the directory holding this script.
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -70,8 +71,8 @@ scratch="$(cd "$scratch" && pwd)"
 export TMPDIR="$scratch/tmp"
 git -C "$alula_js" archive "$alula_ref" | tar -x -C "$scratch/src/alula"
 git -C "$nova_ui" archive "$nova_ui_ref" | tar -x -C "$scratch/src/nova-ui"
-cp "$scratch"/src/nova-ui/tests/consumer/server.mjs "$scratch/harness/"
-cp "$scratch"/src/nova-ui/tests/consumer/app/* "$scratch/harness/app/"
+cp "$here"/server.mjs "$scratch/harness/"
+cp "$here"/app/app.mjs "$here"/app/page.html "$scratch/harness/app/"
 cp "$scratch/src/nova-ui/examples/daemons/policy/disclosure.json" "$scratch/inputs/"
 cp "$scratch/src/alula/fixtures/move/move.json" "$scratch/inputs/"
 
