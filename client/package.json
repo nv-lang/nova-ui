@@ -10,6 +10,10 @@
   },
   "files": [
     "index.js",
+    "composer.js",
+    "attachment-previews.js",
+    "attachments.js",
+    "drafts.js",
     "stream-text.js",
     "browser.js",
     "keyed-list.js",

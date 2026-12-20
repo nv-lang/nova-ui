@@ -9,6 +9,9 @@ the consumer or serve the files together as native ES modules. Import
 |---|---|---|
 | bind, keyedList, tree | Optional decision on a user event | Render SSR markup, supply stable keys and snapshots, release handlers |
 | nativeRows, nativeForest, keepViewport | None | Retain host HTML and focus across list updates |
+| bindComposer, fitTextarea | Decide the action for the current editor facts | Bind the existing controls and execute one command |
+| bindAttachments, attachmentPreviews | None | Validate files and manage draft and preview lifetimes |
+| trackDrafts | Decide whether to clear each acknowledged part | Track revisions, scopes and ownership of receipts |
 | updateTextStream | None | Reuse the same message only within one thread and generation |
 | actionOpening | Return a UI verdict from supplied facts | Recheck identity, permissions and revision before writing |
 | directive, blocks, messageBlocks | Select local disclosure transitions | Resolve an authorized message and supply trusted component decoders |
@@ -19,6 +22,79 @@ Load `message-blocks.css` for the disclosure control. Load `diagram.css` for
 the graph. Neither CSS file is loaded implicitly. Keep data distinct from
 the trusted rendering functions. The browser components have no transport,
 session credentials or persistence by default.
+
+## Hydrating an editor
+
+Use the existing textarea and button. The host can supply its own keyboard
+policy, file decoder and resize logic. A second bind for the same controls
+returns the **original** binding. Destroy it before changing callbacks.
+
+```js
+import {bindComposer, bindAttachments, fitTextarea, attachmentPreviews,
+        trackDrafts} from 'nova-ui-client'
+
+const book = trackDrafts()
+const previews = attachmentPreviews()
+const editor = bindComposer(input, {
+  button: sendButton, send: submit, resize: fitTextarea,
+  edit() { book.edit(currentId) }
+})
+const attachments = bindAttachments(input, {
+  button: pickerButton, drop: card, accept: 'image/png,image/jpeg', add: validateFiles
+})
+editor.sync()
+// At unmount
+function dispose() {
+  editor.destroy()
+  attachments.destroy()
+  previews.clear()
+  book.destroy()
+}
+```
+
+Plain Enter invokes `send(text, event)`. Pass `submitKey(event)` for a
+different shortcut and `shortcut(event)` for actions like command completion.
+Preventing the key event in `shortcut` consumes it. Composition, key code 229
+and already consumed key events bypass both. Gate the requested action again
+in the host. A disabled button alone does not disable keyboard commands.
+The host controls whether a given press means "send" or "enqueue".
+
+File input, clipboard and drag/drop share one `add(files)` callback. Customize
+`pasteFiles(data)`, `containsText(data)`, `isFileDrag(data)` and `dropFiles(data)`
+to match the application. The picker hint does not validate file contents.
+Mixed paste retains the browser's normal text insertion. Preview URLs are
+keyed by a unique string ID and Blob identity. `source({id,blob})` reuses the
+same URL until replacement. Call `retain(files)` with the live list after
+an update and `clear()` on disposal. This neither persists nor uploads files.
+
+### Asynchronous acknowledgement
+
+Capture the exact submitted text and files before handing them to a host.
+Use a fresh book per generation, `discard(id)` on access loss or replacement,
+and `edit(id)` on every text edit, including undo and programmatic edits.
+Switching the active field alone is not an edit. File versions default to
+immutable object identity. Supply `versionOf(file)` if the host makes copies.
+Versions must change on every replacement even if the name is unchanged.
+
+```js
+const ticket = book.capture(id, {text, files})
+// After a terminal outcome for this ticket
+const commit = ticket.plan(read(id), ({part, id: fileId, same}) =>
+  decideRemoval(part, fileId, same))
+if (commit) {
+  const result = commit(read(id))
+  if (result) applyImmediately(id, result)
+}
+```
+
+The policy returns a boolean for text and each submitted file still present.
+The commit consumes the ticket once and rechecks scope, ownership and each
+part against the version seen by the plan. A superseded or discarded ticket
+cannot commit. Resolve uncertain outcomes before committing or retrying.
+The host authenticates callbacks and applies the patch synchronously,
+including any draft kept for an inactive field. Never transfer a ticket
+between generations. See `examples/threads/composer` for the Alula policies
+and a separate delivery queue.
 
 ## Updating a streaming answer
 

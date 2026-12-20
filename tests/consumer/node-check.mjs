@@ -15,7 +15,7 @@ const fail = message => { console.error('FAIL ' + message); process.exit(1) }
 const PACKAGES = ['alula', 'nova-ui-client']
 const PUBLIC = ['alula', 'alula/session', 'nova-ui-client', 'nova-ui-client/diagram.css', 'nova-ui-client/message-blocks.css']
 // Keep the expected API independent of the installed package's own source.
-const REQUIRED_EXPORTS = ['updateTextStream', 'bind', 'keyedList', 'tree', 'nativeForest', 'nativeRows', 'keepViewport', 'actionOpening', 'blocks', 'directive', 'messageBlocks', 'diagram', 'validateDiagram', 'votePanel']
+const REQUIRED_EXPORTS = ['bindComposer', 'fitTextarea', 'attachmentPreviews', 'bindAttachments', 'trackDrafts', 'updateTextStream', 'bind', 'keyedList', 'tree', 'nativeForest', 'nativeRows', 'keepViewport', 'actionOpening', 'blocks', 'directive', 'messageBlocks', 'diagram', 'validateDiagram', 'votePanel']
 const PRIVATE = ['nova-ui-client/browser.js', 'alula/src/machine.mjs', 'nova-ui-client/threads-readonly.mjs']
 
 // Runs with the install as its base URL, so bare specifiers resolve like in a real consumer.
@@ -35,17 +35,19 @@ for (const spec of ['nova-ui-client/diagram.css', 'nova-ui-client/message-blocks
   out.css[spec] = readFileSync(out.resolved[spec], 'utf8').length
 }
 const sessionApi = await import('alula/session')
-const {session, resume, sessionProfile} = sessionApi
+const {session, resume, loadSession, sessionProfile} = sessionApi
 out.session = {functions: Object.keys(sessionApi).filter(k => typeof sessionApi[k] === 'function')}
 out.session.profile = sessionProfile
 const tree = JSON.parse(readFileSync(${JSON.stringify(join(inputs, 'move.json'))}, 'utf8'))
 const run = session(tree)
 out.session.fed = run.feed('drop', 'A')
 const checkpoint = JSON.parse(JSON.stringify(run.checkpoint()))
-const restored = resume(tree, checkpoint)
+const factory = loadSession(tree)
+const restored = factory.resume(checkpoint)
 out.session.resumed = restored.snapshot()
 out.session.confirmed = restored.transition('confirm')
 out.session.fresh = run.snapshot()
+out.session.initial = factory.create().snapshot()
 // The checkpoint profile check throws Unsupported, a TypeError subclass in alula.
 out.session.rejected = (() => { try { resume(tree, {...checkpoint, profile: 'other'}); return false } catch (error) { return error instanceof TypeError } })()
 const {loadDecision} = await import('alula')
@@ -91,8 +93,10 @@ for (const name of REQUIRED_EXPORTS) {
   if (!declared.includes(name)) fail('nova-ui-client does not export ' + name)
 }
 const sess = out.session
-if (sess.profile !== 'alula/session/1' || !['session', 'resume'].every(name => sess.functions.includes(name)) ||
+if (sess.profile !== 'alula/session/1' || !['session', 'resume', 'loadSession'].every(name => sess.functions.includes(name)) ||
     sess.rejected !== true) fail('alula/session API: ' + JSON.stringify(sess))
+if (sess.initial.state !== 'Ready' || sess.initial.data.pending !== '' || sess.initial.answer !== null)
+  fail('factory has shared mutable state')
 const fed = sess.fed
 if (!fed || fed.state !== 'Waiting' || fed.data?.pending !== 'A' || fed.answer !== null)
   fail('session after drop(A): ' + JSON.stringify(fed))
