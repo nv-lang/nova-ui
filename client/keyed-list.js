@@ -4,6 +4,7 @@ import {bind} from './browser.js'
 export function keyedList(root, {key, create, mount, patch}) {
   let revision = -1
   let previous = new Map()
+  let instances = new Map()
   const readKey = value => {
     if (typeof value !== 'string' || !value) throw new TypeError('Expected a nonempty string key')
     return value
@@ -46,7 +47,7 @@ export function keyedList(root, {key, create, mount, patch}) {
       }
       cursor = node.nextElementSibling
     }
-    const instances = bind(root, mount)
+    instances = bind(root, mount)
     for (const [id, {row,node}] of next) patch(instances.get(node), row, previous.get(id)?.row)
     previous = next
     revision = nextRevision
@@ -58,5 +59,9 @@ export function keyedList(root, {key, create, mount, patch}) {
     return true
   }
 
-  return {update, get revision() { return revision }}
+  return {update, destroy(){
+    for(const instance of instances.values()) instance.destroy()
+    instances.clear()
+    previous.clear()
+  }, get revision() { return revision }}
 }

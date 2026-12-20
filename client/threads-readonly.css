@@ -1,0 +1,11 @@
+.nova-threads > [role=treeitem]:not([hidden]) {
+  display:flex; align-items:center; gap:.4rem; padding-inline-start:min(30%,calc(var(--depth)*1rem));
+}
+.nova-threads > [hidden], .nova-thread-card > [hidden] {display:none}
+.nova-threads > [aria-selected=true] {background:color-mix(in srgb,currentColor 10%,transparent)}
+.nova-threads > [role=treeitem]:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+.nova-threads > div > button:nth-child(2) {
+  flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:start;
+}
+.nova-threads > div > span,.nova-thread-card > span {font-size:.85em;overflow-wrap:anywhere}
+.nova-thread-card {display:inline-flex;align-items:center;gap:.5rem;max-width:100%;overflow-wrap:anywhere}

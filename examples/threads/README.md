@@ -47,3 +47,43 @@ HTML нет. Доступ к данным определяет переданн�
 
 Состояние и квитанции живут в памяти одного процесса. Нет аутентификации,
 переноса между проектами, архива и подключения к рабочим данным Canopus.
+
+## Подключение к Canopus только для чтения
+
+```sh
+node examples/threads/build-readonly.mjs "$ALULA_JS" /path/to/new-assets
+python examples/threads/verify_readonly.py
+```
+
+Проверено с Alula.js ac9035f6b99730279dae282312d6e395175b8bfb.
+Каталог назначения должен быть новым. Отдавайте .js и .mjs как text/javascript,
+подключите threads-readonly.css. Пример корня и шаблона в readonly.html.
+Для SSR подставляйте только разрешённые строки, экранируйте атрибуты и текст.
+
+```js
+import {mountThreads} from './threads-readonly.mjs'
+const panel = mountThreads(root, initialSnapshot, {onSelect})
+panel.update(snapshot)
+container.append(panel.renderThreadBlock({messageId, blockId, source}))
+// When leaving this source or losing the session
+panel.destroy()
+```
+
+Снимок версии 1 содержит generation, revision и threads в прямом обходе.
+У каждой строки обязательны id, parentId, projectId, title и status. У корня
+parentId равен null, у потока без проекта projectId равен null.
+Хост убирает недоступные строки, заменяет недоступного родителя на null
+и увеличивает revision при каждом изменении прав или данных. Поколение
+меняется только через destroy и новый mount. При утрате полномочий,
+ошибке валидации снимка или выходе из аккаунта хост вызывает destroy.
+onSelect(id) сообщает выбор, полномочия на открытие проверяет Canopus.
+
+| Функциональность | Роль машины Алулы | Роль адаптера и хоста |
+|---|---|---|
+| Ветка и карточка | Таблица Disclosure выбирает Show, Hide или Keep | Адаптер хранит локальное раскрытие |
+| Отзыв доступа | Нет | Хост присылает новый разрешённый снимок. Адаптер убирает строку и заменяет карточку нейтральным текстом |
+| Перемещение | Нет | В API чтения отсутствует, обработчики переноса не подключаются |
+
+Ключ messageId и blockId идентифицирует одно место сообщения в пределах
+панели. Повторная отрисовка того же ключа заменяет предыдущую карточку.
+В отличие от фикстуры с записью здесь нет встроенного списка разрешённых ID.

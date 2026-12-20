@@ -2,6 +2,7 @@ import {keyedList} from './keyed-list.js'
 
 // One preorder list keeps the same DOM owner even when a node changes parent.
 export function tree(root,{create,render,select,move,choose,disclose}) {
+  const movable=typeof move==='function' && typeof choose==='function'
   root.setAttribute('role','tree')
   let current=null
   function focusRow(el,focus=true){
@@ -45,7 +46,7 @@ export function tree(root,{create,render,select,move,choose,disclose}) {
       else el.removeAttribute('aria-expanded')
       el.setAttribute('aria-level',String(r.depth+1))
       el.style.setProperty('--depth',r.depth)
-      el.draggable=true
+      el.draggable=movable
     }
     for(const siblings of groups.values()) siblings.forEach((el,i)=>{
       el.setAttribute('aria-posinset',String(i+1))
@@ -98,7 +99,7 @@ export function tree(root,{create,render,select,move,choose,disclose}) {
     const [toggle,label,more]=el.querySelectorAll('button')
     const button=e.target.closest('button')
     if(button===label){selected=id;paint();select(id)}
-    if(button===more) choose(id,destinations(id))
+    if(movable&&button===more) choose(id,destinations(id))
     if(button===toggle){
       const action=disclose(!folded.has(id),'Toggle')
       if(action==='Hide') folded.add(id)
@@ -136,13 +137,13 @@ export function tree(root,{create,render,select,move,choose,disclose}) {
     if(target) focusRow(target)
   })
   function clear(){for(const el of root.children) delete el.dataset.drop}
-  on('dragstart',(e,el,id)=>{
+  if(movable) on('dragstart',(e,el,id)=>{
     drag={id,revision:list.revision,allowed:new Set(destinations(id).map(r=>r.id))}
     e.dataTransfer.setData('text/plain',id)
     e.dataTransfer.effectAllowed='move'
   })
-  on('dragend',()=>{drag=null;clear()})
-  for(const type of ['dragover','drop']) on(type,(e,el,id)=>{
+  if(movable) on('dragend',()=>{drag=null;clear()})
+  if(movable) for(const type of ['dragover','drop']) on(type,(e,el,id)=>{
     clear()
     if(!drag?.allowed.has(id)) return
     e.preventDefault()
@@ -156,5 +157,5 @@ export function tree(root,{create,render,select,move,choose,disclose}) {
     move(source.id,zone==='inside'?id:r.parentId,zone==='inside'?null:zone==='before'?id:next?.id??null,source.revision)
   })
   return {update,expandPath,search(text){filter=text.trim().toLowerCase();paint()},
-    get selected(){return selected},destroy(){controller.abort()}}
+    get selected(){return selected},destroy(){controller.abort();list.destroy()}}
 }
