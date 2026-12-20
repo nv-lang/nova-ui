@@ -105,6 +105,60 @@ test('a mutation of the receipt rule changes the decision', options, t => {
   assert.deepEqual(outcomes(decide), base, 'the shared tree is not changed')
 })
 
+// Перестановки строк на копии дерева с перенумерованными n. Различают итог и номер строки объяснения.
+const moved = (m, from, to) => {
+  const rows = m.states[0].rows
+  const [row] = rows.splice(from, 1)
+  rows.splice(to, 0, row)
+  rows.forEach((r, i) => { r.n = i + 1 })
+}
+const rowsOf = machine => cases.map(([input]) => machine.explain(input).row)
+
+test('every swap of the rows is caught by the outcome or by the explained row', options, t => {
+  const base = outcomes(decide)
+  const baseRows = rowsOf(decide)
+  // Current + Rejected + Same + Same + Allowed is the only Restore.
+  const at = patch => ({receipt: 'Rejected', scope: 'Current', pin: 'Same', section: 'Same', permit: 'Allowed', ...patch})
+  // Each move: name, row from and to, an example input, and what the example gives before and
+  // after: outcome, explained row, and over the 108 cases the outcomes that differ and the
+  // explained rows that differ.
+  const moves = [
+    {name: 'the scope rule below the unknown receipt', from: 0, to: 1,
+      example: at({scope: 'Replaced', receipt: 'Unknown'}), before: ['Preserve', 1], after: ['Wait', 1], outcomes: 24, rows: 60},
+    {name: 'the applied rule above the scope rule', from: 2, to: 0,
+      example: at({scope: 'Replaced', receipt: 'Applied'}), before: ['Preserve', 1], after: ['Keep', 1], outcomes: 24, rows: 72},
+    {name: 'the pin rule above the applied rule', from: 3, to: 2,
+      example: at({receipt: 'Applied', pin: 'Changed'}), before: ['Keep', 3], after: ['Preserve', 3], outcomes: 6, rows: 12},
+    {name: 'the pin rule above the scope rule', from: 3, to: 0,
+      example: at({receipt: 'Unknown', pin: 'Changed'}), before: ['Wait', 2], after: ['Preserve', 1], outcomes: 12, rows: 66},
+    {name: 'the section rule above the pin rule', from: 4, to: 3,
+      example: at({pin: 'Changed'}), before: ['Preserve', 4], after: ['Preserve', 5], outcomes: 0, rows: 6},
+    {name: 'the permit rule above the pin and section rules', from: 5, to: 3,
+      example: at({section: 'Changed', permit: 'Denied'}), before: ['Preserve', 5], after: ['Preserve', 4], outcomes: 0, rows: 7}
+  ]
+  const shown = (machine, input) => {
+    const {row, result: {name}} = machine.explain(input)
+    return [name, row]
+  }
+  for (const {name, from, to, example, before, after, outcomes: count, rows} of moves) {
+    const copy = structuredClone(tree)
+    moved(copy, from, to)
+    assert.deepEqual(copy.states[0].rows.map(row => row.n), [1, 2, 3, 4, 5, 6, 7], `${name}: rows renumbered`)
+    const other = loadDecision(copy)
+    const got = outcomes(other)
+    const changed = got.filter((n, i) => n !== base[i]).length
+    const changedRows = rowsOf(other).filter((n, i) => n !== baseRows[i]).length
+    assert.deepEqual(shown(decide, example), before, `${name}: the example before`)
+    assert.deepEqual(shown(other, example), after, `${name}: the example after`)
+    assert.equal(changed, count, `${name}: outcomes that differ`)
+    assert.equal(changedRows, rows, `${name}: explained rows that differ`)
+    // An equal outcome is not an equal explanation: the first three moves change the outcome
+    // while the explained row of the example stays, the last two keep every outcome.
+    t.diagnostic(`${name}: ${changed} outcomes and ${changedRows} explained rows differ`)
+  }
+  assert.deepEqual(outcomes(decide), base, 'the shared tree is not changed')
+})
+
 test('unknown and incomplete inputs are rejected', options, t => {
   const good = {receipt: 'Rejected', scope: 'Current', pin: 'Same', section: 'Same', permit: 'Allowed'}
   const wrong = [
