@@ -1,6 +1,7 @@
 // Preview-only bridge. The host supplies an already authorized Canopus model,
 // its projects, and a per-thread map of explicitly authorized message blocks.
 import {createView} from './native/view.js'
+import {createDaemonSettings} from './native/daemon-settings.js'
 import {createCanopusUI} from './assets/canopus-preview.mjs'
 
 const mounted = new WeakSet()
@@ -35,7 +36,7 @@ export function memoryMailbox(now = Date.now) {
   }
 }
 
-export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null} = {}) {
+export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null, daemonPort = null} = {}) {
   if (mounted.has(document)) throw Error('One preview per document')
   if (!valid(initial)) throw TypeError('Expected an authorized projection')
   const {generation} = initial
@@ -128,6 +129,12 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
         unqueue(trace,queue(trace).indexOf(item),item)
     } finally { sendingNow.delete(item) }
   }
+  let settings
+  function openDaemonSettings() {
+    if (!fixture || !daemonPort) return unavailable()
+    settings ??= createDaemonSettings(document,daemonPort)
+    settings.open()
+  }
   const handlers = {
     queued:id=>queue(id).length, queuedItems:queue,
     deliveryItems:id=>mailbox?.items(id) ?? [],
@@ -184,7 +191,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   const view = createView(document,refs,{
     actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}],
     now,handlers, onHandoff:mailbox?.onHandoff, onUncertain:mailbox?.onUncertain,
-    openSettings:unavailable, openDaemonSettings:unavailable
+    openSettings:unavailable, openDaemonSettings
   })
   document.addEventListener('click', event=>{
     const link = event.target.closest('a[href]')
@@ -199,6 +206,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   document.documentElement.setAttribute('data-booted','1')
   window.addEventListener('pagehide',event=>{
     if (!event.persisted) {
+      settings?.destroy()
       adapter.destroy()
       view.disposeEditor()
       queued.clear()

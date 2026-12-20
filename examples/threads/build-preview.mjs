@@ -21,6 +21,14 @@ for (const name of ['route','receipt','attempt','card']) {
   const moduleName = name==='card' ? 'delivery-card' : name
   writeFileSync(join(out,moduleName+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
+for (const name of ['daemon-rows','daemon-policy','daemon-example'])
+  copyFileSync(new URL('../daemons/native/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
+for (const name of ['controls','permit']) {
+  const source = new URL('../daemons/'+name+'/'+name+'.json',import.meta.url)
+  const tree = JSON.parse(readFileSync(source,'utf8'))
+  writeFileSync(join(out,'daemon-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
+await import(pathToFileURL(join(out,'daemon-example.mjs')))
 const {loadDecision} = await import(pathToFileURL(join(out,'alula/index.mjs')))
 const {default:table} = await import(pathToFileURL(join(out,'placement.mjs')))
 if (typeof loadDecision(table).explain !== 'function') throw Error('Expected Alula.js with decision explanations')
