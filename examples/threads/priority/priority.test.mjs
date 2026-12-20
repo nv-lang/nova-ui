@@ -10,7 +10,7 @@ const here = new URL('.', import.meta.url)
 const folder = fileURLToPath(here)
 const read = name => JSON.parse(readFileSync(new URL(name, here), 'utf8'))
 const tree = read('priority.json')
-const label = pair => pair.join(' < ')
+const label = pair => pair.join(' vs ')
 const pick = name => ({$variant: 'Pick', name})
 
 // Приоритет перенесён из Canopus `bcc6b5fb`, `src/web/lists.js`:
@@ -69,11 +69,13 @@ test('36 cases: a typed outcome for every pair of glyphs', options, t => {
 })
 
 test('Replace only for a strictly greater priority: the diagonal and the lower half are Keep', options, () => {
-  assert.equal(replaced.filter(row => row[1] === row[0]).length, 0)
-  assert.equal(replaced.filter(row => rank(row[1]) < rank(row[0])).length, 0)
-  for (const glyph of glyphs) assert.deepEqual(answer(glyph, glyph), pick('Keep'), glyph)
-  assert.deepEqual(answer('Error', 'Done'), pick('Keep'))
-  assert.deepEqual(answer('Done', 'Error'), pick('Replace'))
+  const decided = cases.map(([current, incoming]) => [current, incoming, answer(current, incoming).name])
+  assert.equal(decided.filter(([, , name]) => name === 'Replace').length, 15, 'the machine replaces in 15 pairs')
+  assert.deepEqual(decided.filter(([, , name]) => name === 'Replace'), replaced, 'only the strictly greater pairs')
+  assert.equal(decided.filter(([current, incoming, name]) => current === incoming && name === 'Replace').length, 0,
+    'the diagonal never replaces')
+  assert.equal(decided.filter(([current, incoming, name]) => rank(incoming) < rank(current) && name === 'Replace').length, 0,
+    'a lower incoming never replaces')
 })
 
 test('the tree is read once and later edits do not reach the decision', options, () => {
@@ -90,7 +92,7 @@ test('the tree is read once and later edits do not reach the decision', options,
 test('the decision comes from the tree, not from the interpreter', options, () => {
   // Перестановка концов: каждая строка развилки отвечает противоположным исходом.
   const swapped = structuredClone(tree)
-  ;[swapped.states[0].rows.find(r => r.else).to] = ['EndReplace']
+  swapped.states[0].rows.find(r => r.else).to = 'EndReplace'
   for (const row of swapped.states[0].rows) if (!row.else) row.to = 'EndKeep'
   const decide = loadDecision(swapped)
   assert.deepEqual(decide(input('Done', 'Error')), pick('Keep'))
