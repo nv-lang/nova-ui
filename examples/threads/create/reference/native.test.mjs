@@ -44,17 +44,27 @@ async function load({ mutations = [] } = {}) {
   return loaded;
 }
 
-test('a declaration without its closing line is refused, never cut at a bogus offset', options, async () => {
-  const list = 'export const ROUTES = Object.freeze([\n]);\n';
-  assert.equal(declaration(list + 'function next() {\n}\n', 'export const ROUTES = Object.freeze([', 'ROUTES'), list);
-  const first = 'export function normalizeRoute(value) {\n  return value;\n';
-  const refused = (source, line, label) => assert.throws(() => declaration(source, line, label), error => error.message.split('\n')[0] === `${label}: closing line not found`);
-  refused(first, 'export function normalizeRoute(value) {', 'normalizeRoute');
+test('a declaration closes only with the line of its own kind, never at a bogus offset', options, async () => {
+  const notFound = (source, line, label) => assert.throws(() => declaration(source, line, label), error => error.message.split('\n')[0] === `${label}: closing line not found`);
+  const fn = 'export function normalizeRoute(value) {\n  return value;\n';
+  const list = 'export const ROUTES = Object.freeze([\n  1,\n';
+  // No closing line at all.
+  notFound(fn, 'export function normalizeRoute(value) {', 'normalizeRoute');
   // A closing line exists, but only before the declaration.
-  refused('}\n' + first, 'export function normalizeRoute(value) {', 'normalizeRoute');
-  // An array without its terminator is not closed by a later function either.
-  refused('export const ROUTES = Object.freeze([\n  1,\n', 'export const ROUTES = Object.freeze([', 'ROUTES');
-  assert.equal(declaration(first + '}\n', 'export function normalizeRoute(value) {', 'normalizeRoute'), first + '}\n');
+  notFound('}\n' + fn, 'export function normalizeRoute(value) {', 'normalizeRoute');
+  // An array without its terminator is not closed by a later function.
+  notFound(list, 'export const ROUTES = Object.freeze([', 'ROUTES');
+  // Swapped closing lines: refused even though the right kind follows further on.
+  notFound(fn + ']);\n' + '}\n', 'export function normalizeRoute(value) {', 'normalizeRoute');
+  notFound(list + '}\n' + ']);\n', 'export const ROUTES = Object.freeze([', 'ROUTES');
+  notFound(fn + ']);\n', 'export function normalizeRoute(value) {', 'normalizeRoute');
+  notFound(list + '}\n', 'export const ROUTES = Object.freeze([', 'ROUTES');
+  // Positive: a function stops at its brace, an array at its terminator, whatever follows.
+  assert.equal(declaration(fn + '}\n', 'export function normalizeRoute(value) {', 'normalizeRoute'), fn + '}\n');
+  assert.equal(declaration(fn + '}\nconst r = Object.freeze([\n]);\n', 'export function normalizeRoute(value) {', 'normalizeRoute'), fn + '}\n');
+  assert.equal(declaration(list + ']);\nfunction next() {\n}\n', 'export const ROUTES = Object.freeze([', 'ROUTES'), list + ']);\n');
+  assert.equal(declaration(list + ']);\n', 'export const ROUTES = Object.freeze([', 'ROUTES'), list + ']);\n');
+  assert.equal(declaration("export const DEFAULT_ROUTE = 'interactive';\nexport const X = 2;\n", "export const DEFAULT_ROUTE = 'interactive';", 'DEFAULT_ROUTE'), "export const DEFAULT_ROUTE = 'interactive';");
 });
 
 const sleep = () => new Promise(resolve => setImmediate(resolve));
@@ -132,23 +142,33 @@ test('generated module is plain browser ESM and touches no shared global', optio
   a.host.replace({ sessions: { [TRACE]: draft({ agent: 'a3' }) } });
   assert.equal(b.host.model(), b.model, 'replace() of one host does not touch the other');
   a.ui.projects = [project()];
+  // As the original `finally` does: a finished checkout is cleared before it resolves.
   b.host.checkout(null);
   checkout.release(); await settle();
   assert.equal(await pendingB, SENTINEL, 'a host waiting on a checkout is not held by another host');
   assertCreated(b, noProject({ name: 'from b', agent: 'a2', daemon_id: 'local' }), { text: 'from b' });
   assert.deepEqual(a.names(), ['loadProjects'], 'A is still waiting');
   assert.equal(b.host.model().sessions[TRACE].agent, 'a2');
+  // The two hosts hold two models: neither send, replace or creation of one reaches the other.
+  assert.notEqual(a.host.model(), b.host.model());
+  assert.deepEqual(a.host.model().sessions[TRACE].agent, 'a3');
+  assert.equal(a.ui.awaiting, undefined); assert.equal(b.ui.awaiting, TRACE);
   registry.release(); await settle();
   assert.equal(await pendingA, SENTINEL);
   assertCreated(a, base({ name: 'from a', agent: 'a3', daemon_id: 'remote', environment_mode: 'worktree', project: 'proj', project_id: 'p', folder: '/w' }), { text: 'from a' });
   assert.equal(a.host.model().sessions[TRACE].agent, 'a3');
   assert.equal(b.host.model().sessions[TRACE].agent, 'a2');
+  assert.equal(a.ui.awaiting, TRACE); assert.equal(b.ui.awaiting, TRACE);
   assert.deepEqual([...Reflect.ownKeys(globalThis)].filter(key => !before.has(key)), []);
 });
 
 test('the unmutated module is generated once per run; mutants get their own copies', options, async () => {
   const first = await load(); const second = await load();
   assert.equal(first, second);
+  // An independent generation of the same tree is byte-identical to the cached one.
+  const again = createReference(canopus, scratch());
+  assert.equal(readFileSync(again, 'utf8'), first.text);
+  assert.equal((await import(pathToFileURL(again).href)).nativeHost.length, 1);
   const mutant = await load({ mutations: ['workspace_explicit_false'] });
   assert.notEqual(mutant.file, first.file);
   assert.equal(mutant.text.includes('input.workspace_explicit = false;'), true);

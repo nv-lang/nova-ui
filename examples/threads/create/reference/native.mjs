@@ -28,17 +28,22 @@ function once(source, needle, label) {
   return source.indexOf(needle);
 }
 
-/** Byte-exact top-level declaration: from its unique first line to its own closing `}` or `]);`, or to the end of a one-line statement. */
+/** Byte-exact top-level declaration: from its unique first line to the end of a one-line statement or to the closing line of the same kind (`}` or `]);`). */
 export function declaration(source, firstLine, label) {
   const start = once(source, firstLine, label);
   assert.ok(start === 0 || source[start - 1] === '\n', `${label}: first line must start a line`);
   const firstBreak = source.indexOf('\n', start);
+  const oneLine = firstBreak > start && source[firstBreak - 1] === ';';
+  if (oneLine) return source.slice(start, firstBreak);
+  // The closing line must match the opening one (`]);` closes a `[` line, `}` closes the rest). A closing
+  // line of the other kind comes first → the declaration is broken: refused even if the right one follows.
   const terminator = firstLine.endsWith('[') ? '\n]);\n' : '\n}\n';
+  const other = terminator === '\n}\n' ? '\n]);\n' : '\n}\n';
   const close = source.indexOf(terminator, start);
-  const end = firstBreak > start && source[firstBreak - 1] === ';' ? firstBreak
-    : close > start ? close + terminator.length : Infinity;
-  assert.ok(Number.isFinite(end) && end > start, `${label}: closing line not found`);
-  const text = source.slice(start, end);
+  const stray = source.indexOf(other, start);
+  assert.ok(close > start && !(stray > start && stray < close), `${label}: closing line not found`);
+  const text = source.slice(start, close + terminator.length);
+  assert.ok(text.endsWith(terminator), `${label}: declaration does not end with its closing line`);
   assert.equal((text.match(/\nfunction |\nexport function /g) || []).length, 0, `${label}: declaration is longer than one function`);
   return text;
 }
