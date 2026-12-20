@@ -127,11 +127,6 @@ export function createStore(initial) {
 
   function lookup(requestId) {
     const replay = replies.get(requestId)
-    return replay ? reply(replay.result) : null
-  }
-
-  function lookup(requestId) {
-    const replay = replies.get(requestId)
     return replay ? structuredClone(replay.result) : null
   }
 
