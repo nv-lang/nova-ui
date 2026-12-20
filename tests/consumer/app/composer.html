@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Поле сообщения</title>
+<script type="importmap"><!--importmap--></script>
+<style>
+  body { margin: 16px; font: 16px system-ui, sans-serif; color: #1c1c1c; background: #fff; }
+  #composer { max-width: 360px; }
+  #files { display: flex; gap: 12px; align-items: center; max-width: 360px; margin-top: 8px; }
+  .ui-column { border: 1px solid #bbb; border-radius: 6px; padding: 8px; }
+  .ui-textarea { display: block; box-sizing: border-box; width: 100%; font: inherit; resize: none; }
+  .ui-button { margin-inline-start: auto; }
+  #drop { flex: 1; border: 1px dashed #bbb; border-radius: 6px; padding: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Сообщение</h1>
+  <section id="composer" aria-label="Поле сообщения"><!--composer--></section>
+  <section id="files" class="ui-column" aria-label="Файлы">
+    <div id="drop">Перетащите файлы</div>
+    <button id="attach" class="ui-button" type="button">Прикрепить</button>
+  </section>
+</main>
+<script type="application/json" id="attempt"><!--attempt--></script>
+<script type="module" src="/app/composer.mjs"></script>
+</body>
+</html>

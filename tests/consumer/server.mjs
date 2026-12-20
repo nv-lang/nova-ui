@@ -16,6 +16,9 @@ const read = path => readFileSync(path, 'utf8')
 const json = value => JSON.stringify(value).replaceAll('<', '\\u003c')
 const vendor = spec => '/vendor/' + relative(join(install, 'node_modules'), require.resolve(spec)).split(sep).join('/')
 
+const importmap = () => json({imports: {
+  'alula': vendor('alula'), 'alula/session': vendor('alula/session'), 'nova-ui-client': vendor('nova-ui-client')}})
+const tree = name => JSON.parse(read(join(inputs, name)))
 // Synthetic host data for the three rows of the Nova fragment.
 const initial = {generation: 'acceptance', revision: 1, daemons: [
   {id: 'local', status: 'online', update_mode: 'hub-binary'},
@@ -26,11 +29,16 @@ const rows = read(join(inputs, 'fragment.html')).split('\n').filter(line => line
 const assets = new Map([
   ['/', ['text/html', read(join(harness, 'app/page.html'))
     .replace('<!--rows-->', () => rows.join('\n'))
-    .replace('<!--importmap-->', () => json({imports: {
-      'alula': vendor('alula'), 'nova-ui-client': vendor('nova-ui-client')}}))
-    .replace('<!--policy-->', () => json(JSON.parse(read(join(inputs, 'disclosure.json')))))
+    .replace('<!--importmap-->', importmap)
+    .replace('<!--policy-->', () => json(tree('disclosure.json')))
     .replace('<!--initial-->', () => json(initial))]],
   ['/app/app.mjs', ['text/javascript', read(join(harness, 'app/app.mjs'))]],
+  // The composer page: the built textarea fragment and one compiled Alula tree, nothing else.
+  ['/composer/', ['text/html', read(join(harness, 'app/composer.html'))
+    .replace('<!--importmap-->', importmap)
+    .replace('<!--composer-->', () => read(join(inputs, 'composer.html')).trim())
+    .replace('<!--attempt-->', () => json(tree('attempt.json')))]],
+  ['/app/composer.mjs', ['text/javascript', read(join(harness, 'app/composer.mjs'))]],
 ])
 const packages = ['alula', 'nova-ui-client'].map(name => realpathSync(join(install, 'node_modules', name)) + sep)
 

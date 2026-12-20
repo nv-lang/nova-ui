@@ -2,7 +2,8 @@
 
 Every install gets its own server, confined by the Node permission model to that install, the
 inputs and the harness copy. Each install is exercised in a fresh browser; three negative
-controls must fail by assertion, not by an import error.
+controls must fail by assertion, not by an import error. The composer page of every install is
+checked by composer_check.py: typed before attach, composition, attachments, Alula attempts.
 """
 import argparse
 import hashlib
@@ -15,6 +16,10 @@ import tarfile
 import urllib.parse
 
 from playwright.sync_api import sync_playwright
+
+from types import SimpleNamespace
+
+import composer_check
 
 ROWS = ['local', 'build-1', 'edge']
 # Key, refs name/status/details and the toggle label of every SSR row before any script runs.
@@ -272,7 +277,7 @@ def install_digests(tarballs, node_checks):
                     lines.append(f'node_modules/{name}/{rel}\0{hashlib.sha256(archive.extractfile(member).read()).hexdigest()}')
             from_tarball[name] = hashlib.sha256('\n'.join(sorted(lines)).encode()).hexdigest()
     for label, path in node_checks.items():
-        result = json.loads(Path(path).read_text())
+        result = json.loads(Path(path).read_text(encoding='utf-8'))
         check(f'I-{label}-FROM-TARBALL', result['digest'] == from_tarball, f"{result['digest']} != {from_tarball}")
     check('I-PACKAGES', set(from_tarball) == {'alula', 'nova-ui-client'}, 'unexpected package set')
 
@@ -284,7 +289,7 @@ def run(args):
     check('I-PAIRS', set(installs) == set(node_checks) == {'a', 'b'}, 'expected two matching installs and checks')
     check('I-PATHS', len({Path(path).resolve() for path in installs.values()}) == 2, 'install paths must differ')
     for label, path in node_checks.items():
-        actual = json.loads(Path(path).read_text())['install']
+        actual = json.loads(Path(path).read_text(encoding='utf-8'))['install']
         check('I-ROOT', Path(actual).resolve() == Path(installs[label]).resolve(), 'wrong report for ' + label)
     report_dir = Path(args.report)
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -311,6 +316,8 @@ def run(args):
                 app.open()
                 exercise(app)
                 app.page.screenshot(path=str(report_dir / f'{label}.png'), full_page=True)
+                composer_check.run(SimpleNamespace(App=App, check=check, VENDORS=VENDORS), browser, url, install, inputs, report_dir,
+                                  label, args.composer_controls)
                 for spec in CONTROLS:
                     control(browser, url, *spec)
                 browser.close()
@@ -332,4 +339,6 @@ if __name__ == '__main__':
     parser.add_argument('--tarballs', required=True)
     parser.add_argument('--report', required=True)
     parser.add_argument('--node', default='node')
+    parser.add_argument('--composer-controls', action='store_true',
+                        help='also run the negative controls of the composer page')
     run(parser.parse_args())
