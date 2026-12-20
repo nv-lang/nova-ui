@@ -10,6 +10,7 @@
   },
   "files": [
     "index.js",
+    "field.js",
     "composer.js",
     "choice-form.js",
     "draft-form.js",

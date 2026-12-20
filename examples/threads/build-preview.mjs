@@ -12,7 +12,7 @@ const entry = 'canopus-preview.mjs'
 copyFileSync(new URL('./'+entry,import.meta.url),join(out,entry))
 for (const name of ['session.mjs','contract.mjs'])
   copyFileSync(join(alula,'src',name),join(out,'alula',name))
-for (const name of ['composer.js','attachments.js','drafts.js','attachment-previews.js','choice-form.js','draft-form.js','combobox.js','dialog.js','reading-position.js','row-page.js'])
+for (const name of ['composer.js','attachments.js','drafts.js','attachment-previews.js','choice-form.js','draft-form.js','field.js','combobox.js','dialog.js','reading-position.js','row-page.js'])
   copyFileSync(new URL('../../client/'+name,import.meta.url),join(out,name))
 for (const name of ['editor.mjs','canopus-composer.mjs','card-store.mjs','outbox.mjs','card-mailbox.mjs'])
   copyFileSync(new URL('./composer/'+name,import.meta.url),join(out,name))

@@ -1,5 +1,6 @@
 // Portable browser entry. Application-specific adapters and compiled policies
 // are supplied by consumers; importing the package does not modify the DOM.
+export {bindField} from './field.js'
 export {bindCombobox} from './combobox.js'
 export {mergeRowPage} from './row-page.js'
 export {bindReadingPosition} from './reading-position.js'

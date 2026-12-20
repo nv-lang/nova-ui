@@ -206,6 +206,29 @@ inserted or renamed action also requires a refresh. You can add icons inside
 a bound button without refreshing. A subscription stores each callback
 once per event name. Two different closures are separate callbacks.
 
+## Single-line text and search inputs
+
+```js
+import {bindField} from 'nova-ui-client'
+
+const path = bindField(pathInput, {commit: value => readFolder(value)})
+const filter = bindField(searchInput, {change: value => filterVisibleRows(value)})
+// When removing the controls
+filter.destroy()
+path.destroy()
+```
+
+`change(value, event)` reports a completed edit. An ongoing IME composition
+keeps its intermediate values inside the input. When a `commit` callback is
+provided, a plain Enter calls it once and prevents the native submit on
+that key and its repeats. Modified Enter and the form's submit button stay
+under host control. Both callbacks are optional. Disabled, read-only and
+already cancelled events cannot invoke them.
+
+Rebinding replaces the callbacks while preserving the composition. Destroying
+an older binding leaves the new one attached. The binding never sets the
+input value, focus or selection. Cancel pending application reads separately.
+
 ## Combobox and dialog bindings
 
 ```js
