@@ -1,5 +1,10 @@
 # NovaUI
 
+The [Canopus preview](examples/threads/PREVIEW.md) combines an existing
+sidebar and a streaming conversation in one view. It uses the
+[portable browser package](client/README.md) and Alula.js decision tables.
+The test host runs on synthetic data and supports a read-only projection.
+
 NovaUI is a Nova package for server-rendered interactive screens. The
 [daemon list](examples/daemons/README.md) shows how to hydrate existing rows
 with [keyedList](client/keyed-list.js), preserve keyboard focus and discard
