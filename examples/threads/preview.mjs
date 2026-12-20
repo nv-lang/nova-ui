@@ -11,10 +11,11 @@ const initial={generation,revision:1,threads:[
   ['keyboard','sidebar','Клавиатура','idle'],['chat','workspace','Чат','idle'],['ui',null,'NovaUI','active']
 ].map(([id,parentId,title,status])=>({id,parentId,title,status}))}
 const store=createStore(initial)
-const page=read('index.html').replace('<!--rows-->',()=>read('ssr/fragment.html'))
-  .replace('<!--initial-->',JSON.stringify(initial))
+const rows=read('ssr/fragment.html')
+const page=empty=>read('index.html').replace('<!--rows-->',()=>empty?'':rows)
+  .replace('<!--initial-->',JSON.stringify(empty?{...initial,revision:0,threads:[]}:initial))
   .replace('<!--policy-->',()=>read('../daemons/policy/disclosure.json'))
-const js=new Map([['/screen.mjs',read('screen.mjs')]])
+const js=new Map([['/recovery.mjs',read('recovery.mjs')],['/screen.mjs',read('screen.mjs')]])
 for(const file of ['browser','keyed-list','tree','blocks']) js.set('/ui/'+file+'.js',read('../../client/'+file+'.js'))
 for(const mod of ['index','input','machine','condition','types','shape'])
   js.set('/alula/'+mod+'.mjs',readFileSync(join(process.env.ALULA_JS,'src',mod+'.mjs'),'utf8'))
@@ -25,10 +26,12 @@ createServer(async(req,res)=>{
     res.end(type==='application/json'?JSON.stringify(body):body)
   }
   if(req.method==='GET'){
-    if(req.url==='/preview/threads'||req.url==='/') return send(200,page,'text/html')
+    if(req.url==='/preview/threads'||req.url==='/') return send(200,page(false),'text/html')
+    if(req.url==='/preview/threads?empty') return send(200,page(true),'text/html')
     if(js.has(req.url)) return send(200,js.get(req.url),'text/javascript')
     if(req.url==='/snapshot') return send(200,store.snapshot())
     if(/^\/receipt\/[\w-]{1,128}$/.test(req.url)){
+      if(req.headers['x-generation'] && req.headers['x-generation']!==generation) return send(409,{snapshot:store.snapshot()})
       const receipt=store.lookup(req.url.slice(9))
       return receipt?send(receipt.code,receipt.body):send(404,{})
     }

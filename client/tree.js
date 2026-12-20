@@ -2,35 +2,58 @@ import {keyedList} from './keyed-list.js'
 
 // One preorder list keeps the same DOM owner even when a node changes parent.
 export function tree(root,{create,render,select,move,choose,disclose}) {
-  root.setAttribute('role','list')
+  root.setAttribute('role','tree')
+  let current=null
+  function focusRow(el,focus=true){
+    for(const n of root.children) n.tabIndex=n===el?0:-1
+    current=el?.dataset.key??null
+    if(focus) (el??root).focus({preventScroll:true})
+  }
+  root.tabIndex=-1
   let rows=[], byId=new Map(), selected=null, drag=null, filter=''
   const folded=new Set()
   const list=keyedList(root,{key:r=>r.id,create,mount(){},patch({el},row){render(el,row)}})
   const node=id=>Array.from(root.children).find(n=>n.dataset.key===id)
-  function paint(){
+  function paint(restore=root.contains(root.ownerDocument.activeElement)){
     const visible=new Set()
     for(const r of rows){
       if(filter && !r.title.toLowerCase().includes(filter)) continue
       for(let p=r;p && !visible.has(p.id);p=byId.get(p.parentId)) visible.add(p.id)
     }
-    const hidden=new Set()
+    const hidden=new Set(), groups=new Map(), branches=new Set(rows.map(r=>r.parentId))
     for(const el of root.children){
       const id=el.dataset.key, r=byId.get(id)
       el.hidden=!visible.has(id)||(!filter&&(hidden.has(r.parentId)||folded.has(r.parentId)))
       if(el.hidden) hidden.add(id)
       const [toggle,label]=el.querySelectorAll('button')
-      const branch=rows.some(x=>x.parentId===id)
+      const branch=branches.has(id) && (!filter||rows.some(x=>x.parentId===id&&visible.has(x.id)))
+      for(const button of el.querySelectorAll('button')) button.tabIndex=-1
+      if(!el.hidden){
+        if(!groups.has(r.parentId)) groups.set(r.parentId,[])
+        groups.get(r.parentId).push(el)
+      }
       toggle.disabled=!branch||!!filter
       toggle.textContent=branch?(folded.has(id)&&!filter?'▸':'▾'):'·'
       toggle.setAttribute('aria-label','Раскрытие '+r.title)
       if(branch) toggle.setAttribute('aria-expanded',String(!!filter||!folded.has(id)))
       else toggle.removeAttribute('aria-expanded')
       label.setAttribute('aria-pressed',String(id===selected))
-      el.setAttribute('role','listitem')
+      el.setAttribute('role','treeitem')
+      el.setAttribute('aria-label',r.title+(r.status?' · '+r.status:''))
+      el.setAttribute('aria-selected',String(id===selected))
+      if(branch) el.setAttribute('aria-expanded',toggle.getAttribute('aria-expanded'))
+      else el.removeAttribute('aria-expanded')
       el.setAttribute('aria-level',String(r.depth+1))
       el.style.setProperty('--depth',r.depth)
       el.draggable=true
     }
+    for(const siblings of groups.values()) siblings.forEach((el,i)=>{
+      el.setAttribute('aria-posinset',String(i+1))
+      el.setAttribute('aria-setsize',String(siblings.length))
+    })
+    let target=node(current)
+    while(target?.hidden) target=node(byId.get(target.dataset.key).parentId)
+    focusRow(target??Array.from(root.children).find(n=>!n.hidden),restore)
   }
   function update(rev,items) {
     if(!Number.isSafeInteger(rev)||rev<0) throw TypeError('Bad revision')
@@ -44,11 +67,13 @@ export function tree(root,{create,render,select,move,choose,disclose}) {
       stack.push(item.id)
     }
     const next=[...map.values()]
+    const restore=root.contains(root.ownerDocument.activeElement)
+    while(current && !map.has(current)) current=byId.get(current)?.parentId
     list.update(rev,next)
     byId=map; rows=next; drag=null
     for(const id of folded) if(!map.has(id)) folded.delete(id)
     if(!map.has(selected)) selected=null
-    paint()
+    paint(restore)
     return true
   }
   function expandPath(id){
@@ -67,7 +92,9 @@ export function tree(root,{create,render,select,move,choose,disclose}) {
       if(el?.parentElement===root) fn(e,el,el.dataset.key)
     },{signal:controller.signal})
   }
+  on('focusin',(e,el,id)=>{if(id!==current) focusRow(el,false)})
   on('click',(e,el,id)=>{
+    focusRow(el)
     const [toggle,label,more]=el.querySelectorAll('button')
     const button=e.target.closest('button')
     if(button===label){selected=id;paint();select(id)}
@@ -84,6 +111,11 @@ export function tree(root,{create,render,select,move,choose,disclose}) {
     const i=visible.indexOf(el), [toggle]=el.querySelectorAll('button')
     let target
     switch(e.key){
+      case 'Enter': case ' ':
+        if(e.target!==el) return
+        e.preventDefault()
+        el.querySelectorAll('button')[1].click()
+        return
       case 'ArrowDown': target=visible[i+1]; break
       case 'ArrowUp': target=visible[i-1]; break
       case 'Home': target=visible[0]; break
@@ -101,7 +133,7 @@ export function tree(root,{create,render,select,move,choose,disclose}) {
       default:return
     }
     e.preventDefault()
-    target?.querySelectorAll('button')[1].focus()
+    if(target) focusRow(target)
   })
   function clear(){for(const el of root.children) delete el.dataset.drop}
   on('dragstart',(e,el,id)=>{

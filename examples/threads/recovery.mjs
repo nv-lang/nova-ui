@@ -50,7 +50,7 @@ export function recovery(storage, send, lookup) {
     pending = null
   }
 
-  // The answer counts only when the server of this generation signed it.
+  // Accept only a terminal response from the original source generation.
   function confirm(answer, record) {
     if (answer === null || typeof answer !== 'object' || !codes.includes(answer.code) ||
         answer.body?.snapshot?.generation !== record.generation) {

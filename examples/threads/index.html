@@ -9,7 +9,7 @@ h1,h2,p{margin:0 0 16px}h1{font-size:22px}h2{font-size:28px}
 header{display:flex;align-items:baseline;justify-content:space-between}
 small,#note{color:#52647b}button,input,select{font:inherit;color:inherit;border:0;border-radius:8px;padding:7px 9px}
 button{cursor:pointer;background:transparent}button:hover:not(:disabled){background:#e5ebf6}
-button:focus-visible{outline:2px solid #2954de}button:disabled{cursor:default}
+[role=treeitem]:focus-visible,button:focus-visible{outline:2px solid #2954de}button:disabled{cursor:default}
 input,select{width:100%;background:#f1f4f9;margin:4px 0 16px}
 #tree{overflow:auto;max-height:65vh} [hidden]{display:none!important}
 [data-key]{border-radius:9px;margin:3px 0;padding:4px 0 4px min(48px,calc(var(--depth,0)*15px))}
@@ -29,7 +29,13 @@ dialog{width:min(90vw,400px);margin:auto}dialog::backdrop{background:#14244655}
 <main><aside><header><h1>Потоки</h1><button id="refresh">Обновить ↻</button></header>
 <button id="project" aria-expanded="true" aria-controls="tree">▾ Проект · Пилот</button>
 <input type="search" aria-label="Поиск" placeholder="Поиск потоков">
-<div id="tree"><!--rows--></div>
+<template id="sample"><div class="ui-row" data-nova="Thread">
+<button class="ui-button" data-ref="expand" data-action="expand">Раскрыть</button>
+<button class="ui-button" data-ref="select" data-action="select"></button>
+<button class="ui-button" data-ref="move" data-action="move">Переместить</button>
+<span class="ui-text" data-ref="status"></span></div></template>
+<div id="tree" aria-label="Потоки" aria-keyshortcuts="Shift+F10"><!--rows--></div>
+<button id="retry" hidden>Сверить перенос</button>
 <p id="note" role="status">Перетащите строку на другую, чтобы вложить её, или к краю, чтобы изменить порядок.</p>
 </aside><article><small>NovaUI · Тестовые данные</small><h2 id="heading">Выберите поток</h2>
 <section><small>Сообщение агента · Карточка потока</small>
