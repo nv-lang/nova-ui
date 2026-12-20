@@ -1,0 +1,36 @@
+module field
+
+import ui.{render}
+
+fn html(path str, filter str, open_caption str, folders []Folder) -> str =>
+    ui.render(picker(Picker { path, filter, open_caption, folders }))
+
+test "the picker is one root column with the path, the search, the button and three folder rows" {
+    ro out = html("/Проекты/Демо", "", "Открыть", [
+        Folder { key: "archive", name: "Архив" },
+        Folder { key: "docs", name: "Документы" },
+        Folder { key: "photos", name: "Снимки" },
+    ])
+    assert(out == "<div class=\"ui-column\" data-nova=\"FolderPicker\"><input class=\"ui-field mono\" id=\"picker-path\" data-ref=\"path\" type=\"text\" value=\"/Проекты/Демо\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Путь\"><input class=\"ui-search picker-search\" data-ref=\"filter\" type=\"search\" value=\"\" autocomplete=\"off\" aria-label=\"Поиск по папкам\"><button class=\"ui-button\" data-ref=\"go\" data-action=\"open\">Открыть</button><div class=\"ui-column\" data-ref=\"rows\"><button class=\"ui-button\" data-key=\"archive\" data-action=\"choose\">Архив</button><button class=\"ui-button\" data-key=\"docs\" data-action=\"choose\">Документы</button><button class=\"ui-button\" data-key=\"photos\" data-action=\"choose\">Снимки</button></div></div>")
+    assert(out.match_indices("data-action=\"choose\"").len() == 3)
+    assert(out.match_indices("<input").len() == 2)
+}
+
+test "folder names and values are escaped, and line breaks never reach the value" {
+    ro out = html("/a\" onfocus=\"x()\n/b\r\n", "<q>", "<b> & \"'", [
+        Folder { key: "k\"><script>", name: "</button><script>x()</script>" },
+        Folder { key: "k2", name: "Папка 🙂" },
+    ])
+    assert(out == "<div class=\"ui-column\" data-nova=\"FolderPicker\"><input class=\"ui-field mono\" id=\"picker-path\" data-ref=\"path\" type=\"text\" value=\"/a&quot; onfocus=&quot;x()/b\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Путь\"><input class=\"ui-search picker-search\" data-ref=\"filter\" type=\"search\" value=\"&lt;q&gt;\" autocomplete=\"off\" aria-label=\"Поиск по папкам\"><button class=\"ui-button\" data-ref=\"go\" data-action=\"open\">&lt;b&gt; &amp; &quot;&#39;</button><div class=\"ui-column\" data-ref=\"rows\"><button class=\"ui-button\" data-key=\"k&quot;&gt;&lt;script&gt;\" data-action=\"choose\">&lt;/button&gt;&lt;script&gt;x()&lt;/script&gt;</button><button class=\"ui-button\" data-key=\"k2\" data-action=\"choose\">Папка 🙂</button></div></div>")
+    assert(!out.contains("<script>") && !out.contains("\n") && !out.contains("\r"))
+}
+
+test "the children of the root are exactly four, in a fixed order" {
+    ro view = picker(Picker { path: "", filter: "", open_caption: "", folders: []Folder.new() })
+    ro kids = view.children()
+    assert(kids.len() == 4)
+    assert(ui.render(kids[0]).starts_with("<input class=\"ui-field mono\" id=\"picker-path\""))
+    assert(ui.render(kids[1]).starts_with("<input class=\"ui-search picker-search\""))
+    assert(ui.render(kids[2]).starts_with("<button class=\"ui-button\" data-ref=\"go\""))
+    assert(ui.render(kids[3]).starts_with("<div class=\"ui-column\" data-ref=\"rows\"></div>"))
+}

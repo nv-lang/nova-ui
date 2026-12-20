@@ -46,6 +46,8 @@ test "children returns the array passed by the caller" {
     assert(button(modifiers(), "x").children().len() == 0)
     assert(textarea(modifiers(), "x", "l", "p").children().len() == 0)
     assert(textarea(modifiers(), "\n", "", "").children().len() == 0)
+    assert(field(modifiers(), "", "", "").children().len() == 0)
+    assert(search(modifiers(), "\n", "", "").children().len() == 0)
 }
 
 test "textarea renders one row with label and placeholder, without a value attribute" {
@@ -89,4 +91,77 @@ test "textarea carries its own modifiers once" {
     m.title = Some("t")
     ro html = render(textarea(m, "", "l", ""))
     assert(html == "<textarea class=\"ui-textarea wide\" data-key=\"k\" id=\"c1\" title=\"t\" data-nova=\"Composer\" data-ref=\"input\" data-action=\"submit\" disabled aria-label=\"l\" rows=\"1\"></textarea>")
+}
+
+test "field renders a void text input with a label and a placeholder" {
+    ro html = render(field(modifiers(), "hi", "Path", "Type a path"))
+    assert(html == "<input class=\"ui-field\" type=\"text\" value=\"hi\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Path\" placeholder=\"Type a path\">")
+    // A void element: no closing pair and no child nodes.
+    assert(html.ends_with(">") && !html.contains("</") && html.match_indices("<").len() == 1)
+}
+
+test "search renders a void search input without spellcheck" {
+    ro html = render(search(modifiers(), "hi", "Query", "Find"))
+    assert(html == "<input class=\"ui-search\" type=\"search\" value=\"hi\" autocomplete=\"off\" aria-label=\"Query\" placeholder=\"Find\">")
+    assert(!html.contains("spellcheck"))
+}
+
+test "field and search keep an empty value and omit an empty label and placeholder" {
+    assert(render(field(modifiers(), "", "", "")) == "<input class=\"ui-field\" type=\"text\" value=\"\" autocomplete=\"off\" spellcheck=\"false\">")
+    assert(render(search(modifiers(), "", "", "")) == "<input class=\"ui-search\" type=\"search\" value=\"\" autocomplete=\"off\">")
+    assert(render(field(modifiers(), "v", "", "")) == "<input class=\"ui-field\" type=\"text\" value=\"v\" autocomplete=\"off\" spellcheck=\"false\">")
+}
+
+test "field and search escape the value, label and placeholder" {
+    ro specials = "<>&\"'"
+    ro html = render(field(modifiers(), "a${specials}\" onfocus=\"x()", "l${specials}\" autofocus onfocus=\"y()", "p${specials}\"><script>z()</script>"))
+    assert(html == "<input class=\"ui-field\" type=\"text\" value=\"a&lt;&gt;&amp;&quot;&#39;&quot; onfocus=&quot;x()\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"l&lt;&gt;&amp;&quot;&#39;&quot; autofocus onfocus=&quot;y()\" placeholder=\"p&lt;&gt;&amp;&quot;&#39;&quot;&gt;&lt;script&gt;z()&lt;/script&gt;\">")
+    assert(html.match_indices("<").len() == 1)
+    // No attribute boundary survives: the injected text stays inside the quotes.
+    assert(!html.contains("<script>") && !html.contains("\" autofocus") && !html.contains("\" onfocus"))
+    ro shtml = render(search(modifiers(), specials, specials, specials))
+    assert(shtml == "<input class=\"ui-search\" type=\"search\" value=\"&lt;&gt;&amp;&quot;&#39;\" autocomplete=\"off\" aria-label=\"&lt;&gt;&amp;&quot;&#39;\" placeholder=\"&lt;&gt;&amp;&quot;&#39;\">")
+}
+
+test "field and search keep Unicode, emoji and uppercase as is" {
+    ro value = "Привет МИР 👋 \u{1F916} Ünïcödé"
+    ro html = render(field(modifiers(), value, "Путь & <папки>", "Напиши «🙂»"))
+    assert(html == "<input class=\"ui-field\" type=\"text\" value=\"${value}\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Путь &amp; &lt;папки&gt;\" placeholder=\"Напиши «🙂»\">")
+    ro shtml = render(search(modifiers(), value, "Поиск", ""))
+    assert(shtml == "<input class=\"ui-search\" type=\"search\" value=\"${value}\" autocomplete=\"off\" aria-label=\"Поиск\">")
+}
+
+test "field and search drop line feeds and carriage returns from the value" {
+    // The browser strips CR and LF from a single-line input; the markup is
+    // normalised the same way.
+    for raw in ["\nfirst", "\rfirst", "\r\nfirst", "a\rb", "a\nb", "a\r\nb", "\n\r\n", "a\n", "a\r"] {
+        ro html = render(field(modifiers(), raw, "", ""))
+        assert(html == "<input class=\"ui-field\" type=\"text\" value=\"${raw.replace("\r", "").replace("\n", "")}\" autocomplete=\"off\" spellcheck=\"false\">")
+        assert(!html.contains("\r") && !html.contains("\n"))
+        ro shtml = render(search(modifiers(), raw, "", ""))
+        assert(shtml == "<input class=\"ui-search\" type=\"search\" value=\"${raw.replace("\r", "").replace("\n", "")}\" autocomplete=\"off\">")
+    }
+    // A tab is not a line break and survives.
+    assert(render(field(modifiers(), "a\tb", "", "")).contains("value=\"a\tb\""))
+}
+
+test "field and search carry their own modifiers once, before the fixed attributes" {
+    mut m = modifiers().class("mono").id("picker-path").key("k").reference("path").action("open").component("Picker")
+    m.disabled = true
+    m.title = Some("t")
+    ro html = render(field(m, "", "Path", ""))
+    assert(html == "<input class=\"ui-field mono\" data-key=\"k\" id=\"picker-path\" title=\"t\" data-nova=\"Picker\" data-ref=\"path\" data-action=\"open\" disabled type=\"text\" value=\"\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Path\">")
+    ro shtml = render(search(modifiers().class("picker-search").reference("filter"), "", "Filter", ""))
+    assert(shtml == "<input class=\"ui-search picker-search\" data-ref=\"filter\" type=\"search\" value=\"\" autocomplete=\"off\" aria-label=\"Filter\">")
+}
+
+test "rendering is read-only: a second render gives the same markup" {
+    ro v = field(modifiers().key("a"), "x", "y", "z")
+    ro first = render(v)
+    assert(render(v) == first)
+    ro sv = search(modifiers(), "\nq", "y", "z")
+    ro sfirst = render(sv)
+    assert(render(sv) == sfirst && sfirst == render(search(modifiers(), "\nq", "y", "z")))
+    mut m = modifiers().key("a")
+    assert(render(field(m, "x", "y", "z")) == first)
 }

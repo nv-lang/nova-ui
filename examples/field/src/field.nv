@@ -1,0 +1,60 @@
+// field — server-side render of a folder picker with single-line fields on
+// the real ui package.
+//
+// The module only maps the host state to a View tree. It does not read host
+// state, does not decide anything and does not compare revisions: the host
+// passes the props and receives an HTML fragment. `main` lives in the peer
+// file field_main.nv.
+module field
+
+import ui.{View, modifiers, column, field, search, button}
+
+/// One folder the host offers for choosing.
+export type Folder {
+    key str,
+    name str,
+}
+
+/// What the host knows about the picker at the moment of the render.
+export type Picker {
+    path str,
+    filter str,
+    open_caption str,
+    folders []Folder,
+}
+
+/// One root `Column` marked as the FolderPicker component: the path field,
+/// the folder search, the open button and the list of folder buttons. The
+/// children are exactly these four, in this order.
+export fn picker(p Picker) -> View =>
+    column(
+        modifiers().component("FolderPicker"),
+        [
+            field(
+                modifiers().class("mono").id("picker-path").reference("path"),
+                p.path,
+                "Путь",
+                "",
+            ),
+            search(
+                modifiers().class("picker-search").reference("filter"),
+                p.filter,
+                "Поиск по папкам",
+                "",
+            ),
+            button(modifiers().reference("go").action("open"), p.open_caption),
+            column(
+                modifiers().reference("rows"),
+                folder_buttons(p.folders),
+            ),
+        ],
+    )
+
+// One button per folder, in the order of the host list.
+fn folder_buttons(folders []Folder) -> []View {
+    consume out = []View.new()
+    for f in folders {
+        out.push(button(modifiers().key(f.key).action("choose"), f.name))
+    }
+    out
+}

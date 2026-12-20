@@ -30,14 +30,24 @@ export type TextAreaProps {
     placeholder str,
 }
 
-/// One node of the HTML tree: two containers (`Row`, `Column`) and three
-/// leaves (`Text`, `Button`, `TextArea`).
+/// Text, accessible name and hint of a single-line field. `View.Field` and
+/// `View.Search` carry them, so `render` sees everything the tag needs.
+export type FieldProps {
+    value str,
+    label str,
+    placeholder str,
+}
+
+/// One node of the HTML tree: two containers (`Row`, `Column`) and five
+/// leaves (`Text`, `Button`, `TextArea`, `Field`, `Search`).
 export type View enum
     | Row(Modifiers, []View)
     | Column(Modifiers, []View)
     | Text(Modifiers, str)
     | Button(Modifiers, str)
     | TextArea(Modifiers, TextAreaProps)
+    | Field(Modifiers, FieldProps)
+    | Search(Modifiers, FieldProps)
 
 export fn modifiers() -> Modifiers => {
     key: None,
@@ -61,6 +71,21 @@ export fn button(m Modifiers, label str) -> View => Button(m, label)
 /// state of the field on every render.
 export fn textarea(m Modifiers, value str, label str, placeholder str) -> View =>
     TextArea(m, TextAreaProps { value, label, placeholder })
+
+/// `value` is the current text of the field, `label` its accessible name
+/// (`aria-label`) and `placeholder` the hint. An empty label or placeholder
+/// is omitted from the markup, an empty value is still rendered. Carriage
+/// returns and line feeds are removed from `value` before rendering: the
+/// browser drops them from a single-line input, so the markup and the DOM
+/// value agree. The function is a plain constructor: pass the state of the
+/// field on every render.
+export fn field(m Modifiers, value str, label str, placeholder str) -> View =>
+    Field(m, FieldProps { value, label, placeholder })
+
+/// Same as `field`, rendered as `<input type="search">`. No
+/// `spellcheck` attribute is emitted: the decision is left to the browser.
+export fn search(m Modifiers, value str, label str, placeholder str) -> View =>
+    Search(m, FieldProps { value, label, placeholder })
 
 // --- mutable modifiers (fluent: return the receiver) ----------------------
 //
@@ -100,13 +125,15 @@ export fn Modifiers mut @disabled(v bool) -> @ {
     @disabled = v
 }
 
-/// Children of a container; empty for Text/Button/TextArea.
+/// Children of a container; empty for every leaf.
 export fn View @children() -> []View => match @ {
     Row(_, cs)    => cs
     Column(_, cs) => cs
     Text(_, _)    => []View.new()
     Button(_, _)  => []View.new()
     TextArea(_, _) => []View.new()
+    Field(_, _)   => []View.new()
+    Search(_, _)  => []View.new()
 }
 
 // --- rendering -------------------------------------------------------------
@@ -127,6 +154,19 @@ export fn escape_html(s str) -> str {
         } else if c == '\'' {
             out.append("&#39;")
         } else {
+            out.append(c)
+        }
+    }
+    out
+}
+
+// Carriage returns and line feeds cannot live in a single-line input: the
+// browser strips them from the parsed value. Drop them here too, so that the
+// attribute and the DOM value are the same text.
+fn single_line(s str) -> str {
+    consume out = StringBuilder.new(cap: s.byte_len())
+    for c in s {
+        if c != '\n' && c != '\r' {
             out.append(c)
         }
     }
@@ -184,18 +224,48 @@ fn StringBuilder mut @render_node(v View) -> () {
             @append(escape_html(p.value))
             @append("</textarea>")
         }
+        Field(m, p) => {
+            @render_start("input", "ui-field", m)
+            @append(" type=\"text\" value=\"")
+            @append(escape_html(single_line(p.value)))
+            @append("\" autocomplete=\"off\" spellcheck=\"false\"")
+            @render_field_props(p)
+        }
+        Search(m, p) => {
+            @render_start("input", "ui-search", m)
+            @append(" type=\"search\" value=\"")
+            @append(escape_html(single_line(p.value)))
+            @append("\" autocomplete=\"off\"")
+            @render_field_props(p)
+        }
     }
 }
 
-// `tag class="ui-x <user class>"` + the id/title/data-key attributes; the
-// user-supplied parts go through escape_html, names are fixed here.
+// The accessible name and the hint of an input. Appends the last attributes
+// and closes the start tag: the caller writes its fixed attributes first.
+fn StringBuilder mut @render_field_props(p FieldProps) -> () {
+    if !p.label.is_empty() {
+        @append(" aria-label=\"")
+        @append(escape_html(p.label))
+        @append("\"")
+    }
+    if !p.placeholder.is_empty() {
+        @append(" placeholder=\"")
+        @append(escape_html(p.placeholder))
+        @append("\"")
+    }
+    @append(">")
+}
+
+// `tag class="ui-x <user class>"` + the modifiers; the user-supplied parts go
+// through escape_html, names are fixed here.
 fn StringBuilder mut @render_open(tag str, base_class str, m Modifiers) -> () {
     @render_start(tag, base_class, m)
     @append(">")
 }
 
-// `<tag class="ui-x <user class>"` + the modifiers; the attribute list stays
-// open, so the caller can append its own fixed attributes before the `>`.
+// `<tag class="ui-x <user class>"` + the modifiers, without the closing `>`;
+// the attribute list stays open, so the caller can append its own fixed attributes before the `>`.
 fn StringBuilder mut @render_start(tag str, base_class str, m Modifiers) -> () {
     @append("<")
     @append(tag)

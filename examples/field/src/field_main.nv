@@ -1,0 +1,19 @@
+// field (peer file field_main.nv) — the entry point of the example: prints
+// the folder picker fragment. Kept apart from field.nv, because `nova test`
+// runs the program instead of the tests as long as the package has a `main`.
+module field
+
+import ui.{render}
+
+fn main() {
+    println(render(picker(Picker {
+        path: "/Проекты/Демо",
+        filter: "",
+        open_caption: "Открыть",
+        folders: [
+            Folder { key: "archive", name: "Архив" },
+            Folder { key: "docs", name: "Документы" },
+            Folder { key: "photos", name: "Снимки" },
+        ],
+    })))
+}
