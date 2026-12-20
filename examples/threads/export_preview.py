@@ -11,6 +11,7 @@ from native_preview import BASE, HERE
 from composer_preview import composer_preview
 from daemon_preview import adapt as daemon_settings
 from ask_preview import adapt as question_form
+from panel_preview import adapt as panel_forms, handlers as panel_handlers
 
 # This is a recipe for the pinned web source, not a general JS bundler.
 IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"](\.[^'"]+)['"]""")
@@ -97,7 +98,7 @@ def native_modules(web, dest):
         source = install_revocation(name, (web/name).read_text(encoding='utf-8'))
         source = source.replace("'./novaui/", "'../assets/")
         if name == 'candidate.js':
-            source = question_form(source)
+            source = panel_forms(question_form(source))
         if name == 'daemon-settings.js':
             source = daemon_settings(source)
         if name == 'delivery.js':
@@ -191,6 +192,7 @@ def export_preview(dest, bootstrap=None):
         out.mkdir()
         index(web, out)
         native_modules(web, out/'native')
+        write(out/'panel-native.mjs',panel_handlers((web/'app.js').read_text('utf-8')))
         shutil.copytree(web/'novaui', out/'assets')
         for name in ('app.css','icon.svg'):
             shutil.copyfile(web/name, out/name)
@@ -198,6 +200,7 @@ def export_preview(dest, bootstrap=None):
             shutil.copytree(web/name, out/name)
         for module in ('source-native.mjs','source-demo.mjs'):
             write(out/module,(HERE/'source'/module).read_text('utf-8'))
+        write(out/'panel-demo.mjs',(HERE/'panels'/'panel-demo.mjs').read_text('utf-8'))
         write(out/'new-chat.mjs',(HERE/'create'/'new-chat.mjs').read_text('utf-8'))
         write(out/'preview-host.mjs',(HERE/'preview-host.mjs').read_text('utf-8'))
         write(out/'bootstrap.mjs',(bootstrap or HERE/'preview-bootstrap.mjs').read_text('utf-8'))

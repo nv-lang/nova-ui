@@ -1,6 +1,7 @@
 // Preview-only bridge. The host supplies an already authorized Canopus model,
 // its projects, and a per-thread map of explicitly authorized message blocks.
 import {openSourceDemo} from './source-demo.mjs'
+import {localPanels} from './panel-demo.mjs'
 import {openNewChat} from './new-chat.mjs'
 import {createView} from './native/view.js'
 import {nextStep,reduce} from './native/state.js'
@@ -110,9 +111,13 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   let localId = 0
   const queue = id => queued.get(id) ?? []
   const allowed = id => fixture && has(id) && !source.model.sessions[id].archived
+  const panels=fixture && mailbox ? localPanels({
+    ui,read:()=>source.model,replace:model=>{source.model=model},draw,enqueue,now,allowed
+  }) : null
   function send(trace,text,images=[],urgent=false,asText=false) {
     if (!mailbox || !allowed(trace)) return unavailable()
     const session = source.model.sessions[trace]
+    if (panels && session.sideChat && !images.length) return panels.send(trace,text)
     if (session.draft) return newChat?.send(trace,{text,images,urgent,asText}) ?? false
     if (selection) return selection.send(trace,text,images,urgent,asText)
     return mailbox.submit({generation,trace,incarnation:session.incarnation ?? 'initial',
@@ -172,7 +177,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
     deliveryItems:id=>mailbox?.items(id) ?? [],
     onSend:send, onQueue:enqueue, onSendNow:sendNow,
     onUnqueueAt:(id,index)=>sendingNow.has(queue(id)[index]) ? null : unqueue(id,index),
-    onForgetDelivery:id=>mailbox?.forget?.(ui.selected,id),
+    onForgetDelivery:(id,trace=ui.selected)=>allowed(trace) && mailbox?.forget?.(trace,id),
     onRetry:(id,key)=>allowed(id) && mailbox?.retry?.(id,key) === true,
     onSelect(id) {
       if (!has(id)) return unavailable()
@@ -217,7 +222,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       queueMicrotask(()=>view.usageReceived(trace,{scope,rows:[]},now()))
       return true
     },
-    onProjectsChanged:unavailable, ...newChat?.handlers
+    onProjectsChanged:unavailable, ...newChat?.handlers, ...panels?.handlers
   }
   if (selection) {
     for (const [name,handler] of Object.entries(selection.handlers)) {
@@ -229,6 +234,9 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   mounted.add(document)
   const view = createView(document,refs,{
     actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}], ...newChat?.view,
+    panelTarget:id=>has(id)?source.model.sessions[id]:null,guardPanels:true,
+    panelScope:id=>({generation,revision:source.model.sessions[id]?.permissionRevision??0,
+      gate:allowed(id)?'Open':'Denied'}),
     answerTarget:id=>has(id)?source.model.sessions[id]:null,
     answerLabels:true,
     answerScope:session=>({generation,revision:session.permissionRevision??0,
@@ -239,6 +247,11 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   })
   document.addEventListener('click', event=>{
     const link = event.target.closest('a[href]')
+    if (link?.matches('.side-chat-recipient[href]') && ui.sidePanel && has(ui.sidePanel.id)) {
+      event.preventDefault()
+      handlers.onSelect(ui.sidePanel.id)
+      return
+    }
     if (link && link.getAttribute('href')!=='#' && !link.getAttribute('href').startsWith('#s=')) {
       event.preventDefault()
       unavailable()
@@ -283,6 +296,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
         }
         if (removed.has(ui.selected)) adapter.select(scope(),{reset:true})
         view.discardPreview(removed)
+        if (removed.has(ui.sidePanel?.id) || removed.has(ui.sidePanel?.source)) ui.sidePanel=null
       }
       ui.projects=source.projects
       if (!has(ui.selected)) {
