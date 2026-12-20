@@ -38,6 +38,14 @@ export function finishTarget(s) {
   return {stamp,subject,gate,title,options}
 }
 
+// The answer refers to the resulting version, including changes made by
+// the simulated service itself. A later snapshot is not that same result.
+export function finishSnapshot(s) {
+  const t=s?.task
+  return JSON.stringify([s?.revision,s?.route,t?.id,t?.opening,t?.number,t?.state,t?.branch,
+    t?.repository,t?.worktree,t?.fingerprint,t?.artifact,t?.job,t?.running,t?.title])
+}
+
 export function questionEvent(review) {
   const {request,target}=review
   return {request,persistent:true,questions:[{question:target.title,options:target.options.map(label=>({label}))}]}
@@ -131,7 +139,7 @@ export function finishService(policy,{journal,key,current,local,newId}) {
     const who=binding(current())
     if (!who || current().access!=='Allowed') return null
     const row=await read(who,()=>true)
-    return row?.value??null
+    return row?{...row.value,version:row.version}:null
   }
   async function ask(alive=()=>true) {
     const s=current(),who=binding(s),target=finishTarget(s)
@@ -154,7 +162,8 @@ export function finishService(policy,{journal,key,current,local,newId}) {
     const row=await read(who,alive),asked=row?.value.review
     if (asked?.state!=='Open' || request!==asked.request) return null
     const next={...row.value,review:{...asked,...advance(resume(asked),'expire')}}
-    return await journal.commit(key(who),row.version,next,()=>matches(who,alive))?next:null
+    const stale=()=>matches(who,alive) && !matchesQuestion(current(),asked)
+    return stale() && await journal.commit(key(who),row.version,next,stale)?next:null
   }
 
   async function answer(ticket,alive=()=>true,plan='Apply') {
@@ -183,7 +192,7 @@ export function finishService(policy,{journal,key,current,local,newId}) {
       plan==='Restart'?rejected('Restart'):resolve(action,at,plan)
     const final={...review,...advance(run,result.signal),reason:result.reason??null,effects:result.effects}
     const updated=result.patch?{...data,...result.patch,revision:data.revision+1}:data
-    const next={...recorded,data:updated,review:final}
+    const next={...recorded,data:updated,review:{...final,result:finishSnapshot(updated)}}
     const valid=()=>matches(who,alive) && (!result.effects.length ||
       (allowed(current(),'Answer',asked.target,selected(payload))===action &&
        resolve(action,current(),plan).signal===result.signal))

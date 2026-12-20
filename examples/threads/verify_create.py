@@ -53,7 +53,7 @@ def build(temp):
     write(root/'compare.html',html)
 
 
-def page(browser,url,width,original=False,demo=False):
+def page(browser,url,width,original=False,demo=False,*,fixture_get=None):
     p=browser.new_page(viewport={'width':width,'height':840},device_scale_factor=1,locale='ru-RU',
                        timezone_id='UTC',reduced_motion='reduce',service_workers='block')
     p.set_default_timeout(3800)
@@ -68,7 +68,10 @@ def page(browser,url,width,original=False,demo=False):
     def intercept(route):
         u=route.request.url
         if u.startswith(url) and route.request.method=='GET':
-            route.continue_()
+            if fixture_get and not demo:
+                fixture_get(route)
+            else:
+                route.continue_()
         elif not demo and u==url.partition('/preview/')[0]+'/api/stt/status':
             route.fulfill(status=503,json={'available':False})
         else:

@@ -1,6 +1,6 @@
 """Owner finish questions on the pinned view and isolated service."""
 from verify_task import (Pair, build, choose_thread, opened, page, reopen, select,
-                         shared_context, run_browser, expect, ERRORS)
+                         shared_context, run_browser, expect, ERRORS, pause_notification)
 from verify_ask import ASK, OPTION, SEND, SKIP
 
 OFFER='.task-report button:has-text("Закончить задачу")'
@@ -170,6 +170,8 @@ def two_pages(b,u,w):
     for first,outcome in [(1,'Dismissed'),(2,'MergeRequested'),(3,'Closed')]:
         context,blocked=shared_context(b,u,w)
         try:
+            # A page that missed the notification must re-read before send.
+            context.add_init_script("Object.defineProperty(window,'BroadcastChannel',{value:undefined})")
             p,q=context.new_page(),context.new_page()
             reopen(p,u)
             request=ask(p,'ready')
@@ -183,11 +185,109 @@ def two_pages(b,u,w):
             wait(p,outcome)
             q.locator(SEND).click()
             wait(q,outcome)
+            assert q.evaluate('lab.sent.every(e=>e.kind!=="question_answer")')
             assert q.evaluate('task.review.state()')==p.evaluate('task.review.state()')
             assert q.evaluate('task.source().task.state==="done"')==(first==3)
             assert not blocked,blocked
         finally:
             context.close()
+
+
+def delayed_commit(b,u,w):
+    for phase in ['Open','Closed']:
+        context,blocked=shared_context(b,u,w)
+        try:
+            p,q=context.new_page(),context.new_page()
+            reopen(p,u)
+            select(p,'ready')
+            facts=p.evaluate('task.source().task')
+            pause_notification(p,phase)
+            p.locator(OFFER).click()
+            if phase=='Open':
+                p.wait_for_function('!!window.resumeCommit')
+            else:
+                wait(p,'Open')
+            reopen(q,u)
+            select(q,'ready')
+            wait(q,'Open')
+            if phase=='Open':
+                send(q,3)
+                wait(q,'Closed')
+                p.evaluate('resumeCommit()')
+                wait(p,'Closed')
+            else:
+                pick(q,0)
+                q.evaluate("window.oldSend=document.querySelector('.ask-wrap .ask-send')")
+                send(p,3)
+                p.wait_for_function('!!window.resumeCommit')
+                # No focus change, click, reload, or release of P's notification.
+                wait(q,'Closed')
+                q.evaluate('oldSend.click()')
+                p.evaluate('resumeCommit()')
+                wait(p,'Closed')
+            winner=q if phase=='Open' else p
+            for tab in [p,q]:
+                expect(tab.locator(OPTION)).to_have_count(0)
+                expect(tab.locator(RESULT)).to_contain_text('Задача закрыта')
+                issued=tab.evaluate('lab.sent.filter(e=>e.kind==="question_answer").length')
+                assert issued==int(tab is winner)
+                tab.evaluate("t=>task.update({task:{...t,branch:'fresh',fingerprint:'new'}})",facts)
+                expect(tab.locator(RESULT)).to_contain_text('другой версии')
+                expect(tab.locator('.task-report')).not_to_contain_text('Задача закрыта')
+            assert not blocked,blocked
+        finally:
+            context.close()
+
+
+def rollback(b,u,w):
+    # Abort the actual transaction after put succeeds. A failed write cannot
+    # establish that an open question has expired or that a task is done.
+    for phase,remaining in [('Open',None),('Recorded','Open'),('Closed','Recorded')]:
+        p=opened(b,u,w)
+        select(p,'ready')
+        p.evaluate("""phase=>{
+          const proto=IDBObjectStore.prototype,put=proto.put
+          window.writes=[]
+          proto.put=function(record,key){
+            const req=put.call(this,record,key),state=record.value?.review?.state
+            if(state) writes.push(state)
+            if(state===phase) req.addEventListener('success',()=>this.transaction.abort())
+            return req
+          }
+        }""",phase)
+        p.locator(OFFER).click()
+        if phase!='Open':
+            wait(p,'Open')
+            send(p,3)
+        p.wait_for_function('task.errors.length===1')
+        assert 'abort' in p.evaluate('task.errors[0]').lower()
+        expect(p.locator(RESULT)).to_contain_text('Результат не получен')
+        expect(p.locator(CHECK)).to_have_text('Проверить состояние')
+        before=p.evaluate('[writes,lab.sent]')
+        assert before[0]==['Open','Recorded','Closed'][:1+['Open','Recorded','Closed'].index(phase)]
+        p.locator(CHECK).click()
+        expect(p.locator(RESULT).filter(has_text='Результат не получен')).to_have_count(0)
+        if remaining=='Open':
+            expect(p.locator(OPTION)).to_have_count(3)
+            expect(p.locator(CHECK)).to_have_count(0)
+        elif remaining=='Recorded':
+            expect(p.locator(OPTION)).to_have_count(0)
+            expect(p.locator(RESULT)).to_contain_text('не подтверждён')
+            expect(p.locator(OFFER)).to_be_disabled()
+        else:
+            expect(p.locator(OFFER)).to_be_enabled()
+        assert p.evaluate('task.review.state()?.state??null')==remaining
+        assert p.evaluate('[writes,lab.sent]')==before
+        assert p.evaluate('task.source().task.state')=='ready'
+        assert len(p.evaluate('task.errors'))==1
+        reopen(p,u)
+        select(p,'ready')
+        if remaining:
+            wait(p,remaining)
+        else:
+            expect(p.locator(OFFER)).to_be_enabled()
+        assert not p.evaluate('lab.sent.some(e=>e.kind==="question_answer")')
+        p.close()
 
 
 def exported(b,u,w):
@@ -218,12 +318,12 @@ def run(b,u):
     for w in [1280,1024,390]:
         for trace in ['ready','early']:
             steps+=parity(b,u,w,trace)
-        for check in [effects,changed,authority,interrupted,two_pages,exported]:
+        for check in [effects,changed,authority,interrupted,two_pages,delayed_commit,rollback,exported]:
             check(b,u,w)
             assert not ERRORS,ERRORS
             groups+=1
             print(w,check.__name__,'OK')
-    assert (steps,groups)==(30,18)
+    assert (steps,groups)==(30,24)
     print('PASS',steps,'finish comparisons and',groups,'guarded scenarios')
 
 

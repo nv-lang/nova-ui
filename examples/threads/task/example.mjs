@@ -166,8 +166,24 @@ export async function taskExample({createView,automatic=false,reference,taskHost
       if (automatic) queueMicrotask(()=>finish(index).catch(report))
       return true
     }
+    // Notify other tabs under the write lock. Their read will observe the
+    // committed row or the previous one on abort. The message carries no data.
+    const channel=guarded && typeof BroadcastChannel==='function'
+      ?new BroadcastChannel('example-finish:'+name):null
+    const questions=channel?{
+      read:journal.read,
+      commit:(key,version,value,valid)=>journal.commit(key,version,value,()=>{
+        if (!valid()) return false
+        channel.postMessage('inspect')
+        return true
+      })
+    }:journal
     const review=guarded?finishControls({source,log,now,feed,session,draw,paint,report,newId:freshId,
-      service:openFinish({journal,key:sourceKey,local:trace=>values.get(trace),current:source,newId:freshId})}):null
+      service:openFinish({journal:questions,key:sourceKey,local:trace=>values.get(trace),current:source,newId:freshId})}):null
+    if (channel) channel.onmessage=()=>review.reconcile()
+    const refresh=()=>{if (!document.hidden) void review?.reconcile()}
+    addEventListener('focus',refresh)
+    document.addEventListener('visibilitychange',refresh)
     function sync() {
       if (original) { original.show(session());return }
       const s=source()
@@ -204,7 +220,13 @@ export async function taskExample({createView,automatic=false,reference,taskHost
       if (hidden) return {...next,route:'interactive',routeState:null,indexTaskNumber:'',taskDetails:undefined,pendingQuestion:null}
       return next
     }
-    addEventListener('pagehide',()=>{run?.retire();journal?.close()},{once:true})
+    addEventListener('pagehide',()=>{
+      removeEventListener('focus',refresh)
+      document.removeEventListener('visibilitychange',refresh)
+      channel?.close()
+      run?.retire()
+      journal?.close()
+    },{once:true})
     const answer=review?.answer??{answerTarget:trace=>session()?.id===trace?session():null,
       answerScope:()=>({generation:String(meta.opening),gate:'Open'})}
     return {sync,controls,project,review,answer,handlers:original?.handlers,source,update,showCard,commands,effects,finish,errors,

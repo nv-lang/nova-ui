@@ -18,8 +18,17 @@ NUMBER='button.task-no'
 TITLE='Проверить список файлов и сохранить выбранную ветку.'
 
 
+# Immutable module bytes from this exact fixture build, shared only by
+# the synthetic race tests. Parity and exported pages go through HTTP.
+_modules={}
+
+
 def build(root):
     build_rail(root)
+    _modules.clear()
+    for file in (root/'assets').rglob('*'):
+        if file.suffix in ('.js','.mjs') and file.is_file():
+            _modules[file.relative_to(root).as_posix()]=file.read_bytes()
     out=root/'task-reference'
     out.mkdir()
     subprocess.run(['node','--input-type=module','-e',
@@ -87,8 +96,20 @@ def parity(b,u,width,protected=True):
         step('write',click(SAVE),lambda s:s['calls'][-1][0]=='task_draft_save')
     return pair.finish()
 
+def fixture_get(url):
+    def serve(route):
+        request=route.request
+        if request.url.startswith(url) and request.method=='GET' and request.resource_type=='script':
+            data=_modules.get(request.url[len(url):])
+            if data is not None:
+                route.fulfill(content_type='text/javascript',body=data)
+                return
+        route.continue_()
+    return serve
+
+
 def opened(b,u,width):
-    p=page(b,u,width,'guarded')
+    p=page(b,u,width,'guarded',fixture_get=fixture_get(u))
     expect(p.locator(EDITOR)).to_have_value(TITLE)
     expect(p.locator(START)).to_be_enabled()
     return p
@@ -447,9 +468,10 @@ def shared_context(b,u,width):
     context.set_default_timeout(4000)
     context.on('weberror',lambda event:ERRORS.append(str(event.error)))
     blocked=[]
+    serve=fixture_get(u)
     def route(r):
         if r.request.url.startswith(u) and r.request.method=='GET':
-            r.continue_()
+            serve(r)
         else:
             blocked.append(r.request.url)
             r.abort()
@@ -490,7 +512,7 @@ def pause_notification(p,phase):
       const proto=IDBObjectStore.prototype,original=proto.put
       proto.put=function(record,key){
         const request=original.call(this,record,key)
-        if (record.value?.checkpoint?.state===phase) {
+        if ((record.value?.checkpoint??record.value?.review?.checkpoint)?.state===phase) {
           proto.put=original
           const tx=request.transaction,notify=tx.oncomplete
           tx.oncomplete=e=>{window.resumeCommit=()=>notify.call(tx,e)}

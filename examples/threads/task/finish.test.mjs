@@ -46,6 +46,18 @@ test('the finish offer is distinct from the three ready and four early answer op
   assert.equal(finishTarget(d.facts).title,'Как завершить задачу 038 «Ревью»? Цель слияния: ветка эпика topic/epic.')
 })
 
+test('only a changed offer can be expired, and only by its current owner',jsOnly,async()=>{
+  const d=desk(),{review}=await d.ask(),request=review.request
+  assert.equal(await d.expire(request),null)
+  assert.equal((await d.inspect()).version,1)
+  d.facts.task.branch='changed'
+  assert.equal(await d.expire('another'),null)
+  assert.equal(await d.expire(request,()=>false),null)
+  assert.equal((await d.expire(request)).review.state,'Expired')
+  assert.equal(await d.expire(request),null)
+  assert.deepEqual(d.journal.saved,['Open','Expired'])
+})
+
 test('closed, busy, unknown, stale and incomplete targets cannot open a finish question',jsOnly,async()=>{
   for (const patch of [{access:'Unknown'},{access:'Denied'},{idle:0},{idle:false},{archived:true},{accepts:false},
     {queued:true},{detailsBlocked:true},{trace:''},{revision:0},{project:''},{registration:''}]) {

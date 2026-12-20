@@ -1,5 +1,5 @@
 import {binding,sameBinding} from './command.mjs'
-import {finishSubject,finishTarget,questionEvent} from './finish.mjs'
+import {finishSubject,finishSnapshot,finishTarget,questionEvent} from './finish.mjs'
 
 const unknown='Ответ записан. Результат действия пока не подтверждён.'
 const outcome={
@@ -23,6 +23,7 @@ const reasons={
 
 export function finishControls({service,source,session,feed,log,now,newId,draw,paint,report}) {
   let owner,review,busy=false,sequence=0,plan='Apply',failed=false
+  let seen=-1,refreshing=0,again=false
   const answers=new Map()
   const live=()=>sameBinding(owner,source()) && source().access==='Allowed'
   const stamp=()=>live()?finishTarget(source())?.stamp:null
@@ -38,7 +39,8 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
     return {...s,messages,pendingQuestion:pending?s.pendingQuestion:null}
   }
   function publish(value,ticket) {
-    if (!value || !live()) return
+    if (!value || !live() || value.version<seen) return
+    seen=value.version
     const trace=owner.trace
     if (value.data.revision>source().revision) paint(trace,value.data)
     review=value.review
@@ -49,7 +51,7 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
         feed(trace,'question_answer',ticket.payload)
       } else feed(trace,'question_resolved',{request:prior})
     }
-    if (open()) feed(trace,'question_request',questionEvent(review))
+    if (open() && prior!==review.request) feed(trace,'question_request',questionEvent(review))
   }
 
   async function perform(operation,ticket) {
@@ -61,9 +63,11 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
     draw()
     try {
       if (!valid()) return false
-      const value=await operation(valid)
+      const value=operation?await operation(valid):null
       if (!valid()) return null
-      const latest=value??await service.inspect()
+      // An IDB completion notification can arrive after another page has
+      // already answered. Do not display the original write as current.
+      const latest=await service.inspect()
       if (!valid()) return null
       publish(latest,ticket)
       return ticket && value?.review?.answerId===ticket.attempt?{ticket,signal:'accept'}:null
@@ -77,6 +81,37 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
       if (generation===sequence) {
         busy=false
         draw()
+        if (again) void reconcile()
+      }
+    }
+  }
+  // A nudge is not a receipt. Reads may overlap or be delayed, and a new
+  // opening may already own the page when an old read returns.
+  async function reconcile() {
+    if (!live() || !source().task?.fingerprint) return
+    if (busy || refreshing===sequence) { again=true;return }
+    const generation=sequence
+    refreshing=generation
+    again=false
+    try {
+      const latest=await service.inspect()
+      if (generation!==sequence || !live()) return
+      if (busy) { again=true;return }
+      if (latest && latest.version>seen) {
+        failed=false
+        publish(latest)
+        draw()
+      }
+    } catch (error) {
+      if (generation===sequence && live()) {
+        failed=true
+        report(error)
+        draw()
+      }
+    } finally {
+      if (generation===sequence) {
+        refreshing=0
+        if (again && !busy) void reconcile()
       }
     }
   }
@@ -84,9 +119,10 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
     owner=binding(source())
     review=null
     sequence++
-    busy=failed=false
+    seen=-1
+    busy=failed=again=false
     plan='Apply'
-    if (live() && source().task?.fingerprint) return perform(()=>service.inspect())
+    if (live() && source().task?.fingerprint) return perform()
   }
   function wire(kind,input,id=newId()) {
     log({id,kind,input,trace:owner.trace,step:session().lastStep+1,time:now()})
@@ -105,10 +141,12 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
   }
   function notice(doc) {
     if (!live()) return []
-    const stale=review?.state==='Open' && !open()
+    const stale=!failed && review?.state==='Open' && !service.matchesQuestion(source(),review)
     if (!stale && !failed && review && review.target.subject!==finishSubject(source())) return []
+    const outdated=review?.result && review.result!==finishSnapshot(source())
     const text=failed?'Результат не получен. Проверьте состояние.':
-      stale?reasons.Changed:reasons[review?.reason]??outcome[review?.state]
+      stale?reasons.Changed:outdated?'Предыдущий ответ относится к другой версии задачи.':
+      reasons[review?.reason]??outcome[review?.state]
     if (!text) return []
     const p=doc.createElement('p')
     p.className='finish-result'
@@ -123,7 +161,7 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
       const captured=key()
       retry.addEventListener('click',()=>{
         if (busy || !live() || captured!==key() || !retry.isConnected) return
-        perform(valid=>stale?service.expire(review.request,valid):service.inspect())
+        perform(stale?valid=>service.expire(review.request,valid):null)
       })
       return [p,retry]
     }
@@ -137,14 +175,17 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
         return false
       const mode=plan
       plan='Apply'
-      return perform(valid=>{
+      return perform(async valid=>{
         if (!current()) return null
+        const prior=await service.inspect()
+        if (!valid() || !current() || prior?.review?.request!==ticket.payload.request ||
+            !service.matchesQuestion(source(),prior.review)) return null
         wire('question_answer',ticket.payload,ticket.attempt)
         return service.answer(ticket,()=>valid() && current(),mode)
       },ticket)
     }
   }
-  return Object.freeze({activate,signature,attach,notice,answer,project,
+  return Object.freeze({activate,reconcile,signature,attach,notice,answer,project,
     state:()=>live()?structuredClone(review):null,setPlan:value=>{plan=value},
-    refresh:()=>perform(()=>service.inspect())})
+    refresh:()=>perform()})
 }
