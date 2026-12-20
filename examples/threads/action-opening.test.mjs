@@ -39,3 +39,20 @@ test('a hidden control stays inert after restoration, malformed revisions fail c
     assert.throws(open,TypeError)
   }
 })
+
+test('re-check the entire target set between synchronous steps',()=>{
+  for(const update of [{generation:'other'},{revision:1},
+    {facts:(_action,id)=>id==='third'?null:{lifecycle:'Live',capability:'Allowed'}}]){
+    const {data,open}=setup()
+    const ticket=open()
+    let writes=0
+    assert.equal(ticket.invoke((_,ready)=>{
+      writes++
+      assert.equal(ready(),true)
+      Object.assign(data,update)
+      if(ready()) writes++
+    },['second','third']),true)
+    assert.equal(writes,1)
+    assert.equal(ticket.invoke(assert.fail),false)
+  }
+})

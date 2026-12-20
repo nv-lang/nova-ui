@@ -18,17 +18,20 @@ export function actionOpening(read, decide, action, id) {
     return decide({action, lifecycle:facts.lifecycle, capability:facts.capability, target})
   }
   const display = verdict(initial, id)
-  function allowed(related = []) {
-    if (used || display !== 'Show') return false
+  function valid(related) {
+    if (display !== 'Show') return false
     const snapshot = current()
     return [id,...related].every(key => verdict(snapshot,key) === 'Show')
   }
+  const allowed = (related = []) => !used && valid(related)
   return Object.freeze({
     display, allowed,
     invoke(fn,related = []) {
       if (!allowed(related)) return false
       used = true
-      fn({id,action,generation,revision})
+      // One command may have several synchronous steps. Re-read before each
+      // subsequent step without making the original opening usable again.
+      fn({id,action,generation,revision}, () => valid(related))
       return true
     }
   })

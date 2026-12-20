@@ -26,5 +26,10 @@ export function threadActions(read, denied){
     }
     return node
   }
-  return {open,control,reject:denied}
+  // A project is not a thread. Resolve it in the latest authorized projection,
+  // including the empty ID for the native "no project" destination.
+  function project(id){
+    return typeof id==='string' && read().project?.(id)===true
+  }
+  return {open,control,project,reject:denied}
 }

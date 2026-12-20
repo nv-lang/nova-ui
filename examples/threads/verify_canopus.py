@@ -17,8 +17,12 @@ class AssetServer(ThreadingHTTPServer):
     # Concurrent ES module imports can exceed the default five waiting connections.
     request_queue_size = 128
 
+    # Keep module fetches on a small reusable pool of loopback connections.
+    daemon_threads = True
+
 
 class Assets(SimpleHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript',
                       '.mjs': 'text/javascript', '.css': 'text/css'}
 

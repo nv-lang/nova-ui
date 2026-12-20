@@ -12,7 +12,10 @@ ERRORS = []
 FACTS = """
   let revision=1
   const policy=new Map()
-  const read=()=>({generation:'fixture',revision,facts(action,id){
+  let generation='fixture'
+  const read=()=>({generation,revision,
+    project:id=>(id===''||ui.projects.some(p=>p.id===id)) && (policy.get('project:'+id)??'Allowed')==='Allowed',
+    facts(action,id){
     const s=model.sessions[id]
     if(!s) return null
     return {lifecycle:s.archived?'Archived':'Live',capability:policy.get(action+':'+id)??'Allowed'}
@@ -56,14 +59,15 @@ ROW = '.session-item[data-thread-menu-id="{}"]'
 MENU = '.session-menu'
 
 
-def mount(browser,url,width,file):
+def mount(browser,url,width,file,fixture=FIXTURE):
     p=browser.new_page(viewport={'width':width,'height':800},device_scale_factor=1,
                        locale='ru-RU',timezone_id='UTC',reduced_motion='reduce')
     p.set_default_timeout(4500)
     p.on('pageerror',lambda err: ERRORS.append(str(err)))
+    p.on('requestfailed',lambda req: print('Failed request',req.url,req.failure))
     p.goto(url)
     p.add_style_tag(content='*,*::before,*::after{animation:none!important;transition:none!important}')
-    p.evaluate(FIXTURE,file)
+    p.evaluate(fixture,file)
     return p
 
 
