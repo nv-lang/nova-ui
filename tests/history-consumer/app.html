@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лента реплик — внешний потребитель</title>
+<script type="importmap">
+{"imports":{"nova-ui-client":"/pkg/nova-ui-client/index.js","alula/session":"/pkg/alula/src/session.mjs","alula/contract":"/pkg/alula/src/contract.mjs"}}
+</script>
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<h1>Лента реплик</h1>
+<p class="lead">Можно читать историю и писать ответ одновременно. Отправку и приём подтверждения проверяет машина ReplicaDelivery.</p>
+
+<section class="panel" id="history-panel" aria-labelledby="history-title">
+  <h2 id="history-title">История</h2>
+  <p id="history-note" role="status">История ещё не запрошена.</p>
+  <div id="port" tabindex="0" aria-label="Прокрутка истории">
+    <ol id="history">
+      <li class="note" id="welcome">Это лента реплик. Сервер отдаёт её страницами. У каждой записи есть постоянный идентификатор и редакцию.</li>
+      <li class="note">Без JavaScript лента остаётся статичной. Подключите скрипты, чтобы загрузить историю и отправить ответ.</li>
+    </ol>
+  </div>
+  <button id="retry" hidden>Повторить загрузку истории</button>
+</section>
+
+<section class="panel" id="reply-panel" aria-labelledby="reply-title">
+  <h2 id="reply-title">Ответить</h2>
+  <label for="text">Ваша реплика</label>
+  <textarea id="text" rows="3" placeholder="Напишите реплику и приложите картинку"></textarea>
+  <div class="controls">
+    <button id="attach" type="button">Приложить картинку</button>
+    <output id="file-name" for="attach">Файл не выбран</output>
+    <button id="send" type="button">Отправить</button>
+  </div>
+  <p id="status" data-state="none" role="status">Скрипты не подключены.</p>
+  <ul id="outbox" aria-label="Отправленная реплика"></ul>
+  <ol id="journal" aria-label="Журнал решений машины"></ol>
+</section>
+</body>
+</html>
