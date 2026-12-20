@@ -7,6 +7,8 @@ import {taskController} from './controller.mjs'
 import permit from './permit.mjs'
 import evidence from './evidence.mjs'
 import attempt from './attempt.mjs'
+import choice from './choice.mjs'
+import question from './question.mjs'
 
-const rules=taskPolicies(policies({loadDecision,loadSession,assertContract}),{permit,evidence,attempt})
+const rules=taskPolicies(policies({loadDecision,loadSession,assertContract}),{permit,evidence,attempt,choice,question})
 export const openTask=ports=>taskController(rules,ports)

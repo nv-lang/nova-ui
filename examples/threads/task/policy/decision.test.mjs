@@ -32,6 +32,18 @@ function expectedEvidence({owner,access,target,intent,proof,observation}) {
   return outcomes[proof]??['Check',10]
 }
 
+function expectedChoice({owner,access,target,stage,gate,choice}) {
+  if (owner!=='Current') return ['Drop',1]
+  if (access!=='Allowed') return access==='Denied'?['Purge',2]:['Block',3]
+  if (target!=='Same') return ['Refresh',4]
+  if (gate==='Unavailable') return ['Reject',5]
+  if (stage==='Offer') return choice==='None'?['Ask',6]:['Reject',7]
+  const menu={Skip:['Dismiss',8],Keep:['Dismiss',9],Merge:['MergeTask',10]}
+  if (gate==='Ready') menu.Close=['CloseTask',11]
+  else Object.assign(menu,{Fast:['FastRoute',12],Full:['FullRoute',13]})
+  return menu[choice]??['Reject',14]
+}
+
 const common={owner:['Current','Replaced','Closed'],access:['Allowed','Denied','Unknown'],
   target:['Same','Changed','Unproved']}
 const intent=['Save','Start','Leave','Close']
@@ -42,6 +54,12 @@ const tables={
     count:5832,share:{Drop:3888,Purge:648,Block:648,Refresh:432,Check:72,Wait:72,Cancel:24,
       Invalid:38,Confirm:4,Save:3,Start:1,Leave:1,Close:1},
     swaps:[[4,5,144],[8,12,12],[12,14,5],[14,16,2]]},
+  choice:{machine:'FinishChoice',variant:'FinishAction',rows:14,expected:expectedChoice,
+    vocab:{...common,stage:['Offer','Answer'],gate:['Ready','Early','Unavailable'],
+      choice:['None','Skip','Keep','Merge','Close','Fast','Full','Invalid']},
+    count:1296,share:{Drop:864,Purge:144,Block:144,Refresh:96,Reject:37,Ask:2,Dismiss:4,
+      MergeTask:2,CloseTask:1,FastRoute:1,FullRoute:1},
+    swaps:[[4,5,18],[8,10,3],[9,12,3],[10,11,2]]},
   evidence:{machine:'TaskEvidence',variant:'TaskFinding',rows:13,expected:expectedEvidence,
     vocab:{...common,intent,proof:['Absent','Delivery','Committed','Rejected','Queued','Conflict'],
       observation:['Matches','Other','Unknown']},
@@ -82,6 +100,12 @@ for (const [key,{machine,variant,rows,expected,vocab,count,share,swaps}] of Obje
         assert.equal(name,c.intent)
         if (c.basis!=='Edited') assert.equal(c.consent,'Yes')
       }
+      if (['CloseTask','MergeTask','FastRoute','FullRoute'].includes(name)) {
+        assert.deepEqual([c.owner,c.access,c.target,c.stage],['Current','Allowed','Same','Answer'])
+        assert.equal(c.choice,name.replace(/Task|Route/,''))
+        assert.notEqual(c.gate,'Unavailable')
+        if (name!=='MergeTask') assert.equal(c.gate,name==='CloseTask'?'Ready':'Early')
+      }
       if (name==='Started') assert.deepEqual([c.intent,c.proof],['Start','Delivery'])
       if (name==='Complete') {
         assert.notEqual(c.intent,'Start')
@@ -120,9 +144,10 @@ for (const [key,{machine,variant,rows,expected,vocab,count,share,swaps}] of Obje
 
   test(machine+' native compile, matrix and separate end and answer controls',cliOnly,t=>{
     const wrong=matrix(t,'../task/policy/'+key,cases.map(c=>decisionCase(c,types,variant,expected(c)[0])))
-    const index=cases.findIndex(c=>expected(c)[0]===(key==='permit'?'Start':'Started'))
+    const effect={choice:'CloseTask',permit:'Start',evidence:'Started'}[key]
+    const index=cases.findIndex(c=>expected(c)[0]===effect)
     const state=wrong(index,steps=>{steps[0].expect.state='EndDrop'})
-    assert.match(state,/state: expected EndDrop, got EndStart/)
+    assert.match(state,new RegExp('state: expected EndDrop, got End'+effect+'\\b'))
     assert.doesNotMatch(state,/outcome:/)
     const answer=wrong(index,steps=>{
       steps[0].expect.outcome='answer:'+JSON.stringify({$variant:variant,name:'Drop'})

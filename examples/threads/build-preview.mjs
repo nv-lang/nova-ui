@@ -68,7 +68,7 @@ for (const [folder,name] of [['policy','read'],['permit','permit'],['setup','set
 mkdirSync(join(out,'task'))
 for (const name of ['contracts','controller','journal','command','controls','service','canopus-task'])
   copyFileSync(new URL('./task/'+name+'.mjs',import.meta.url),join(out,'task',name+'.mjs'))
-for (const name of ['permit','attempt','evidence']) {
+for (const name of ['permit','attempt','evidence','choice','question']) {
   const tree = JSON.parse(readFileSync(new URL('./task/policy/'+name+'.json',import.meta.url),'utf8'))
   writeFileSync(join(out,'task',name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
