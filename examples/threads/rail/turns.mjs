@@ -60,40 +60,34 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
     max=0
   }
 
-  // Only file identity and inclusive intervals survive a disconnect. Merge
-  // repeated claims so a replay cannot grow the list of disputed intervals.
-  function withhold({event,file}) {
-    let {from_line:lo,to_line:hi}=event.input.raw_ref
-    if (!file || !lo) return
-    if (!hi) hi=lo
-    const ranges=[]
-    for (const [start,end] of disputed.get(file)??[]) {
-      if (start>hi || end<lo) ranges.push([start,end])
-      else {
-        lo=Math.min(lo,start)
-        hi=Math.max(hi,end)
-      }
+  // Spans are inclusive. A conflicting record implicates the whole span of
+  // every intersecting claim, even one that arrived before the disputed end.
+  // Work on interval components so the order of delivery cannot change this.
+  function reconcile(file,extra) {
+    if (!file) return
+    const claims=[]
+    function add(event,blocked) {
+      const {turn,raw_ref:{from_line:lo,to_line:hi}}=event.input
+      if (lo) claims.push({turn,lo,hi:hi||lo,blocked})
     }
-    ranges.push([lo,hi])
-    disputed.set(file,ranges)
-  }
+    for (const item of turns.values()) if (item.file===file) add(item.event,item.conflict)
+    if (extra) add(extra,true)
 
-  // Two turns in the same file must be strictly ordered. Compare the full
-  // attested boundaries, not just the 200 lines currently visible. A conflict
-  // stays with both records even if one is later evicted or repeated.
-  function checkNeighbours(n) {
-    const item=turns.get(n)
-    const start=item.event.input.raw_ref.from_line
-    if (!item.file || !start) return
-    for (const [number,other] of turns) {
-      const from=other.event.input.raw_ref.from_line
-      if (number===n || other.file!==item.file || !from) continue
-      const ordered=n<number ? (item.end || start)<from : (other.end || from)<start
-      if (!ordered) {
-        withhold(item)
-        withhold(other)
-      }
+    // Wrong order can be ambiguous even when the numeric ranges are disjoint.
+    for (const a of claims) for (const b of claims)
+      if (a.turn<b.turn && a.hi>=b.lo) a.blocked=b.blocked=true
+
+    const spans=[...(disputed.get(file)??[]),...claims].sort((a,b)=>a.lo-b.lo)
+    const components=[]
+    for (const {lo,hi,blocked} of spans) {
+      const last=components.at(-1)
+      if (last && lo<=last.hi) {
+        last.hi=Math.max(last.hi,hi)
+        last.blocked ||= blocked
+      } else components.push({lo,hi,blocked})
     }
+    const kept=components.filter(c=>c.blocked)
+    if (kept.length) disputed.set(file,kept)
   }
 
   function accept(event,file,alive) {
@@ -113,10 +107,8 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
     if (result==='Check') {
       if (previous) {
         previous.conflict=true
-        withhold(previous)
-        // The original record stays intact. A second plausible end may
-        // nevertheless invalidate a different turn that starts inside it.
-        if (good) withhold({event,file})
+        if (good && file!==previous.file) reconcile(file,event)
+        reconcile(previous.file,good && previous.file===file?event:null)
       }
     } else {
       max=Math.max(max,n)
@@ -126,7 +118,7 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
         turns.delete(turn)
         pages.delete(turn)
       }
-      checkNeighbours(n)
+      reconcile(file)
     }
     // Both a new request and a competing seal can invalidate another page.
     for (const [turn,page] of pages) if (!sameRange(turn,page)) pages.delete(turn)
@@ -149,7 +141,7 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
       }
     }
     const to=Math.min(last||Infinity,from+span-1)
-    if (disputed.get(item.file)?.some(([lo,hi])=>lo<=(last||to) && from<=hi)) return null
+    if (disputed.get(item.file)?.some(({lo,hi})=>lo<=(last||to) && from<=hi)) return null
     return {from,to}
   }
 

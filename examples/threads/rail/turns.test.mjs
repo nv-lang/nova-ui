@@ -418,3 +418,35 @@ test('retained ambiguity is scoped to the actual file and intersects the entire 
   f.emit(turn(3,{from:500,to:515}))
   assert.equal(f.available(3),true)
 })
+
+function* orders(rest) {
+  if (!rest.length) yield []
+  for (const key of rest) for (const suffix of orders(rest.filter(k=>k!==key))) yield [key,...suffix]
+}
+
+test('quarantine covers entire intersecting claims and is independent of the insertion order',jsOnly,()=>{
+  const spans={S:[1,2,7],L:[1,2,11],N:[2,8,15],T:[3,14,23],U:[4,22,27]}
+  for (const [letters,limit] of [['SLN',15],['SLNTU',27]]) {
+    let count=0
+    for (const order of orders([...letters])) {
+      count++
+      const f=fixture()
+      for (const key of order) {
+        const [n,from,to]=spans[key]
+        f.emit(turn(n,{from,to}))
+      }
+      for (const n of [2,3]) {
+        for (const from of [12,limit]) {
+          f.reconnect()
+          f.emit(turn(n,{from,to:limit}))
+          assert.equal(f.available(n),false,order.join('')+' turn '+n+' from '+from)
+          assert.equal(f.page(n),null)
+        }
+      }
+      f.reconnect()
+      f.emit(turn(7,{from:limit+1,to:limit+9}))
+      assert.equal(f.available(7),true,order.join('')+' adjacent')
+    }
+    assert.equal(count,letters==='SLN'?6:120)
+  }
+})
