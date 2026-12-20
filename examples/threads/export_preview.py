@@ -12,6 +12,7 @@ from composer_preview import composer_preview
 from daemon_preview import adapt as daemon_settings
 from ask_preview import adapt as question_form
 from queue_preview import adapt as queue_form
+from history_preview import adapt as history_form
 from panel_preview import adapt as panel_forms, handlers as panel_handlers
 from search_preview import dialog as search_dialog, split as split_form, handlers as search_handlers
 
@@ -100,7 +101,7 @@ def native_modules(web, dest):
         source = install_revocation(name, (web/name).read_text(encoding='utf-8'))
         source = source.replace("'./novaui/", "'../assets/")
         if name == 'candidate.js':
-            source = queue_form(split_form(panel_forms(question_form(source))))
+            source = history_form(queue_form(split_form(panel_forms(question_form(source)))))
         if name == 'search-ui.js':
             source = search_dialog(source)
         if name == 'daemon-settings.js':
@@ -199,6 +200,7 @@ def export_preview(dest, bootstrap=None):
         app = (web/'app.js').read_text('utf-8')
         write(out/'panel-native.mjs',panel_handlers(app))
         write(out/'search-native.mjs',search_handlers(app))
+        write(out/'history-demo.mjs',(HERE/'history'/'history-demo.mjs').read_text('utf-8'))
         write(out/'search-demo.mjs',(HERE/'search'/'search-demo.mjs').read_text('utf-8'))
         shutil.copytree(web/'novaui', out/'assets')
         for name in ('app.css','icon.svg'):

@@ -1,6 +1,7 @@
 // Preview-only bridge. The host supplies an already authorized Canopus model,
 // its projects, and a per-thread map of explicitly authorized message blocks.
 import {openSourceDemo} from './source-demo.mjs'
+import {timelineDemo} from './history-demo.mjs'
 import {localSearch} from './search-demo.mjs'
 import {localPanels} from './panel-demo.mjs'
 import {openNewChat} from './new-chat.mjs'
@@ -48,7 +49,7 @@ export function memoryMailbox(now = Date.now) {
   }
 }
 
-export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null, queueDemo = '', daemonPort = null, catalog = null} = {}) {
+export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null, queueDemo = '', historyDemo = '', daemonPort = null, catalog = null} = {}) {
   if (mounted.has(document)) throw Error('One preview per document')
   if (!valid(initial)) throw TypeError('Expected an authorized projection')
   const {generation} = initial
@@ -188,9 +189,12 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
     queueMicrotask(()=>{draw();owner.drain()})
     return {ticket,signal:'accept'}
   }
+  const demoHistory=!!(fixture && historyDemo && mailbox?.echo && allowed(historyDemo))
+  let timeline=null
   const handlers = {
     queued:id=>queue(id).length, queuedItems:queue,
-    deliveryItems:id=>mailbox?.items(id) ?? [],
+    deliveryItems:id=>timeline?.items(id) ?? mailbox?.items(id) ?? [],
+    deliveryTurned:(id,turn)=>timeline?.origin(id,turn),
     onSend:send, onQueue:enqueue, queuePaused:owner.paused,
     onForgetDelivery:(id,trace=ui.selected)=>allowed(trace) && mailbox?.forget?.(trace,id),
     onRetry:(id,key)=>allowed(id) && mailbox?.retry?.(id,key) === true,
@@ -250,7 +254,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   mounted.add(document)
   const view = createView(document,refs,{
     actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}], ...newChat?.view,
-    queueOwner:owner,queueScope,guardQueue:true,
+    queueOwner:owner,queueScope,guardQueue:true,guardHistory:demoHistory,
     panelTarget:id=>has(id)?source.model.sessions[id]:null,guardPanels:true,
     panelScope:id=>({generation,revision:source.model.sessions[id]?.permissionRevision??0,
       gate:allowed(id)?'Open':has(id)?'Unavailable':'Denied'}),
@@ -277,6 +281,8 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   mailbox?.connect(draw)
   publish()
   draw()
+  if (demoHistory) timeline=timelineDemo({trace:historyDemo,read:()=>source.model,ui,
+    port:refs.main.querySelector('.log'),mailbox,draw,now,allowed})
   document.documentElement.setAttribute('data-booted','1')
   window.addEventListener('pagehide',event=>{
     if (!event.persisted) {
@@ -289,6 +295,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       adapter.destroy()
       view.disposeEditor()
       simulation?.stop()
+      timeline?.stop()
       owner.dispose()
       mailbox?.close()
     }
@@ -298,6 +305,8 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       if (!valid(snapshot) || snapshot.generation!==generation || snapshot.revision<=source.revision)
         return false
       const next=structuredClone(snapshot)
+      timeline?.stop()
+      timeline=null
       const removed=new Set(Object.keys(source.model.sessions).filter(id=>
         !Object.hasOwn(next.model.sessions,id) ||
         next.model.sessions[id].incarnation!==source.model.sessions[id].incarnation))
