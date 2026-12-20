@@ -5,7 +5,7 @@ import {native} from './source-native.mjs'
 import {available} from './new-chat.mjs'
 import {openSwitch,sourcePolicy} from './assets/canopus-preview.mjs'
 
-export function openSourceDemo({generation,catalog,source,ui,draw,now,submit}) {
+export function openSourceDemo({generation,catalog,source,ui,draw,now,submit,queue}) {
   let sequence=0
   const read=()=>source().model
   const replace=model=>{source().model=model}
@@ -41,10 +41,10 @@ export function openSourceDemo({generation,catalog,source,ui,draw,now,submit}) {
     apply(kind,trace,input)
     draw()
   }
-  function direct(trace,text,images=[],reserved,urgent=false,asText=false) {
+  function direct(trace,text,images=[],reserved,urgent=false,asText=false,origin) {
     const s=sessions()[trace]
     if (!s || capture(trace,{family:s.agent}).permit!=='Allowed') return false
-    return submit({generation,trace,incarnation:s.incarnation??'initial',text,images,urgent,asText})
+    return submit({generation,trace,incarnation:s.incarnation??'initial',text,images,urgent,asText,origin})
   }
   const transport={send(command,address) {
     const {kind,input,trace,id}=command
@@ -62,7 +62,7 @@ export function openSourceDemo({generation,catalog,source,ui,draw,now,submit}) {
       return true
     }
     if (kind!=='user_message' || id!==address.client) return false
-    const images=uploads.get(trace)?.images??[]
+    const {images=[],origin}=uploads.get(trace)??{}
     queueMicrotask(async()=>{
       const selected=input.handoff
       if (!driver.notice({kind:'session_source',trace,input:selected},address)) return
@@ -70,7 +70,7 @@ export function openSourceDemo({generation,catalog,source,ui,draw,now,submit}) {
         return
       let accepted
       try {
-        accepted=await submit({generation,trace,incarnation:address.incarnation,text:input.text,images,
+        accepted=await submit({generation,trace,incarnation:address.incarnation,text:input.text,images,origin,
           asText:!!input.as_text,urgent:false,record:{id,clientTurn:input.turn}})
       } catch { accepted=null }
       if (typeof accepted==='boolean')
@@ -81,17 +81,17 @@ export function openSourceDemo({generation,catalog,source,ui,draw,now,submit}) {
   }}
   const driver=openSwitch({
     native,read,replace,draw,project,ui,ctx,transport,capture,
-    addDelivery:()=>true,delivery:{unknown:noop,failed:noop},queue:{resume:noop,pause:noop},
+    addDelivery:()=>true,delivery:{unknown:noop,failed:noop},queue:queue??{resume:noop,pause:noop},
     timers:{set:(fn,ms)=>setTimeout(fn,ms),clear:id=>clearTimeout(id)},
     flash:text=>{ui.flash=text;draw()},sendAfterRestore:()=>false,sendMessage:direct,
     async postImage(trace) {return {n:++uploads.get(trace).count}}
   },sourcePolicy)
   const {onSend,...handlers}=driver.handlers
-  async function send(trace,text,images=[],urgent,asText) {
+  async function send(trace,text,images=[],urgent,asText,origin) {
     if (uploads.has(trace)) return false
-    const open={images:images.slice(),count:0}
+    const open={images:images.slice(),count:0,origin}
     uploads.set(trace,open)
-    try { return await onSend(trace,text,images,urgent,asText) }
+    try { return await onSend(trace,text,images,urgent,asText,origin) }
     finally { if (uploads.get(trace)===open) uploads.delete(trace) }
   }
   return {handlers,send,discard(trace){uploads.delete(trace);driver.discard(trace)}}

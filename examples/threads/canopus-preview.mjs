@@ -6,6 +6,7 @@ export {editorPolicy,bindComposer,fitTextarea,bindAttachments,attachmentPreviews
 export {bindCombobox} from './combobox.js'
 export {bindDialog} from './dialog.js'
 export {openSearch,openSplitHistory} from './canopus-search.mjs'
+export {openQueue,queuePolicy} from './canopus-queue.mjs'
 export {bindPanel} from './canopus-panel.mjs'
 export {openAnswers,answerPolicy} from './canopus-answer.mjs'
 export {projectAnswer,answerProof} from './answer-proof.mjs'

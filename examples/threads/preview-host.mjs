@@ -7,7 +7,7 @@ import {openNewChat} from './new-chat.mjs'
 import {createView} from './native/view.js'
 import {nextStep,reduce} from './native/state.js'
 import {createDaemonSettings} from './native/daemon-settings.js'
-import {createCanopusUI} from './assets/canopus-preview.mjs'
+import {createCanopusUI,openQueue} from './assets/canopus-preview.mjs'
 
 const mounted = new WeakSet()
 function valid(snapshot) {
@@ -28,11 +28,17 @@ export function memoryMailbox(now = Date.now) {
   let refresh = () => {}
   return {
     connect(draw) { refresh = draw },
-    submit({trace,text,images,record}) {
+    submit({trace,text,images,record,origin}) {
       const key = record?.id ?? 'local-'+(++id)
-      const card = {trace,id:key,clientTurn:record?.clientTurn ?? key,text,images:[...images],at:now(),state:'accepted'}
+      const card = {trace,origin,id:key,clientTurn:record?.clientTurn ?? key,text,images:[...images],at:now(),state:'accepted'}
       rows.set(trace,[...(rows.get(trace) ?? []),card])
       queueMicrotask(refresh)
+      return true
+    },
+    echo(trace,key) {
+      const list=rows.get(trace)
+      if (!list?.some(item=>item.id===key)) return false
+      rows.set(trace,list.filter(item=>item.id!==key))
       return true
     },
     items(trace) { return rows.get(trace) ?? [] },
@@ -41,7 +47,7 @@ export function memoryMailbox(now = Date.now) {
   }
 }
 
-export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null, daemonPort = null, catalog = null} = {}) {
+export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null, queueDemo = '', daemonPort = null, catalog = null} = {}) {
   if (mounted.has(document)) throw Error('One preview per document')
   if (!valid(initial)) throw TypeError('Expected an authorized projection')
   const {generation} = initial
@@ -102,49 +108,56 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   // Only the synthetic bootstrap can install a local submission owner. A
   // trusted read-only projection never invokes this port, even on Enter.
   const mailbox = fixture ? localMailbox : null
+  function stage(command) {
+    const result=mailbox.submit(command)
+    if (result===true && simulation) simulation.submitted(command.trace,mailbox.items(command.trace).at(-1))
+    return result
+  }
   const newChat = fixture && mailbox && catalog ? openNewChat({
     generation,source:()=>source,ui,now,draw,catalog,select:id=>handlers.onSelect(id),
-    submit:payload=>mailbox.submit(payload)
+    submit:stage
   }) : null
   const selection = newChat ? openSourceDemo({generation,source:()=>source,ui,now,draw,catalog,
-    submit:payload=>mailbox.submit(payload)}) : null
-  const queued = new Map()
+    queue:{pause:id=>owner.pause(id),resume:id=>owner.pause(id,false)},
+    submit:stage}) : null
   let localId = 0
-  const queue = id => queued.get(id) ?? []
   const allowed = id => fixture && has(id) && !source.model.sessions[id].archived
+  const queueScope = id => ({key:JSON.stringify([generation,id,source.model.sessions[id]?.incarnation??'initial']),
+    allowed:allowed(id)})
+  const owner=openQueue({
+    ui,read:id=>has(id)?source.model.sessions[id]:null,scope:queueScope,
+    identifier:()=>'q'+(++localId),attempt:()=>'reservation-'+(++localId),
+    send,render:()=>queueMicrotask(draw),delivery:id=>mailbox?.items(id)??[],
+    uncertain:pending=>mailbox?.onQueueUncertain?.(pending)
+  })
+  let simulated=0
+  const simulation=fixture && queueDemo && mailbox?.echo ? simulateTurn({
+    trace:queueDemo,session:id=>allowed(id)?source.model.sessions[id]:null,mailbox,
+    drain:()=>owner.drain(),
+    signal(trace,kind,input) {
+      source.model=reduce(source.model,{id:'demo-queue-'+(++simulated),trace,kind,input,
+        time:now()+simulated,step:nextStep(source.model,trace)})
+      draw()
+    }
+  }) : null
+  const queue=owner.items
   const panels=fixture && mailbox ? localPanels({
     ui,read:()=>source.model,replace:model=>{source.model=model},draw,enqueue,now,allowed
   }) : null
-  function send(trace,text,images=[],urgent=false,asText=false) {
+  function send(trace,text,images=[],urgent=false,asText=false,origin='') {
     if (!mailbox || !allowed(trace)) return unavailable()
     const session = source.model.sessions[trace]
     if (panels && session.sideChat && !images.length) return panels.send(trace,text)
     if (session.draft) return newChat?.send(trace,{text,images,urgent,asText}) ?? false
-    if (selection) return selection.send(trace,text,images,urgent,asText)
-    return mailbox.submit({generation,trace,incarnation:session.incarnation ?? 'initial',
-      text,images,urgent,asText})
+    if (selection) return selection.send(trace,text,images,urgent,asText,origin)
+    return stage({generation,trace,incarnation:session.incarnation ?? 'initial',
+      text,images,urgent,asText,origin})
   }
   function enqueue(trace,text,images=[],asText=false) {
     if (!mailbox || !allowed(trace)) return unavailable()
-    queued.set(trace,[...queue(trace),{id:'q'+(++localId),text,images,asText}])
-    queueMicrotask(draw)
-    return true
-  }
-  function unqueue(trace,index,expected=queue(trace)[index]) {
-    if (!expected || !allowed(trace) || queue(trace)[index]!==expected) return null
-    queue(trace).splice(index,1)
-    queueMicrotask(draw)
-    return expected
-  }
-  const sendingNow = new Set()
-  async function sendNow(trace,index) {
-    const item=queue(trace)[index]
-    if (!item || sendingNow.has(item)) return
-    sendingNow.add(item)
-    try {
-      if (await send(trace,item.text,item.images,true,item.asText) === true)
-        unqueue(trace,queue(trace).indexOf(item),item)
-    } finally { sendingNow.delete(item) }
+    const added=owner.enqueue(trace,text,images,asText)
+    if (added) simulation?.queued(trace)
+    return added
   }
   let settings
   function openDaemonSettings() {
@@ -170,14 +183,13 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
     const next=reduce(source.model,event)
     if (next.sessions[trace]===session || !current()) return false
     source.model=next
-    queueMicrotask(draw)
+    queueMicrotask(()=>{draw();owner.drain()})
     return {ticket,signal:'accept'}
   }
   const handlers = {
     queued:id=>queue(id).length, queuedItems:queue,
     deliveryItems:id=>mailbox?.items(id) ?? [],
-    onSend:send, onQueue:enqueue, onSendNow:sendNow,
-    onUnqueueAt:(id,index)=>sendingNow.has(queue(id)[index]) ? null : unqueue(id,index),
+    onSend:send, onQueue:enqueue, queuePaused:owner.paused,
     onForgetDelivery:(id,trace=ui.selected)=>allowed(trace) && mailbox?.forget?.(trace,id),
     onRetry:(id,key)=>allowed(id) && mailbox?.retry?.(id,key) === true,
     onSelect(id) {
@@ -236,6 +248,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   mounted.add(document)
   const view = createView(document,refs,{
     actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}], ...newChat?.view,
+    queueOwner:owner,queueScope,guardQueue:true,
     panelTarget:id=>has(id)?source.model.sessions[id]:null,guardPanels:true,
     panelScope:id=>({generation,revision:source.model.sessions[id]?.permissionRevision??0,
       gate:allowed(id)?'Open':has(id)?'Unavailable':'Denied'}),
@@ -273,7 +286,8 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       }
       adapter.destroy()
       view.disposeEditor()
-      queued.clear()
+      simulation?.stop()
+      owner.dispose()
       mailbox?.close()
     }
   })
@@ -294,7 +308,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       if (removed.size) {
         for (const id of removed) {
           delete ui.pins[id]
-          queued.delete(id)
+          owner.discard(id)
           newChat?.discard(id)
           selection?.discard(id)
           mailbox?.discard(id)
@@ -311,10 +325,52 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       }
       publish()
       draw()
+      owner.drain()
       if (removed.size && hadFocus && (!focused.isConnected || focused.closest('[hidden]')) &&
           (document.activeElement===document.body || document.activeElement===focused))
         refs.side.querySelector('.search input')?.focus({preventScroll:true})
       return true
     }
   }
+}
+// Opt-in deterministic exercise. Real transitions in the local model,
+// no HTTP or persistent state. The ordinary demo has no timer.
+function simulateTurn({trace,session,signal,mailbox,drain}) {
+  let timer = null
+  const echoes = new Set()
+  function schedule() {
+    const target = session(trace)
+    if (timer || !target || target.archived) return
+    const turn = target.messages.findLast(m=>m.role==='user')?.turn
+    const incarnation = target.incarnation
+    timer = setTimeout(()=>{
+      timer = null
+      const live=session(trace)
+      if (!live || live.archived || live.incarnation!==incarnation ||
+          live.messages.findLast(m=>m.role==='user')?.turn!==turn) return
+      if (live.state==='answering') signal(trace,'agent_done',{turn})
+      drain()
+    }, 3200)
+  }
+  function submitted(id,card) {
+    if (id!==trace || !card) return
+    const incarnation=session(id)?.incarnation
+    // Allow the queue to seal its local receipt before projecting an echo.
+    const task=setTimeout(()=>{
+      echoes.delete(task)
+      const target=session(id)
+      if (!target || target.archived || target.incarnation!==incarnation) return
+      const saved=mailbox.items(id).find(item=>item===card && item.state==='accepted')
+      if (!saved || !mailbox.echo(id,saved.id)) return
+      const turn=saved.clientTurn
+      signal(id,'user_message',{turn,text:saved.text})
+      signal(id,'agent_chunk',{turn,text:'Сообщение принято в этом примере.'})
+      clearTimeout(timer)
+      timer=null
+      schedule()
+    },120)
+    echoes.add(task)
+  }
+  return {queued:id=>{if (id===trace) schedule()},submitted,
+    stop(){clearTimeout(timer);timer=null;for (const task of echoes) clearTimeout(task);echoes.clear()}}
 }

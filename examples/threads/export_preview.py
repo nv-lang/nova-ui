@@ -11,6 +11,7 @@ from native_preview import BASE, HERE
 from composer_preview import composer_preview
 from daemon_preview import adapt as daemon_settings
 from ask_preview import adapt as question_form
+from queue_preview import adapt as queue_form
 from panel_preview import adapt as panel_forms, handlers as panel_handlers
 from search_preview import dialog as search_dialog, split as split_form, handlers as search_handlers
 
@@ -99,7 +100,7 @@ def native_modules(web, dest):
         source = install_revocation(name, (web/name).read_text(encoding='utf-8'))
         source = source.replace("'./novaui/", "'../assets/")
         if name == 'candidate.js':
-            source = split_form(panel_forms(question_form(source)))
+            source = queue_form(split_form(panel_forms(question_form(source))))
         if name == 'search-ui.js':
             source = search_dialog(source)
         if name == 'daemon-settings.js':

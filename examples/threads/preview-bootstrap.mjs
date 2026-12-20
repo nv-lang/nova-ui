@@ -75,5 +75,11 @@ feed('policy','question_request',{request:'topic',turn:'policy',persistent:true,
 feed('review','permission_request',{turn:'review',request:'read-report',
   action:'Показать отчёт демонстрационной сборки',detail:'Только этот пример, без доступа к файлам.'})
 
-mountPreview({complete:true,generation:'demo',revision:1,model,projects,grants,selected:'workspace'},
-             {fixture:true,now:()=>now,localMailbox:memoryMailbox(()=>now),daemonPort:exampleDaemons(),catalog:exampleCatalog()})
+const queueDemo = new URLSearchParams(location.search).get('queue')==='guarded'?'queue':''
+if (queueDemo) {
+  thread('queue','Очередь сообщений','canopus')
+  feed('queue','user_message',{turn:'queue-start',text:'Как работает очередь?'})
+  feed('queue','agent_chunk',{turn:'queue-start',text:'Отправьте сообщение, пока я отвечаю. Через несколько секунд ход завершится, и сообщение перейдёт из очереди в ленту. Всё останется на этой странице.'})
+}
+mountPreview({complete:true,generation:'demo',revision:1,model,projects,grants,selected:queueDemo||'workspace'},
+             {fixture:true,queueDemo,now:()=>now,localMailbox:memoryMailbox(()=>now),daemonPort:exampleDaemons(),catalog:exampleCatalog()})

@@ -38,6 +38,12 @@ for (const name of ['context','route','attempt']) {
   const tree = JSON.parse(readFileSync(source,'utf8'))
   writeFileSync(join(out,'source-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
+for (const name of ['canopus-queue','page-queue','queue-records','queue-policy'])
+  copyFileSync(new URL('./queue/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
+for (const name of ['gate','choose','restore','item']) {
+  const tree = JSON.parse(readFileSync(new URL('./queue/policy/'+name+'.json',import.meta.url),'utf8'))
+  writeFileSync(join(out,'queue-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
 for (const name of ['canopus-search','search-controller'])
   copyFileSync(new URL('./search/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
 for (const name of ['choice','page']) {
