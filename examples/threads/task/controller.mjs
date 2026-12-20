@@ -1,7 +1,7 @@
 import {
   basis,binding,command,delivery,identifier,observation,receipt,sameBinding,sameCommand,sameScope,stillCurrent
 } from './command.mjs'
-import {stateOf,taskJournal,unresolved,waiting} from './journal.mjs'
+import {prepared,stateOf,taskJournal,unresolved,waiting} from './journal.mjs'
 
 const signals={Save:'save',Start:'beginTask',Leave:'leave',Close:'close'}
 const findings={Check:'lost',Observe:'observed',Queue:'queued',Refuse:'refused',Complete:'committed',Started:'accepted'}
@@ -120,6 +120,10 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
   async function restore() {
     let entry=await store.read()
     if (!available()) return 'Drop'
+    if (prepared(stateOf(entry)) && sameScope(owner,entry.command.owner)) {
+      entry=(await store.resolve(entry,'cancel',available)).entry
+      if (!available()) return 'Drop'
+    }
     if (waiting(stateOf(entry)) && sameScope(owner,entry.command.owner)) {
       // The old sender may be suspended immediately before the transport.
       // An empty lookup can never establish non-delivery.
@@ -166,12 +170,23 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
         if (run.transition('confirm').status!=='applied') throw new Error('Confirmation was refused')
       }
       if (!permitted()) return 'Refresh'
-      if (run.transition('dispatch').status!=='applied') throw new Error('Dispatch was refused')
-      const {entry,won}=await store.reserve(version,c,run,permitted)
+      const reservation=await store.reserve(version,c,run,permitted)
       if (!available()) return 'Drop'
-      if (!won) { publish(entry); return 'Check' }
+      if (!reservation.won) { publish(reservation.entry); return 'Check' }
+      const {entry,won}=await store.resolve(reservation.entry,'dispatch',permitted)
+      if (!available()) return 'Drop'
+      if (!won) {
+        if (entry.version===reservation.entry.version && sameCommand(c,entry.command)) {
+          publish((await store.resolve(entry,'cancel',available)).entry)
+          return 'Refresh'
+        }
+        publish(entry)
+        return 'Check'
+      }
+      // Another page may already have advanced Waiting to Checking.
+      // Only this transaction's winner may make the single transport call.
       if (!permitted()) {
-        publish(await store.advance(c,'unsent',available))
+        await unsent(c)
         return 'Refresh'
       }
       if (intent==='Save') issuedEdit={command:c,serial}
@@ -181,9 +196,19 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
       let sent
       try { sent=send(c) } catch { sent=undefined }
       if (sent===true) return 'Sent'
-      const signal=sent===false?'unsent':'lost'
-      return publish(await store.advance(c,signal,available))
+      if (sent===false) return await unsent(c)
+      return publish(await store.advance(c,'lost',available))
     } finally { asking=false }
+  }
+
+  // Only the admission winner may report definitive non-delivery.
+  // Recovery may already have consumed Waiting via lost on another page.
+  async function unsent(c) {
+    const entry=await store.advance(c,'unsent',available)
+    const result=publish(entry)
+    if (sameCommand(c,entry.command) && ['Checking','CheckingChange'].includes(result))
+      return apply(c,{proof:'Rejected',reason:'NotSent'})
+    return result
   }
 
   // Take the local reservation at the start of the initiating event. A

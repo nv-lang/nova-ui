@@ -1,10 +1,11 @@
 import {assertCommand,identifier,sameCommand,storageKey} from './command.mjs'
 
-const postSend={
-  Start:['Waiting','Checking','Deferred','Observed','Started'],
-  Change:['WaitingChange','CheckingChange','ObservedChange','Completed']
+const durable={
+  Start:['Ready','Waiting','Checking','Deferred','Observed','Started'],
+  Change:['ReadyChange','WaitingChange','CheckingChange','ObservedChange','Completed']
 }
-const shared=['Unsent','Refused']
+const shared=['Cancelled','Unsent','Refused']
+export const prepared=s=>s==='Ready' || s==='ReadyChange'
 export const waiting=s=>s==='Waiting' || s==='WaitingChange'
 export const stateOf=entry=>entry?.run?.snapshot().state
 export const unresolved=entry=>Boolean(entry?.run && entry.run.snapshot().answer===null)
@@ -19,7 +20,7 @@ export function taskJournal(factory,journal,address) {
     assertCommand(command,key)
     const run=factory.resume(checkpoint)
     const {state,data}=run.snapshot()
-    const family=command.intent==='Start'?postSend.Start:postSend.Change
+    const family=command.intent==='Start'?durable.Start:durable.Change
     if (!Number.isSafeInteger(version) || version<1 || data.operation!==command.intent ||
         data.attempt!==command.id || (!family.includes(state) && !shared.includes(state)) ||
         (state==='Started'?!identifier(data.turnId):data.turnId!=='') ||
@@ -37,14 +38,23 @@ export function taskJournal(factory,journal,address) {
     return await journal.commit(key,version,value,current)?next:null
   }
 
-  // Only the winner of the first CAS is ever allowed to issue a command.
-  // Re-read after tx.oncomplete in case a second page already took over.
-  async function reserve(version,command,run,current) {
-    if (!current()) return {entry:await read(),won:false}
-    const next=await save(version,command,run,null,current)
-    const entry=await read()
-    return {entry,won:next!==null && entry.version===next.version &&
-      sameCommand(entry.command,command) && waiting(stateOf(entry))}
+  // Only completion of this transaction proves that this caller won.
+  // A read can observe someone else's write or a later recovery instead.
+  async function compete(version,command,run,current) {
+    const next=current() && await save(version,command,run,null,current)
+    return next?{entry:next,won:true}:{entry:await read(),won:false}
+  }
+  function reserve(version,command,run,current) {
+    if (!prepared(run.snapshot().state)) throw new TypeError('Expected a prepared task')
+    return compete(version,command,run,current)
+  }
+  // Recovery may cancel the reservation. Only its creator may attempt
+  // dispatch. Both contend for the exact version that stored Ready.
+  function resolve(entry,signal,current) {
+    const run=factory.resume(entry.run.checkpoint())
+    if (!prepared(stateOf(entry)) || !['dispatch','cancel'].includes(signal) ||
+        run.transition(signal).status!=='applied') throw new TypeError('Invalid reservation transition')
+    return compete(entry.version,entry.command,run,current)
   }
 
   // Only an already-addressed observation can be retried after a lost CAS.
@@ -52,7 +62,8 @@ export function taskJournal(factory,journal,address) {
   async function advance(command,signal,current,{turn,reason=null}={}) {
     for (let attempt=0;attempt<4;attempt++) {
       const entry=await read()
-      if (!current() || !unresolved(entry) || !sameCommand(entry.command,command)) return entry
+      if (!current() || !unresolved(entry) || prepared(stateOf(entry)) || !sameCommand(entry.command,command))
+        return entry
       const transition=entry.run.transition(signal,turn)
       if (transition.status!=='applied') return entry
       const saved=await save(entry.version,entry.command,entry.run,reason,current)
@@ -60,5 +71,5 @@ export function taskJournal(factory,journal,address) {
     }
     return read()
   }
-  return Object.freeze({read,reserve,advance})
+  return Object.freeze({read,reserve,resolve,advance})
 }

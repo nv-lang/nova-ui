@@ -436,7 +436,7 @@ def authority(b,u,width):
     p.close()
 
 
-def race(b,u,width):
+def shared_context(b,u,width):
     # Two real pages on the same origin and in the same profile.
     context=b.new_context(viewport={'width':width,'height':840},locale='ru-RU',
                           reduced_motion='reduce',service_workers='block')
@@ -450,6 +450,11 @@ def race(b,u,width):
             blocked.append(r.request.url)
             r.abort()
     context.route('**/*',route)
+    return context,blocked
+
+
+def race(b,u,width):
+    context,blocked=shared_context(b,u,width)
     p,q=context.new_page(),context.new_page()
     reopen(p,u)
     reopen(q,u)
@@ -472,6 +477,84 @@ def race(b,u,width):
     assert other.evaluate('task.commands.length')==0
     assert not blocked,blocked
     context.close()
+
+
+def pause_notification(p,phase):
+    # Delay only notification of a real transaction that committed. The
+    # other page can already observe the write, but this sender cannot.
+    p.evaluate("""phase=>{
+      const proto=IDBObjectStore.prototype,original=proto.put
+      proto.put=function(record,key){
+        const request=original.call(this,record,key)
+        if (record.value?.checkpoint?.state===phase) {
+          proto.put=original
+          const tx=request.transaction,notify=tx.oncomplete
+          tx.oncomplete=e=>{window.resumeCommit=()=>notify.call(tx,e)}
+        }
+        return request
+      }
+    }""",phase)
+
+
+def paused(b,u,width):
+    for action in ['Start','Close','Save']:
+        for admitted in [False,True]:
+            context,blocked=shared_context(b,u,width)
+            try:
+                p,q=context.new_page(),context.new_page()
+                reopen(p,u)
+                if action=='Close':
+                    select(p,'b')
+                    p.locator(NUMBER).click()
+                if action=='Save':
+                    p.locator(EDITOR).fill('Сохранить после отмены')
+                phase=('Waiting' if admitted else 'Ready')+('' if action=='Start' else 'Change')
+                pause_notification(p,phase)
+                if action=='Save':
+                    p.locator(SAVE).click()
+                else:
+                    confirm(p,CLOSE if action=='Close' else START)
+                p.wait_for_function('!!window.resumeCommit')
+                reopen(q,u)
+                if action=='Close':
+                    select(q,'b')
+                expected='Checking' if action=='Start' else 'CheckingChange'
+                wait(q,expected if admitted else 'Cancelled')
+                assert q.evaluate('task.commands.length')==0
+                if not admitted:
+                    expect(q.locator(CARD)).to_contain_text('отменено до отправки')
+                    if action=='Save':
+                        expect(q.locator(EDITOR)).to_have_value('Сохранить после отмены')
+                p.evaluate('window.resumeCommit();task.get().settled()')
+                assert p.evaluate('task.commands.length')==int(admitted)
+                if admitted:
+                    expected='Started' if action=='Start' else 'Completed'
+                    assert p.evaluate('task.finish()')==expected
+                else:
+                    expected='Cancelled'
+                for tab in [q,p]:
+                    assert tab.evaluate('task.get().check()')==expected
+                assert p.evaluate('task.effects.length')==int(admitted)
+                assert q.evaluate('[task.commands.length, task.effects.length]')==[0,0]
+                assert not blocked,blocked
+            finally:
+                context.close()
+
+
+def late_status(b,u,width):
+    for state in ['ReadyChange','WaitingChange']:
+        p=opened(b,u,width)
+        select(p,'b')
+        p.locator(NUMBER).click()
+        pause_notification(p,state)
+        confirm(p,CLOSE)
+        p.wait_for_function('!!window.resumeCommit')
+        p.evaluate('lab.push(lab.details(98,"CONFLICT","done"))')
+        expect(p.locator('#rail')).to_contain_text('требуют сверки')
+        p.evaluate('window.resumeCommit();task.get().settled()')
+        wait(p,'Cancelled' if state=='ReadyChange' else 'Unsent')
+        assert p.evaluate('[task.commands.length,task.effects.length]')==[0,0]
+        p.close()
 
 
 def aborted_write(b,u,width):
@@ -536,12 +619,12 @@ def run(browser,url):
         for guarded in (False,True):
             total+=parity(browser,url,width,guarded)
         for probe in (saved_and_started,restore,conflict,editing,provisional,stale_consent,stale_close,detail_status,
-                      old_controls,encoded_and_composing,authority,race,aborted_write,exported):
+                      old_controls,encoded_and_composing,authority,race,paused,late_status,aborted_write,exported):
             probe(browser,url,width)
             assert not ERRORS,ERRORS
             groups+=1
             print(width,probe.__name__,'OK')
-    assert (total,groups)==(96,42),(total,groups)
+    assert (total,groups)==(96,48),(total,groups)
     print('PASS',total,'task comparisons and',groups,'guarded scenarios')
 
 

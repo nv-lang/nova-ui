@@ -6,6 +6,8 @@ import {binding,sameBinding} from './command.mjs'
 const hints={
   Loading:'Читаем журнал действий…',Unavailable:'Не удалось прочитать или записать журнал действий.',
   Occupied:'В этом потоке осталось незавершённое действие другой рабочей среды.',
+  Ready:'Другая вкладка готовит запуск.',ReadyChange:'Другая вкладка готовит действие.',
+  Cancelled:'Действие отменено до отправки. Чтобы продолжить, выберите действие заново.',
   Waiting:'Ждём подтверждения запуска.',WaitingChange:'Ждём подтверждения действия.',
   Checking:'Исход запуска неизвестен. Проверьте состояние.',CheckingChange:'Исход действия неизвестен. Проверьте состояние.',
   Deferred:'Запуск ожидает бюджета или подготовки рабочей среды.',
@@ -108,7 +110,7 @@ export function taskControls({current,controller,report}) {
     const manual=typeof s.manual==='string'
     const legacy=!manual && s.route==='planning'
     const review=v.canCheck && v.state!=='Loading'
-    const changingClose=v.intent==='Close' && v.flow!=='Free'
+    const changingClose=v.intent==='Close' && (v.flow!=='Free' || v.state==='Cancelled')
     card.hidden=!manual && !legacy && !review && !changingClose
     text.hidden=save.hidden=!manual
     start.hidden=!card.hidden && !legacy && !manual
@@ -124,7 +126,7 @@ export function taskControls({current,controller,report}) {
     const ordinary=legacy?'legacy':v.conflict?'conflict':v.dirty?'unsaved':'saved'
     hint.textContent=v.dirty && new TextEncoder().encode(v.text).length>65536?
       'Текст задачи не должен превышать 64 КиБ.':
-      (v.flow!=='Free' || ['Unsent','Refused'].includes(v.state)) && hints[v.state] || t('taskDraft.'+ordinary)
+      (v.flow!=='Free' || ['Cancelled','Unsent','Refused'].includes(v.state)) && hints[v.state] || t('taskDraft.'+ordinary)
     box.hidden=manual || Boolean(session.workspaceState)
     if (check && (check.run!==token.run || check.id!==v.id || !review)) {
       check.node.remove()

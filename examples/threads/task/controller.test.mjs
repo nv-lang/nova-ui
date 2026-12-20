@@ -72,8 +72,8 @@ test('all four commands keep the original wire shape, id, stage and exact text',
     assert.equal(d.ui.state().turn,intent==='Start'?'turn-1':'')
     assert.equal(d.log.length,1)
     assert.equal(d.service.effects()[0].turn,intent==='Start'?'turn-1':null)
-    assert.deepEqual(d.journal.saved,intent==='Start'?['Waiting','Observed','Started']:
-      ['WaitingChange','ObservedChange','Completed'])
+    assert.deepEqual(d.journal.saved,intent==='Start'?['Ready','Waiting','Observed','Started']:
+      ['ReadyChange','WaitingChange','ObservedChange','Completed'])
   }
 })
 
@@ -103,7 +103,7 @@ test('two clicks, a reentrant receipt in send and a later duplicate open one tur
   const first=ui.request('Start',yes)
   assert.equal(await ui.request('Start',yes),'Wait')
   assert.equal(await first,'Sent')
-  assert.deepEqual(seen,['Waiting'])
+  assert.deepEqual(seen,['Ready','Waiting'])
   assert.equal(await early,'Started')
   assert.equal(await ui.receive(d.service.lookup(d.log[0]).delivery),'Drop')
   assert.equal(await ui.request('Start',yes),'Invalid')
@@ -336,21 +336,117 @@ test('two pages sharing a reservation send once even with concurrent confirmatio
   assert.equal(d.service.effects().length,1)
 })
 
-test('a suspended sender returns after another page recovered its Waiting checkpoint',jsOnly,async()=>{
-  const d=desk(),old=d.mount(),held=deferred(),start=deferred()
-  await old.ready()
-  d.journal.after=async()=>{d.journal.after=null;start.resolve();await held.promise}
-  const issue=old.request('Start',yes)
-  await start.promise
-  assert.equal(d.log.length,0)
-  const other=d.mount()
-  assert.equal(await other.ready(),'Checking')
-  assert.equal(await other.check(),'Checking')
-  assert.equal(await other.request('Start',yes),'Check')
-  held.resolve()
-  assert.equal(await issue,'Check')
-  assert.equal(d.log.length,0)
-  assert.deepEqual(d.journal.saved,['Waiting','Checking'])
+function pauseAfter(d,index) {
+  const held=deferred(),start=deferred()
+  d.journal.after=async()=>{
+    if (d.journal.saved.length!==index) return
+    d.journal.after=null
+    start.resolve()
+    await held.promise
+  }
+  return {paused:start.promise,release:held.resolve}
+}
+
+test('a suspended reservation is revoked without dispatch before a fresh explicit attempt',jsOnly,async()=>{
+  for (const intent of ['Save','Start','Close','Leave']) {
+    const d=desk(ctxFor(intent)),old=d.mount(),gate=pauseAfter(d,1)
+    await old.ready()
+    if (intent==='Save') old.input('a new draft')
+    const issue=old.request(intent,yes)
+    await gate.paused
+    assert.equal(d.log.length,0)
+    const other=d.mount()
+    assert.equal(await other.ready(),'Cancelled')
+    assert.equal(await other.check(),'Cancelled')
+    assert.equal(other.state().flow,'Free')
+    if (intent==='Save') assert.equal(other.state().text,'a new draft')
+    assert.deepEqual(d.journal.saved,[intent==='Start'?'Ready':'ReadyChange','Cancelled'])
+    assert.equal(d.log.length,0)
+    assert.equal(await other.request(intent,yes),'Sent')
+    gate.release()
+    assert.equal(await issue,'Check')
+    assert.equal(d.log.length,1)
+    assert.equal(d.log[0].id,'id-2')
+    assert.equal(d.journal.rows.get(storageKey(d.current())).version,4)
+    assert.equal(old.state().id,'id-2')
+    assert.equal(await old.request(intent,yes),'Wait')
+  }
+})
+
+test('a suspended admission winner can send exactly once after recovery of Waiting',jsOnly,async()=>{
+  for (const intent of ['Start','Close','Save','Leave']) {
+    const d=desk(ctxFor(intent)),old=d.mount(),gate=pauseAfter(d,2)
+    await old.ready()
+    if (intent==='Save') old.input('new text')
+    const issue=old.request(intent,yes)
+    await gate.paused
+    const other=d.mount()
+    const state=intent==='Start'?'Checking':'CheckingChange'
+    assert.equal(await other.ready(),state)
+    assert.equal(await other.check(),state)
+    assert.equal(await other.request(intent,yes),'Check')
+    assert.equal(d.log.length,0)
+    gate.release()
+    assert.equal(await issue,'Sent')
+    assert.equal(d.log.length,1)
+    const [c]=d.log
+    d.service.apply(c)
+    for (const page of [other,old,other])
+      assert.equal(await page.check(),intent==='Start'?'Started':'Completed')
+    assert.equal(d.service.effects().length,1)
+    assert.equal(d.log.length,1)
+  }
+})
+
+test('a contradictory report retires Close at either transaction boundary, even after recovery',jsOnly,async()=>{
+  for (const index of [1,2]) for (const restored of [false,true]) {
+    const d=desk(ctxFor('Close')),ui=d.mount()
+    await ui.ready()
+    const gate=pauseAfter(d,index)
+    const issue=ui.request('Close',yes)
+    await gate.paused
+    d.change({detailsBlocked:true,detailsRevision:1})
+    if (restored) d.change({detailsBlocked:false,detailsRevision:2})
+    gate.release()
+    assert.equal(await issue,'Refresh')
+    assert.equal(d.log.length,0)
+    assert.equal(ui.state().state,index===1?'Cancelled':'Unsent')
+  }
+})
+
+test('after recovery only the unsuspended winner can attest that no call was made',jsOnly,async()=>{
+  for (const report of [false,true]) {
+    const d=desk(ctxFor('Close')),gate=pauseAfter(d,2)
+    let calls=0
+    const p=d.mount({send(){calls++;return false}})
+    await p.ready()
+    const start=p.request('Close',yes)
+    await gate.paused
+    const q=d.mount()
+    assert.equal(await q.ready(),'CheckingChange')
+    assert.equal(await q.check(),'CheckingChange')
+    if (report) d.change({detailsBlocked:true,detailsRevision:1})
+    gate.release()
+    assert.equal(await start,report?'Refresh':'Refused')
+    assert.equal(calls,report?0:1)
+    assert.equal(await q.check(),'Refused')
+    assert.equal(q.state().reason,'NotSent')
+    assert.equal(q.state().flow,'Free')
+    assert.equal(d.service.effects().length,0)
+  }
+})
+
+test('a transaction with lost completion grants no authority to its sender',jsOnly,async()=>{
+  for (const index of [1,2]) {
+    const d=desk(),ui=d.mount()
+    await ui.ready()
+    d.journal.after=()=>{if (d.journal.saved.length===index) throw Error('completion lost')}
+    assert.equal(await ui.request('Start',yes),'Unavailable')
+    assert.equal(d.log.length,0)
+    assert.equal(await ui.check(),index===1?'Cancelled':'Checking')
+    assert.equal(d.log.length,0)
+    if (index===2) assert.equal(await ui.request('Start',yes),'Check')
+  }
 })
 
 test('loss before or after commit, quota abort and a denied opening cannot release work',jsOnly,async()=>{
@@ -364,7 +460,7 @@ test('loss before or after commit, quota abort and a denied opening cannot relea
     assert.equal(d.journal.rows.size,when==='before'?0:1)
     d.journal[when]=null
     d.change({access:'Allowed',grant:2,opening:2})
-    assert.equal(await d.mount().ready(),when==='before'?'Idle':'Checking')
+    assert.equal(await d.mount().ready(),when==='before'?'Idle':'Cancelled')
   }
   const d=desk(),ui=d.mount()
   await ui.ready()
@@ -493,9 +589,9 @@ test('local edits made while the durable reservation completes suppress the send
   const d=desk(),ui=d.mount()
   await ui.ready()
   ui.input('B')
-  d.journal.after=()=>{d.journal.after=null;ui.input('C')}
+  d.journal.after=()=>{if (d.journal.saved.length===2) {d.journal.after=null;ui.input('C')}}
   assert.equal(await ui.request('Save',yes),'Refresh')
-  assert.deepEqual(d.journal.saved,['WaitingChange','Unsent'])
+  assert.deepEqual(d.journal.saved,['ReadyChange','WaitingChange','Unsent'])
   assert.equal(ui.state().text,'C')
   assert.equal(ui.state().dirty,true)
   assert.equal(d.log.length,0)
