@@ -1,0 +1,141 @@
+"""Opt-in seams in temporary copies only. No change to the reference checkout."""
+from composer_preview import replace
+
+
+def view(source):
+    source = replace(source, '  const machinesPanel = createMachinesPanel(doc, {', """  const railGuard = deps.rail;
+  let railBinding;
+  const machinesPanel = createMachinesPanel(doc, {
+    rail: railGuard,""")
+    source = replace(source, '  const requestPanel = createRequestPanel(doc, {', """  const requestPanel = createRequestPanel(doc, {
+    rail: railGuard,""")
+    source = replace(source, '  function renderRail(raw) {', """  function renderRail(raw) {
+    if (railGuard) {
+      const binding = railGuard.capture();
+      if (railBinding !== binding) {
+        railBinding = binding;
+        requestedTask = budgetRequest = railSig = '';
+        budgetNext = usageNext = 0;
+        usageContext = usageResponse = usageTarget = undefined;
+        budgets.clear();
+        requestPanel.reset();
+        machinesPanel.reset();
+        usage.reset();
+      }
+      if (!binding || raw?.id !== railGuard.sync()?.trace) raw = undefined;
+    }""")
+    source = replace(source, '    requestBudget(session);', """    requestBudget(session);
+    if (railGuard) {
+      const snapshot = railGuard.state('budget');
+      if (snapshot.state === 'Ready') budgets.set(session.id, snapshot.value);
+      else budgets.delete(session.id);
+    }""")
+    source = replace(source, '    return available ? usage.compact : false;', """    if (railGuard && available) {
+      const report = railGuard.state(scope);
+      if (report.state === 'Ready') {
+        if (usageResponse?.published !== report.published) {
+          usageResponse = { ...report.value, published: report.published, time: now() };
+          usage.update(usageContext, usageResponse);
+        }
+      } else {
+        if (usageResponse) {
+          usage.reset();
+          usageResponse = undefined;
+        }
+        usage.update(usageContext, undefined);
+        const hint = usage.compact.querySelector('.usage-muted');
+        if (hint) hint.textContent = report.state === 'Check' ? 'Принадлежность или порядок отчёта не подтверждены.'
+          : ['Unknown','Draining'].includes(report.state) ? 'Ответ не получен. Ждём сверки.' : 'Загрузка расхода…';
+      }
+    }
+    return available ? usage.compact : false;""")
+    source = replace(source, "    if (closeButton) closeButton.addEventListener('click', () => handlers.onTaskClose(session.id));",
+                     """    if (closeButton && railGuard) closeButton.disabled = true;
+    else if (closeButton) closeButton.addEventListener('click', () => handlers.onTaskClose(session.id));""")
+    source = replace(source, '    const details = currentTaskDetails(session);\n    const step = session.routeState?.steps?.find', """    const details = currentTaskDetails(session);
+    const pending = railGuard?.state('details').state;
+    if (railGuard && !details && ['Unknown', 'Check', 'Draining'].includes(pending)) {
+      const message = pending === 'Check' ? 'Сведения о задаче требуют сверки.' : 'Ответ не получен. Ждём сверки.';
+      return card(taskHeading(task), h(doc, 'p', { role: 'status', text: message }));
+    }
+    const step = session.routeState?.steps?.find""")
+    source = replace(source, '    const count = data.limit ?', """    if (railGuard) {
+      mode.disabled = limit.disabled = save.disabled = true;
+      if (blocker) blocker.disabled = true;
+    }
+    const count = data.limit ?""")
+    source = replace(source, "    const sig = JSON.stringify([railTab, railTab === 'task'", """    const sig = JSON.stringify([railTab, railGuard?.revision(), railTab === 'task' && railGuard?.state('details').state, railTab === 'task'""")
+    source = replace(source, '    threadBudgetReceived(trace, data) {', """    threadBudgetReceived(trace, data) {
+      if (railGuard) return;""")
+    source = replace(source, '    usageReceived(trace, data, time) {', """    usageReceived(trace, data, time) {
+      if (railGuard) return;""")
+    source = replace(source, '  const usage = createUsageReport(doc, {', """  const usage = createUsageReport(doc, {
+    rail: railGuard,""")
+    return source
+
+
+def usage(source):
+    source = replace(source, 'createUsageReport(doc, { openTurn })', 'createUsageReport(doc, { openTurn, rail })')
+    source = replace(source, "  more.addEventListener('click', () => {", """  more.addEventListener('click', () => {
+    if (rail && (!report || !rail.owns(more))) return;""")
+    source = replace(source, "      link.addEventListener('click', () => {", """      link.addEventListener('click', () => {
+        if (rail && (!link.isConnected || !rail.capture())) return;""")
+    return replace(source, '    update(next, response) {', """    reset() {
+      if (dialog.open) dialog.close();
+      current = report = detailReport = undefined;
+      dialogTitle.textContent = 'Расход';
+      controls.replaceChildren();
+      content.replaceChildren();
+      summary.replaceChildren();
+      more.disabled = true;
+    },
+    update(next, response) {
+      if (rail && current?.key !== next?.key) this.reset();""")
+
+
+def machines(source):
+    source = replace(source, "    copy.addEventListener('click', () => onCopy(machineJson(m)));", """    copy.addEventListener('click', () => {
+      if (!deps.rail || deps.rail.owns(copy)) onCopy(machineJson(m));
+    });""")
+    return replace(source, '    signature(session, queued) {', """    reset() {
+      stamps.clear();
+      treeState.clear();
+      fullShown.clear();
+      hintOpen.clear();
+    },
+    signature(session, queued) {""")
+
+
+def request(source):
+    source = replace(source, '  function copyButton(text) {', '  function copyButton(text, publish) {')
+    source = replace(source, "    b.addEventListener('click', () => onCopy(text));", """    b.addEventListener('click', () => {
+      if (deps.rail && !deps.rail.owns(b)) return;
+      if (publish) publish(onCopy);
+      else onCopy(text);
+    });""")
+    source = replace(source, '    const got = traces.get(key);', """    const guard = deps.rail;
+    const got = guard ? guard.turns.page(req.turn) : traces.get(key);""")
+    source = replace(source, "      const b = h(doc, 'button', { type: 'button', class: 'link-btn req-raw-btn', text: label });",
+                     """      const b = h(doc, 'button', { type: 'button', class: 'link-btn req-raw-btn', text: label });
+      if (guard && !guard.turns.available(req.turn)) {
+        b.disabled = true;
+        b.textContent = 'Не удалось подтвердить файл трассы';
+      }""")
+    source = replace(source, "        if (got && got.state === 'ok') { traces.delete(key); changed(); return; }", """        if (guard) {
+          if (!guard.owns(b)) return;
+          if (got?.state === 'ok') guard.turns.hide(req.turn);
+          else void guard.turns.load(req.turn);
+          return;
+        }
+        if (got && got.state === 'ok') { traces.delete(key); changed(); return; }""")
+    source = replace(source, '        body.push(copyButton(text));',
+                     '        body.push(copyButton(text, guard?.turns.copy(req.turn)));')
+    source = replace(source, "t('req.raw_error', { why: got.why })",
+                     "t('req.raw_error', { why: guard ? 'Границы строк не подтверждены' : got.why })")
+    return replace(source, '    signature(session) {', """    reset() {
+      picked.clear();
+      opened.clear();
+      traces.clear();
+      rev++;
+    },
+    signature(session) {""")

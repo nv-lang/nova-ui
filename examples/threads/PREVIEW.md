@@ -25,6 +25,10 @@ ACP и хранилище Canopus нет.
 первое сообщение тестовому получателю. Для запуска реального агента этот экран
 не предназначен.
 
+Вариант `/preview/novaui/?rail=guarded` открывает [правую панель](rail/README.md)
+с расходом, бюджетом, задачей, машиной диалога и составом запросов к агенту.
+В примере используются только локальные данные. Кнопки записи отключены.
+
 ## Собрать текущую версию
 
 Вариант для Linux с Git, Node 24 и Python 3.10 или новее. В переменных
@@ -163,6 +167,7 @@ python3 -B examples/threads/verify_search.py
 python3 -B examples/threads/verify_queue.py
 python3 -B examples/threads/verify_history.py
 python3 -B examples/threads/verify_workspace.py
+python3 -B examples/threads/verify_rail.py
 python3 -B examples/threads/workspace/storage/verify.py
 python3 -B examples/threads/verify_journal.py
 python3 -B examples/threads/verify_stream.py

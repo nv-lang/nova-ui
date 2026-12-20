@@ -6,6 +6,7 @@ export {editorPolicy,bindComposer,fitTextarea,bindAttachments,attachmentPreviews
 export {bindField} from './field.js'
 export {bindCombobox} from './combobox.js'
 export {bindDialog} from './dialog.js'
+export {openRail} from './rail/canopus-rail.mjs'
 export {openWorkspaceReads,openProjectSetup,openEnvironment} from './canopus-workspace.mjs'
 export {openSearch,openSplitHistory} from './canopus-search.mjs'
 export {bindReadingPosition} from './reading-position.js'

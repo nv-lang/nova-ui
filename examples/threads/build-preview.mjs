@@ -1,7 +1,7 @@
 // Build a self-contained ESM distribution. The output must be a new directory.
 import './build-transfer.mjs'
 import './build-chat.mjs'
-import {copyFileSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
+import {copyFileSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {join} from 'node:path'
@@ -64,6 +64,13 @@ copyFileSync(new URL('./workspace/canopus-workspace.mjs',import.meta.url),join(o
 for (const [folder,name] of [['policy','read'],['permit','permit'],['setup','setup'],['route','route']]) {
   const tree = JSON.parse(readFileSync(new URL('./workspace/'+folder+'/'+name+'.json',import.meta.url),'utf8'))
   writeFileSync(join(out,'workspace-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
+mkdirSync(join(out,'rail'))
+for (const name of ['contracts','reader','reports','slots','turns','canopus-rail'])
+  copyFileSync(new URL('./rail/'+name+'.mjs',import.meta.url),join(out,'rail',name+'.mjs'))
+for (const name of ['reply','read','turn']) {
+  const tree = JSON.parse(readFileSync(new URL('./rail/policy/'+name+'.json',import.meta.url),'utf8'))
+  writeFileSync(join(out,'rail',name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
 for (const name of ['panel-policy','panel-form','canopus-panel'])
   copyFileSync(new URL('./panels/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))

@@ -14,6 +14,7 @@ from ask_preview import adapt as question_form
 from queue_preview import adapt as queue_form
 from history_preview import adapt as history_form
 from workspace_preview import adapt as workspace_form, projects as workspace_projects, project_api as workspace_api
+import rail_preview
 from panel_preview import adapt as panel_forms, handlers as panel_handlers
 from search_preview import dialog as search_dialog, split as split_form, handlers as search_handlers
 
@@ -103,7 +104,13 @@ def native_modules(web, dest):
         source = source.replace("'./novaui/", "'../assets/")
         if name == 'candidate.js':
             source = history_form(queue_form(split_form(panel_forms(question_form(source)))))
-            source = workspace_form(source)
+            source = rail_preview.view(workspace_form(source))
+        if name == 'usage-report.js':
+            source = rail_preview.usage(source)
+        if name == 'request-ui.js':
+            source = rail_preview.request(source)
+        if name == 'machines-ui.js':
+            source = rail_preview.machines(source)
         if name == 'projects-api.js':
             source = workspace_api(source)
             # Its introductory comment says "fetch (" even though only the injected port is used.
@@ -208,6 +215,8 @@ def export_preview(dest, bootstrap=None):
         app = (web/'app.js').read_text('utf-8')
         write(out/'panel-native.mjs',panel_handlers(app))
         write(out/'search-native.mjs',search_handlers(app))
+        for module in ('example','samples'):
+            write(out/('rail-'+module+'.mjs'),(HERE/'rail'/(module+'.mjs')).read_text('utf-8'))
         for module in ('controller','service','example'):
             write(out/('workspace-'+module+'.mjs'),(HERE/'workspace'/(module+'.mjs')).read_text('utf-8'))
         write(out/'history-demo.mjs',(HERE/'history'/'history-demo.mjs').read_text('utf-8'))

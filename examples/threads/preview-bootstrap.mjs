@@ -84,7 +84,11 @@ if (queueDemo) {
   feed('queue','user_message',{turn:'queue-start',text:'Как работает очередь?'})
   feed('queue','agent_chunk',{turn:'queue-start',text:'Отправьте сообщение, пока я отвечаю. Через несколько секунд ход завершится, и сообщение перейдёт из очереди в ленту. Всё останется на этой странице.'})
 }
-if (params.get('workspace')==='guarded') {
+if (params.get('rail')==='guarded') {
+  const {railExample}=await import('./rail-example.mjs')
+  const {createView}=await import('./native/view.js')
+  await railExample({createView,automatic:true})
+} else if (params.get('workspace')==='guarded') {
   const {workspaceExample}=await import('./workspace-example.mjs')
   const {createView}=await import('./native/view.js')
   const {createProjectsUi}=await import('./native/projects-ui.js')
