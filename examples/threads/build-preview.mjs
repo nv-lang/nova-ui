@@ -13,17 +13,19 @@ copyFileSync(new URL('./'+entry,import.meta.url),join(out,entry))
 copyFileSync(join(alula,'src','session.mjs'),join(out,'alula','session.mjs'))
 for (const name of ['composer.js','attachments.js','drafts.js','attachment-previews.js'])
   copyFileSync(new URL('../../client/'+name,import.meta.url),join(out,name))
-for (const name of ['editor.mjs','canopus-composer.mjs'])
+for (const name of ['editor.mjs','canopus-composer.mjs','card-store.mjs','outbox.mjs','card-mailbox.mjs'])
   copyFileSync(new URL('./composer/'+name,import.meta.url),join(out,name))
-for (const name of ['route','receipt','attempt']) {
+for (const name of ['route','receipt','attempt','card']) {
   const source = new URL('./composer/'+name+'/'+name+'.json',import.meta.url)
   const tree = JSON.parse(readFileSync(source,'utf8'))
-  writeFileSync(join(out,name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+  const moduleName = name==='card' ? 'delivery-card' : name
+  writeFileSync(join(out,moduleName+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
 const {loadDecision} = await import(pathToFileURL(join(out,'alula/index.mjs')))
 const {default:table} = await import(pathToFileURL(join(out,'placement.mjs')))
 if (typeof loadDecision(table).explain !== 'function') throw Error('Expected Alula.js with decision explanations')
 await import(pathToFileURL(join(out,entry)))
+await import(pathToFileURL(join(out,'card-mailbox.mjs')))
 
 function revision(dir,env) {
   let value = process.env[env]

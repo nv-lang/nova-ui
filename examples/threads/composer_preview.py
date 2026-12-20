@@ -43,6 +43,11 @@ def composer(source):
     source = "import {editorPolicy,bindComposer,fitTextarea} from './novaui/canopus-preview.mjs';\n"+source
     source = replace(source, "from './attach-ui.js'", "from './candidate-attach.js'")
     source = replace(source, 'restoreText, afterSendText', 'restoreText')
+    # Fixed local guidance only. Backend error text still passes through safeError.
+    source = replace(source, "const visibleReason = item.serverRefused ? reason : canRetry ? '' : explanation;",
+                     """const visibleReason = item.localOutcome === 'Missing' ? 'Прикрепите файлы заново перед отправкой' :
+        item.localOutcome === 'Rejected' ? 'Отклонено тестовым получателем' :
+        item.serverRefused ? reason : canRetry ? '' : explanation;""")
     source = replace(source, """  attach.bindPicker(plusButton);
   attach.bindPaste(input);
   attach.bindDrop(box);""", "  const fileBinding = attach.connect(input, plusButton, box);")
