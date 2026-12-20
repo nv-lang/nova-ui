@@ -2,9 +2,8 @@ import {nativeForest} from './native-forest.js'
 import {nativeRows,keepViewport} from './native-rows.js'
 import {loadDecision} from './alula/index.mjs'
 import priority from './priority.mjs'
-import indicator from './indicator.mjs'
+export {indicatorStatus} from './canopus-indicator.mjs'
 
-const decide = loadDecision(indicator)
 const glyphs = new Set(['done','running','silent','permission','question','error'])
 const pick=loadDecision(priority)
 function glyphName(value){
@@ -16,21 +15,6 @@ export function pickGlyph(current,incoming){
   if(result.name==='Replace') return incoming
   if(result.name==='Keep') return current
   throw TypeError('Unknown branch priority choice')
-}
-const merges = new Set(['done','ready','unmerged'])
-export function indicatorStatus(glyph, merge, mailCount, unread){
-  if (!glyphs.has(glyph) || (merge !== null && !merges.has(merge?.kind)) ||
-      !Number.isSafeInteger(mailCount) || mailCount < 0 || typeof unread !== 'boolean')
-    throw TypeError('Invalid Canopus indicator facts')
-  const result = decide({glyph:glyph==='done'?'Done':'Other',
-    merge:merge===null?'Absent':'Present',notice:mailCount>0||unread?'Present':'Absent'})
-  switch(result.name){
-    case 'Glyph': return glyph
-    case 'Merge': return merge.kind
-    case 'Unread': return 'unread'
-    case 'Idle': return 'idle'
-    default: throw TypeError('Unknown indicator choice')
-  }
 }
 
 export function canopusLists(doc,port){
