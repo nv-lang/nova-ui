@@ -144,9 +144,13 @@ test('a mutant that lets the remote rules win over reuse is caught', options, ()
   const changed = cases.map(([f]) => decide(f).name !== mutated(f).name)
   assert.ok(changed.every((yes, i) => yes === (cases[i][0].reuse === 'Requested' && cases[i][0].scope === 'Remote')), 'only the 18 remote reuse cases change')
   assert.equal(changed.filter(Boolean).length, 18)
-  const asked = {scope: 'Remote', folder: 'Plain', reuse: 'Requested', tree: 'On', route: 'Other'}
-  assert.deepEqual(decide.explain(asked), {fork: 'Vybor', row: 3, end: 'EndReuse', result: {$variant: 'Workspace', name: 'Reuse'}})
-  assert.deepEqual(decide.explain({...asked,folder:'Git'}), {fork:'Vybor',row:2,end:'EndReuseTree',result:{$variant:'Workspace',name:'ReuseTree'}})
+  // The asked case is the one the mutant turns into RemoteTree.
+  for (const [folder, row, variant] of [['Git', 2, 'ReuseTree'], ['Plain', 3, 'Reuse']]) {
+    const asked = {scope: 'Remote', folder, reuse: 'Requested', tree: 'On', route: 'Other'}
+    const result = {$variant: 'Workspace', name: variant}
+    assert.deepEqual(decide.explain(asked), {fork: 'Vybor', row, end: ends[variant], result})
+    assert.deepEqual(mutated.explain(asked).result, {$variant: 'Workspace', name: 'RemoteTree'})
+  }
 })
 
 test('wrong and incomplete inputs are rejected with TypeError', options, t => {
@@ -195,7 +199,7 @@ test('alula test: 108 separate scenarios pass in one run', runOptions, t => {
   writeFileSync(join(out, 'workspace.alula.json'), read('workspace.json'))
   const run = spawn('test', out)
   assert.equal(run.status, 0, run.stderr)
-  assert.match(run.stdout.replaceAll('\r',''), /^108 of 108 tests passed$/m)
+  assert.equal(summary(run.stdout), '108 of 108 tests passed')
 })
 
 test('CLI control: a wrong end and a wrong answer fail with the code 1', runOptions, t => {
@@ -236,3 +240,11 @@ function mktmp(t) {
   t.after(() => rmSync(dir, {recursive: true, force: true}))
   return dir
 }
+
+const summary = text => text.trimEnd().split(/\r?\n/).at(-1)
+test('only an exact final CLI count is proof of the 108 scenarios', () => {
+  const ok = '108 of 108 tests passed'
+  for (const report of [ok, 'ok a\r\n' + ok + '\r\n\r\n']) assert.equal(summary(report), ok)
+  for (const report of ['1' + ok, ' ' + ok, ok + ' and more', ok + '\nok', ok + '\n1 of 108 differs'])
+    assert.notEqual(summary(report), ok)
+})
