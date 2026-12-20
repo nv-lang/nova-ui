@@ -1,0 +1,52 @@
+/* Static DAG diagram. Only .nova-diagram classes; colours come from the host
+   text colour so light and dark themes follow the system palette. */
+.nova-diagram {
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+.nova-diagram__scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.nova-diagram__scroll:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.nova-diagram__svg { display: block; max-width: none; }
+.nova-diagram__edge {
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 70%, canvas);
+  stroke-width: 1.5;
+}
+.nova-diagram__head { fill: color-mix(in srgb, currentColor 70%, canvas); }
+.nova-diagram__box {
+  fill: color-mix(in srgb, currentColor 7%, canvas);
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.nova-diagram__label {
+  fill: currentColor;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-anchor: middle;
+  dominant-baseline: auto;
+}
+/* Visually hidden, exposed to assistive technology. */
+.nova-diagram__alt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.nova-diagram__alt-list { margin: 0; padding: 0; list-style: none; }
