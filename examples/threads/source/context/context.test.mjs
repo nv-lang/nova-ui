@@ -100,20 +100,33 @@ test('the pinned Canopus function agrees on every materialized input',both,async
 test('all invalid inputs are distinct and rejected via both APIs',jsOnly,()=>{
   const decide=loadDecision(readTree(base))
   const seed=inputs[0]
-  const bad=[null,[],0,{},{...seed,extra:true}]
+  const bad=[null,[],0,{},{...seed,extra:true},undefined,true,42,'Thread',[seed],Object.values(seed),
+    new Map(Object.entries(seed)),{target:'Thread'},{...seed,Target:'Thread'},{...seed,context:'Thread'}]
   for (const k of Object.keys(values)) {
     const partial={...seed}
     delete partial[k]
     bad.push(partial)
-    for (const v of [null,undefined,false,0,{},[],values[k][0].toLowerCase(),'Foreign'])
+    for (const v of [null,undefined,false,0,{},[],values[k][0].toLowerCase(),'Foreign',
+        [seed[k]],{$variant:types[k],name:seed[k]},'','Required','Skip'])
       bad.push({...seed,[k]:v})
   }
-  assert.equal(bad.length,77)
+  assert.equal(bad.length,127)
   assert.equal(new Set(bad.map(v=>inspect(v,{sorted:true}))).size,bad.length)
   for(const v of bad) {
     assert.throws(()=>decide(v),TypeError)
     assert.throws(()=>decide.explain(v),TypeError)
   }
+})
+
+test('moving family ahead of the direct-source guard changes outcomes and explanations',jsOnly,()=>{
+  const mutated=readTree(base)
+  const [a,b]=[mutated.states[0].rows[1],mutated.states[0].rows[4]]
+  for (const field of ['cond','to']) [a[field],b[field]]=[b[field],a[field]]
+  const decide=loadDecision(mutated)
+  assert.equal(inputs.filter(x=>decide(x).name!==reference(x).result.name).length,36)
+  assert.equal(inputs.filter(x=>decide.explain(x).row!==reference(x).row).length,64)
+  const pool={...inputs[0],source:'Indirect',route:'Other',turn:'Other',model:'Same',effort:'Same'}
+  assert.deepEqual([reference(pool).result.name,decide(pool).name],['Skip','Required'])
 })
 
 test('raising the planning fallback masks exactly the planning changes',jsOnly,()=>{
