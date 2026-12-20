@@ -410,6 +410,16 @@ def picker(h, app):
     return after
 
 
+CASE_ERROR = 'TypeError: Alula contract at $.types.variants[5].cases: missing requirement for "Send"'
+SIGNAL_ERROR = 'TypeError: Alula contract at $.parties[0].signals[5].name: name is absent from this scope'
+PLAIN = (CASE_ERROR, SIGNAL_ERROR)
+SCOPED = (CASE_ERROR + ' [scope "AnswerAction"]', SIGNAL_ERROR + ' [scope "host" > "onceMore"]')
+
+
+def contract_refused(reply):
+    return reply.get('unchanged') is True and (reply.get('case'), reply.get('signal')) in (PLAIN, SCOPED)
+
+
 def questions(h, app, before):
     """Three questions shown one page at a time: AnswerRoute decides progression, AnswerAttempt keeps one
     delivery per send. The session survives a JSON checkpoint; a committed answer is applied once."""
@@ -542,9 +552,18 @@ def questions(h, app, before):
 
     # A requirement the trees do not meet is refused before any effect, with both deliveries intact.
     refused = page.evaluate('window.__controls.badContract()')
-    h.check('X-CONTRACT-REFUSED', [refused['case'], refused['signal'], refused['unchanged']] == [
-          'TypeError: Alula contract at $.types.variants[5].cases: missing requirement for "Send"',
-          'TypeError: Alula contract at $.parties[0].signals[5].name: name is absent from this scope', True], refused)
+    h.check('X-CONTRACT-REFUSED', contract_refused(refused), refused)
+    for pair in (PLAIN, SCOPED):
+        expected = dict(case=pair[0], signal=pair[1], unchanged=True)
+        h.check('X-CONTRACT-VALID-TEXT', contract_refused(expected), expected)
+        for fault in (dict(case=pair[0]+' extra'), dict(signal=pair[1][:-1]),
+                      dict(case=pair[0].replace('Send', 'SendCopy')), dict(unchanged=False),
+                      dict(case=pair[0].replace('TypeError', 'Error')),
+                      dict(signal=pair[1].replace('signals[5]', 'signals[6]')),
+                      dict(signal=SCOPED[1].replace('onceMore', 'once')),
+                      dict(case=SCOPED[0].replace('AnswerAction', 'RequestAction')),
+                      dict(signal=SCOPED[1] if pair == PLAIN else PLAIN[1])):
+            h.check('X-CONTRACT-INVALID-TEXT', not contract_refused({**expected, **fault}), fault)
     grew(h, page, 'X-CONTRACT-BEFORE-EFFECT', state)
     return page.evaluate(VIEW)
 
