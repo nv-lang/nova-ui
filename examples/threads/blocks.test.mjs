@@ -26,6 +26,16 @@ test('a valid card reaches only its registered renderer',() => {
   }
 })
 
+test('a quoted id is the same id as a bare one',() => {
+  calls.length=0
+  assert.equal(run('::thread[Другой поток]{id:"demo"}'),card)
+  assert.deepEqual(calls.pop(),{key:'["m1","b1"]',label:'Другой поток',id:'demo'})
+  assert.equal(run('::thread[L]{id:"Chat_2-a"}'),card)
+  assert.equal(calls.pop().id,'Chat_2-a')
+  assert.equal(run('::thread[L]{id:"'+'x'.repeat(80)+'"}'),card)
+  assert.equal(calls.pop().id.length,80)
+})
+
 test('the key is made from messageId and blockId',() => {
   calls.length=0
   run('::thread[L]{id:demo}',{messageId:'m2',blockId:'b2'})
@@ -38,6 +48,12 @@ test('invalid sources come back as exact text without calling a renderer',() => 
     // unknown renderer, renderer without a result, renderer that throws
     '::vote[L]{id:demo}','::threadx[L]{id:demo}','::empty[L]{id:demo}','::broken[L]{id:demo}',
     // id: missing, empty, bad alphabet, too long, spaces
+    // quotes: unbalanced on either side, doubled id, wrong quote characters, quoted junk
+    '::thread[L]{id:"demo}','::thread[L]{id:demo"}','::thread[L]{id:demo"}{id:"demo}','::thread[L]{id:""demo""}',
+    '::thread[L]{id:demo,id:"demo"}','::thread[L]{id:"demo",id:demo}','::thread[L]{id:"demo",id:"demo"}',
+    '::thread[L]{id:"demo}{id:demo"}','::thread[L]{id:"de\"mo"}',
+    "::thread[L]{id:'demo'}",'::thread[L]{id:“demo”}','::thread[L]{id:"de mo"}','::thread[L]{id:" demo"}',
+    '::thread[L]{id:""}','::thread[L]{id:"has.dot"}','::thread[L]{id:"'+'x'.repeat(81)+'"}','::thread[L]{id:"demo\\n"}',
     '::thread[L]{}','::thread[L]{id}','::thread[L]{id:}','::thread[L]{id:has.dot}','::thread[L]{id:../x}',
     '::thread[L]{id:DROP TABLE}','::thread[L]{id:демо}','::thread[L]{id: x}','::thread[L]{id:x }',
     '::thread[L]{id:x\n}','::thread[L]{id:'+'x'.repeat(81)+'}','::thread[L]{id:a;b}',
