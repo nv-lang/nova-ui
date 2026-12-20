@@ -42,7 +42,7 @@ export function railReader(rules,{current,send,arm,covers,change=()=>{},origin,f
   function reset() {
     binding=owner?.access==='Allowed'?Object.freeze({}):null
     rows.clear()
-    turns.clear()
+    turns.disconnect()
     change('reset','Disconnect')
   }
 

@@ -335,6 +335,40 @@ def overlapping_traces(browser,url,width):
     print(width,'overlapping closed traces quarantine both reads and prior copies OK')
 
 
+def competing_seals(browser,url,width):
+    p=panel(browser,url,width)
+    click(REQUEST)(p)
+    for order in ('settled','loading','seal-first'):
+        p.evaluate("""mode=>{
+          lab.set({opening:lab.meta.opening+1})
+          lab.push(lab.turn(1,{from:2,to:7}))
+          if (mode==='seal-first') lab.push(lab.turn(1,{from:2,to:11}))
+          lab.push(lab.turn(2,{from:8,to:15}))
+        }""",order)
+        if order!='seal-first':
+            pos=p.evaluate("lab.reads.length")
+            click(RAW)(p)
+            if order=='settled':
+                trace_reply(p,pos,9,'Спорная строка')
+                expect(p.locator('.req-raw')).to_contain_text('Спорная строка')
+                p.evaluate("window.beforeSeal=document.querySelector('.req-rawcard .req-copy')")
+            p.evaluate('lab.push(lab.turn(1,{from:2,to:11}))')
+            if order=='settled':
+                p.evaluate('beforeSeal.click()')
+            else:
+                trace_reply(p,pos,9,'Спорная строка')
+        expect(p.locator(RAW)).to_be_disabled()
+        expect(p.locator('.req-raw')).to_have_count(0)
+        assert requests(p,'copy')==0
+        p.evaluate('lab.connect();lab.push(lab.turn(2,{from:8,to:15}))')
+        expect(p.locator(RAW)).to_be_disabled()
+        assert p.evaluate("lab.reader.turns.page(2)") is None
+    p.evaluate('lab.set({opening:lab.meta.opening+1});lab.push(lab.turn(2,{from:8,to:15}))')
+    expect(p.locator(RAW)).to_be_enabled()
+    p.close()
+    print(width,'incompatible seals invalidate neighbours in both orders and survive reconnect OK')
+
+
 def in_capture(p,selector,code,event='click'):
     p.evaluate("""([selector,event,change])=>{
       window.captured=false
@@ -446,11 +480,11 @@ def run(browser,url):
     for width in (1280,1024,390):
         total+=parity(browser,url,width)
         for probe in (active_task,usage_order,scope_proof,raw_window,restarted_turn,replaced_machine,
-                      overlapping_traces,retired_buttons,retired_reports,exported):
+                      overlapping_traces,competing_seals,retired_buttons,retired_reports,exported):
             probe(browser,url,width)
             assert not ERRORS,ERRORS
     assert total==98,total
-    print('PASS',total,'rail comparisons and 30 guarded scenarios')
+    print('PASS',total,'rail comparisons and 33 guarded scenarios')
 
 
 if __name__=='__main__':

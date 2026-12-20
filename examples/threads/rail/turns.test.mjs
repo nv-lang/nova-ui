@@ -328,6 +328,9 @@ test('intersecting ranges in one file quarantine both traces regardless of arriv
     assert.equal(f.available(first),false)
     f.reconnect()
     f.emit(events[first-1])
+    assert.equal(f.available(first),false)
+    f.live.opening++
+    f.emit(events[first-1])
     assert.equal(f.available(first),true)
   }
 })
@@ -356,4 +359,62 @@ test('ranges are inclusive and checked beyond the visible window, even on a late
   f.rotate()
   f.emit(turn(4,{from:2,to:7}))
   assert.equal(f.available(4),true)
+})
+
+test('both competing seals apply to neighbours, including later arrivals and held copies',jsOnly,async()=>{
+  for (const order of ['loaded','pending','first','reverse']) {
+    const f=fixture()
+    const short=turn(1,{from:2,to:7}),long=turn(1,{from:2,to:11})
+    f.emit(order==='reverse'?long:short)
+    if (order==='first' || order==='reverse') f.emit(order==='reverse'?short:long)
+    f.emit(turn(2,{from:8,to:15}))
+    if (order==='loaded' || order==='pending') {
+      const load=f.load(2)
+      if (order==='loaded') {
+        f.reads[0].resolve(lines(9))
+        assert.equal(await load,true)
+      }
+      const copy=f.copy(2)
+      f.emit(long)
+      assert.equal(copy(assert.fail),false)
+      if (order==='pending') {
+        f.reads[0].resolve(lines(9))
+        assert.equal(await load,false)
+      }
+    }
+    assert.equal(f.entries()[0].conflict,true)
+    for (const n of [1,2]) {
+      assert.equal(f.available(n),false)
+      assert.equal(f.page(n),null)
+      assert.equal(await f.load(n),false)
+    }
+    assert.equal(f.reads.length,['pending','loaded'].includes(order)?1:0)
+    f.emit(turn(3,{from:16,to:17}))
+    assert.equal(f.available(3),true)
+    f.emit(turn(21,{from:210,to:220}))
+    assert.equal(f.available(2),false)
+    f.reconnect()
+    f.emit(turn(2,{from:8,to:15}))
+    assert.equal(f.available(2),false)
+    f.live.opening++
+    f.emit(short)
+    f.emit(turn(2,{from:8,to:15}))
+    assert.equal(f.available(1),true)
+    assert.equal(f.available(2),true)
+  }
+})
+
+test('retained ambiguity is scoped to the actual file and intersects the entire range',jsOnly,async()=>{
+  const f=fixture()
+  f.emit(turn(1,{from:500,to:515}))
+  f.emit(turn(1,{from:500,to:525}))
+  f.reconnect()
+  assert.deepEqual(f.entries(),[])
+  f.emit(turn(1,{from:2,to:500}))
+  assert.equal(f.available(1),false)
+  f.emit(turn(2,{from:526,to:530}))
+  assert.equal(f.available(2),true)
+  f.rotate()
+  f.emit(turn(3,{from:500,to:515}))
+  assert.equal(f.available(3),true)
 })

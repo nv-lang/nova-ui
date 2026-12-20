@@ -45,12 +45,37 @@ function checkedLines(data,{from,to}) {
 }
 
 export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,change}) {
-  const turns=new Map(), pages=new Map()
+  const turns=new Map(), pages=new Map(), disputed=new Map()
   let max=0
   function clear() {
+    disputed.clear()
+    disconnect()
+  }
+
+  // A fresh connection has no cached bodies, selection or outstanding reads.
+  // It also has no authority to clear an ambiguity in the same open file.
+  function disconnect() {
     turns.clear()
     pages.clear()
     max=0
+  }
+
+  // Only file identity and inclusive intervals survive a disconnect. Merge
+  // repeated claims so a replay cannot grow the list of disputed intervals.
+  function withhold({event,file}) {
+    let {from_line:lo,to_line:hi}=event.input.raw_ref
+    if (!file || !lo) return
+    if (!hi) hi=lo
+    const ranges=[]
+    for (const [start,end] of disputed.get(file)??[]) {
+      if (start>hi || end<lo) ranges.push([start,end])
+      else {
+        lo=Math.min(lo,start)
+        hi=Math.max(hi,end)
+      }
+    }
+    ranges.push([lo,hi])
+    disputed.set(file,ranges)
   }
 
   // Two turns in the same file must be strictly ordered. Compare the full
@@ -65,9 +90,8 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
       if (number===n || other.file!==item.file || !from) continue
       const ordered=n<number ? (item.end || start)<from : (other.end || from)<start
       if (!ordered) {
-        item.blocked=other.blocked=true
-        pages.delete(n)
-        pages.delete(number)
+        withhold(item)
+        withhold(other)
       }
     }
   }
@@ -89,27 +113,30 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
     if (result==='Check') {
       if (previous) {
         previous.conflict=true
-        pages.delete(n)
+        withhold(previous)
+        // The original record stays intact. A second plausible end may
+        // nevertheless invalidate a different turn that starts inside it.
+        if (good) withhold({event,file})
       }
     } else {
       max=Math.max(max,n)
-      turns.set(n,{event,body,end,file,conflict:false,blocked:previous?.blocked??false})
+      turns.set(n,{event,body,end,file,conflict:false})
       pages.delete(n)
       for (const turn of turns.keys()) if (turn<=max-20) {
         turns.delete(turn)
         pages.delete(turn)
       }
       checkNeighbours(n)
-      // Even an open range can shrink when the next turn arrives first.
-      for (const [turn,page] of pages) if (!sameRange(turn,page)) pages.delete(turn)
     }
+    // Both a new request and a competing seal can invalidate another page.
+    for (const [turn,page] of pages) if (!sameRange(turn,page)) pages.delete(turn)
     change('turn',result)
     return result
   }
 
   function range(n) {
     const item=turns.get(n)
-    if (!item || item.conflict || item.blocked) return null
+    if (!item || item.conflict) return null
     const {from_line:from}=item.event.input.raw_ref
     if (!from) return null
     let last=item.end
@@ -121,7 +148,9 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
         last=next.event.input.raw_ref.from_line-1
       }
     }
-    return {from,to:Math.min(last||Infinity,from+span-1)}
+    const to=Math.min(last||Infinity,from+span-1)
+    if (disputed.get(item.file)?.some(([lo,hi])=>lo<=(last||to) && from<=hi)) return null
+    return {from,to}
   }
 
   function sameRange(n,page) {
@@ -204,5 +233,5 @@ export function turnInspector(decide,{owner,currentFile,fetchTrace,coversTrace,c
     }
   }
 
-  return {accept,clear,view:Object.freeze({entries,available,page,load,hide,copy})}
+  return {accept,clear,disconnect,view:Object.freeze({entries,available,page,load,hide,copy})}
 }
