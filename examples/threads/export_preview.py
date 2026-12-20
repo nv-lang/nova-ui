@@ -192,6 +192,8 @@ def export_preview(dest, bootstrap=None):
             shutil.copyfile(web/name, out/name)
         for name in ('fonts','provider-icons'):
             shutil.copytree(web/name, out/name)
+        for module in ('source-native.mjs','source-demo.mjs'):
+            write(out/module,(HERE/'source'/module).read_text('utf-8'))
         write(out/'new-chat.mjs',(HERE/'create'/'new-chat.mjs').read_text('utf-8'))
         write(out/'preview-host.mjs',(HERE/'preview-host.mjs').read_text('utf-8'))
         write(out/'bootstrap.mjs',(bootstrap or HERE/'preview-bootstrap.mjs').read_text('utf-8'))

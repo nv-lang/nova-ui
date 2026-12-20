@@ -30,6 +30,14 @@ for (const name of ['admission','request','effect','workspace']) {
   const tree = JSON.parse(readFileSync(source,'utf8'))
   writeFileSync(join(out,name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
+for (const name of ['source-policy','source-proof','source-registry','source-switch','canopus-source'])
+  copyFileSync(new URL('./source/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
+for (const name of ['context','route','attempt']) {
+  const folder = name === 'context' ? name : 'policy'
+  const source = new URL('./source/'+folder+'/'+name+'.json',import.meta.url)
+  const tree = JSON.parse(readFileSync(source,'utf8'))
+  writeFileSync(join(out,'source-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
 for (const name of ['daemon-rows','daemon-policy','daemon-example'])
   copyFileSync(new URL('../daemons/native/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
 for (const name of ['controls','permit']) {

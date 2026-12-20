@@ -28,7 +28,7 @@ export function exampleCatalog() {
   }
 }
 
-function available(catalog,draft) {
+export function available(catalog,draft) {
   const {agent,source,agentProfile} = draft
   if (!catalog.agents.some(a=>a.id===agent && !a.disabled)) return false
   if (agentProfile && (!draft.agentProfiles?.some(p=>p.name===agentProfile) ||

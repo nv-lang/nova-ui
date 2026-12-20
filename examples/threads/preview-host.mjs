@@ -1,5 +1,6 @@
 // Preview-only bridge. The host supplies an already authorized Canopus model,
 // its projects, and a per-thread map of explicitly authorized message blocks.
+import {openSourceDemo} from './source-demo.mjs'
 import {openNewChat} from './new-chat.mjs'
 import {createView} from './native/view.js'
 import {createDaemonSettings} from './native/daemon-settings.js'
@@ -102,6 +103,8 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
     generation,source:()=>source,ui,now,draw,catalog,select:id=>handlers.onSelect(id),
     submit:payload=>mailbox.submit(payload)
   }) : null
+  const selection = newChat ? openSourceDemo({generation,source:()=>source,ui,now,draw,catalog,
+    submit:payload=>mailbox.submit(payload)}) : null
   const queued = new Map()
   let localId = 0
   const queue = id => queued.get(id) ?? []
@@ -110,6 +113,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
     if (!mailbox || !allowed(trace)) return unavailable()
     const session = source.model.sessions[trace]
     if (session.draft) return newChat?.send(trace,{text,images,urgent,asText}) ?? false
+    if (selection) return selection.send(trace,text,images,urgent,asText)
     return mailbox.submit({generation,trace,incarnation:session.incarnation ?? 'initial',
       text,images,urgent,asText})
   }
@@ -193,6 +197,13 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
     },
     onProjectsChanged:unavailable, ...newChat?.handlers
   }
+  if (selection) {
+    for (const [name,handler] of Object.entries(selection.handlers)) {
+      const draftHandler=newChat.handlers[name]
+      handlers[name]=(id,...args)=>allowed(id) && (source.model.sessions[id].draft
+        ? draftHandler?.(id,...args) : handler(id,...args))
+    }
+  }
   mounted.add(document)
   const view = createView(document,refs,{
     actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}], ...newChat?.view,
@@ -213,7 +224,10 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   window.addEventListener('pagehide',event=>{
     if (!event.persisted) {
       settings?.destroy()
-      for (const id of Object.keys(source.model.sessions)) newChat?.discard(id)
+      for (const id of Object.keys(source.model.sessions)) {
+        newChat?.discard(id)
+        selection?.discard(id)
+      }
       adapter.destroy()
       view.disposeEditor()
       queued.clear()
@@ -237,6 +251,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
           delete ui.pins[id]
           queued.delete(id)
           newChat?.discard(id)
+          selection?.discard(id)
           mailbox?.discard(id)
         }
         if (removed.has(ui.selected)) adapter.select(scope(),{reset:true})

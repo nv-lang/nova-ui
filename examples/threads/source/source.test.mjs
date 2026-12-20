@@ -324,6 +324,20 @@ check('two competing selections share a revision, and a revoked attempt cannot a
   assert.equal(right.messages().length,1)
 })
 
+check('changing the active runtime during handoff revokes the projection of the old proof',async()=>{
+  const e=rig()
+  e.pick()
+  const pending=e.send()
+  const address=e.address()
+  e.patch({runtime:'unexpected-replacement'})
+  assert.ok(e.notify('session_source',B,address))
+  assert.ok(e.notify('message_delivery',{client_id:address.client,accepted:true},address))
+  assert.equal(await pending,false)
+  assert.equal(e.driver.status('A').answer,'Complete')
+  assert.deepEqual(e.events,[])
+  assert.equal(e.read().sessions.A.agent,'codex')
+})
+
 check('restart cancels unissued reservations and reconciles issued commands by original address',()=>{
   const proof=sourceProof(policy.attempts)
   const address={generation:'g',trace:'a',incarnation:'t',project:'p',registration:'r',

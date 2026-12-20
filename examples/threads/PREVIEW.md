@@ -25,7 +25,7 @@ ACP и хранилище Canopus нет.
 set -eu
 NOVA_UI_COMMIT=$(git -C "$UI_REPO" rev-parse HEAD)
 export NOVA_UI_COMMIT
-export ALULA_JS_COMMIT=7b79a8600fe30d5eb9021af014e48e7fcfeca66e
+export ALULA_JS_COMMIT=ea03be0951a2f9b1cff4a3347f60b3c3f8216439
 export CANOPUS
 d=$(mktemp -d "$TMPDIR/novaui.XXXXXXXX")
 export ALULA_JS="$d/alula-js"
@@ -125,6 +125,7 @@ page.update(nextProjection)
 | Авторизация и отзыв | Машина не устанавливает полномочия | Хост передаёт полную разрешённую модель и очищает потерявшие доступ строки | Проверено на синтетической проекции |
 | [Редактор](composer/README.md) | Таблица SendRoute выбирает одно действие, сессия SendAttempt ведёт передачу, таблица DraftReceipt решает судьбу текста и каждого вложения | NovaUI подключает события и сверяет владельца черновика, хост принимает данные | В режиме чтения локальная отправка отключена |
 | [Новый чат](create/README.md) | Таблицы FirstAdmission и WorkspaceChoice выбирают шаг и среду, сессии FirstRequest и FirstEffect ведут попытку и независимые подтверждения | Хост сверяет выбор, резервирует данные и вызывает синтетические обработчики | Только демонстрация в памяти |
+| [Смена модели](source/README.md) | Таблицы ContextChange и SourceRoute определяют способ смены, сессия SourceAttempt различает две квитанции | Хост перепроверяет выбор до каждого обращения | Локальный пример и отдельная проба перезапуска |
 | Объяснение | Alula.js сообщает развилку, исходный номер строки и достигнутый конец | Хост связывает объяснение с версией дерева | При общей цели CLI не доказывает, какая из строк сработала |
 
 ## Приёмка
@@ -139,6 +140,7 @@ python3 -B examples/threads/verify_composer.py
 python3 -B examples/threads/verify_outbox.py
 python3 -B examples/threads/verify_daemons.py
 python3 -B examples/threads/verify_create.py
+python3 -B examples/threads/verify_source.py
 python3 -B examples/threads/verify_stream.py
 python3 -B examples/threads/verify_chat.py
 python3 -B examples/threads/verify_transfers.py

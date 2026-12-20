@@ -32,7 +32,8 @@ export function sourceRegistry(attempts) {
   function owns(address,capture,source) {
     const live=capture(address.trace,source)
     return live.permit==='Allowed' && scopeKeys.every(k=>live[k]===address[k]) &&
-      live.catalog===address.catalog && live.to===address.to
+      live.catalog===address.catalog && live.to===address.to &&
+      (live.from===address.from || live.from===address.to)
   }
   function start(ticket,client,direct) {
     const id=ticket.trace
