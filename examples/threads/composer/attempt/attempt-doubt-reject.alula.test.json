@@ -1,0 +1,9 @@
+{"kind":"test","machine":"SendAttempt","name":"attempt-doubt-reject","start_at":1000,"steps":[
+{"do":"feed","event":{"kind":"start"},"expect":{"state":"Ready","outcome":"none"}},
+{"do":"feed","event":{"kind":"signal","name":"submit"},"expect":{"state":"Waiting","outcome":"none"}},
+{"do":"feed","event":{"kind":"signal","name":"doubt"},"expect":{"state":"Unknown","outcome":"none"}},
+{"do":"feed","event":{"kind":"signal","name":"doubt"},"expect":{"state":"Unknown","outcome":"none"}},
+{"do":"feed","event":{"kind":"signal","name":"submit"},"expect":{"state":"Unknown","outcome":"none"}},
+{"do":"feed","event":{"kind":"signal","name":"reject"},"expect":{"state":"Rejected","outcome":"answer:Rejected"}},
+{"do":"feed","event":{"kind":"signal","name":"accept"},"expect":{"state":"Rejected","outcome":"answer:Rejected"}},
+{"do":"feed","event":{"kind":"signal","name":"revoke"},"expect":{"state":"Rejected","outcome":"answer:Rejected"}}]}

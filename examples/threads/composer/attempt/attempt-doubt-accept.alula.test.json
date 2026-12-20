@@ -1,0 +1,6 @@
+{"kind":"test","machine":"SendAttempt","name":"attempt-doubt-accept","start_at":1000,"steps":[
+{"do":"feed","event":{"kind":"start"},"expect":{"state":"Ready","outcome":"none"}},
+{"do":"feed","event":{"kind":"signal","name":"submit"},"expect":{"state":"Waiting","outcome":"none"}},
+{"do":"feed","event":{"kind":"signal","name":"doubt"},"expect":{"state":"Unknown","outcome":"none"}},
+{"do":"feed","event":{"kind":"signal","name":"accept"},"expect":{"state":"Accepted","outcome":"answer:Accepted"}},
+{"do":"feed","event":{"kind":"signal","name":"reject"},"expect":{"state":"Accepted","outcome":"answer:Accepted"}}]}
