@@ -8,6 +8,7 @@ the consumer or serve the files together as native ES modules. Import
 | Feature | Alula machine role | Host role |
 |---|---|---|
 | bind, keyedList, tree | Optional decision on a user event | Render SSR markup, supply stable keys and snapshots, release handlers |
+| mergeRowPage | A decision table can admit a page before merging | Supply a trusted collection and revisions, save the next snapshot with its cursor |
 | nativeRows, nativeForest, keepViewport | None | Retain host HTML and focus across list updates |
 | choiceForm | Decide progression, submission and the outcome of an attempt | Supply counts, labels and access scope, bind controls and serialize answers |
 | bindComposer, fitTextarea | Decide the action for the current editor facts | Bind the existing controls and execute one command |
@@ -263,3 +264,21 @@ The position refers to a row's top edge. Reflow inside a tall paragraph
 can still move individual characters. The binding never changes focus,
 selection or input values. Keep selected text nodes alive in the commit
 or preserve that range in the renderer.
+
+### Merge overlapping pages
+
+Call `mergeRowPage(null, initial)` and then `mergeRowPage(snapshot, changes)`. Each
+row has a nonempty string `id`, nonnegative safe integers `revision` and
+`position`, and a trusted JSON `value`. Replace an earlier identity with an
+explicit `previousId` on its successor. Use `deleted:true` for a tombstone.
+The result contains detached `rows` sorted by position and then by ID, plus
+`aliases`. Render rows without the deletion flag. Retain both arrays, including
+the tombstones, for as long as older pages may arrive. Higher revisions win.
+Conflicting equal revisions, replacement forks and cycles throw `TypeError`.
+
+The host checks authorization, collection, opening, requested cursor and
+response before merging. It persists the result together with the next cursor
+before updating the UI. New collections start with a separate snapshot.
+The API expects plain JSON data, relies on `structuredClone` and does not
+validate arbitrary JavaScript objects. Store binary attachments separately
+and use stable keys in the row value.
