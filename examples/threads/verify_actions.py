@@ -69,6 +69,11 @@ def mount(browser,url,width,file,fixture=FIXTURE):
     p.goto(url)
     p.add_style_tag(content='*,*::before,*::after{animation:none!important;transition:none!important}')
     p.evaluate(fixture,file)
+    # The provider logo is a CSS mask, not an <img>. A fast scenario can
+    # otherwise navigate away while Chromium is still fetching its first icon.
+    p.wait_for_function("""() => performance.getEntriesByType('resource').some(e =>
+        e.initiatorType === 'css' && e.name.endsWith('/provider-icons/codex.svg') &&
+        e.responseEnd > 0 && e.encodedBodySize > 0 && e.responseStatus === 200)""")
     return p
 
 
