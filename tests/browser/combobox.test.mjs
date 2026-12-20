@@ -61,6 +61,31 @@ test('combobox uses the current result and cannot activate an expired index or a
   assert.equal(key('Escape'),false)
 })
 
+test('changing callbacks replaces only this combobox and preserves an active composition',()=>{
+  const input=Object.assign(new EventTarget(),{setAttribute(){}})
+  const hits=[]
+  const options={rows:()=>['row'],index:()=>0,move(){},choose:()=>hits.push('old'),dismiss(){}}
+  const first=bindCombobox(input,options)
+  assert.equal(bindCombobox(input,{...options}),first)
+  fire(input,'compositionstart')
+  const second=bindCombobox(input,{...options,choose:()=>hits.push('new')})
+  assert.notEqual(second,first)
+  first.destroy()
+  assert.equal(fire(input,'keydown',{key:'Enter'}),false)
+  fire(input,'compositionend')
+  assert.equal(fire(input,'keydown',{key:'Enter'}),true)
+  const last=bindCombobox(input,{...options,index:()=>{
+    second.destroy()
+    bindCombobox(input,options)
+    return 0
+  }})
+  assert.equal(fire(input,'keydown',{key:'Enter'}),false)
+  last.destroy()
+  assert.equal(fire(input,'keydown',{key:'Enter'}),true)
+  assert.deepEqual(hits,['new','old'])
+  bindCombobox(input,options).destroy()
+})
+
 test('dialog cycles visible controls and does not steal focus from another surface',()=>{
   const doc={defaultView:{getComputedStyle:()=>({visibility:'visible'})},body:{}}
   function control() {

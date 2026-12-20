@@ -247,9 +247,12 @@ keyboard focus should remain on its input and the subsequent buttons.
 Closing removes the overlay. Focus returns to the opener when it remains in
 the document and focus has stayed in the overlay or moved to the body.
 The caller owns ARIA roles, modality outside the overlay and Escape handling
-for controls outside the combobox. A repeated bind on the same element reuses
-the binding. Call both `combo.destroy()` and `overlay.destroy()` to release
-listeners before changing owners. No policy or network request is built in.
+for controls outside the combobox. Calling `bindCombobox` again with the
+same callbacks returns the existing binding. A change of callback replaces
+the binding and preserves any ongoing text composition. A late `sync` or
+`destroy` from the previous owner has no effect. Rebinding a dialog still
+returns its existing binding. Call `combo.destroy()` and `overlay.destroy()`
+when removing their controls. No policy or network request is built in.
 
 ### Keep the same row in view
 

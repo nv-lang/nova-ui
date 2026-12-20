@@ -1,15 +1,18 @@
 // A headless binding for an editable combobox. The host owns the option
 // nodes and their order. Read the active index only for the current list.
 const combos=new WeakMap()
+const alwaysActive=()=>true
 
-export function bindCombobox(input,{rows,index,move,choose,dismiss,active=()=>true}) {
+export function bindCombobox(input,{rows,index,move,choose,dismiss,active=alwaysActive}) {
+  const callbacks=[rows,index,move,choose,dismiss,active]
   if (!input?.addEventListener || !input.setAttribute ||
-      ![rows,index,move,choose,dismiss,active].every(f=>typeof f==='function'))
+      !callbacks.every(f=>typeof f==='function'))
     throw TypeError('Expected a combobox and navigation callbacks')
   const bound=combos.get(input)
-  if (bound) return bound
+  if (bound && callbacks.every((fn,i)=>bound.callbacks[i]===fn)) return bound.api
+  let composing=bound?.composing()??false, published=null
+  bound?.api.destroy()
   const life=new AbortController()
-  let composing=false, published=null
   const attribute='aria-activedescendant'
   const previous=input.getAttribute?.(attribute)??null
   const on=(type,fn)=>input.addEventListener(type,fn,{signal:life.signal})
@@ -18,7 +21,7 @@ export function bindCombobox(input,{rows,index,move,choose,dismiss,active=()=>tr
   on('blur',()=>{ composing=false })
   on('keydown',event=>{
     const {key}=event
-    if (event.defaultPrevented || input.disabled || !active() ||
+    if (event.defaultPrevented || input.disabled || !active() || life.signal.aborted ||
         composing || event.isComposing || event.keyCode===229) return
     if (key==='Escape') {
       event.preventDefault()
@@ -28,8 +31,9 @@ export function bindCombobox(input,{rows,index,move,choose,dismiss,active=()=>tr
     }
     if (!['ArrowUp','ArrowDown','Home','End','Enter'].includes(key)) return
     const all=rows()
-    if (!all.length) return
+    if (life.signal.aborted || !all.length) return
     const i=index()
+    if (life.signal.aborted) return
     const valid=Number.isInteger(i) && i>=0 && i<all.length
     event.preventDefault()
     if (key==='Enter') {
@@ -57,6 +61,6 @@ export function bindCombobox(input,{rows,index,move,choose,dismiss,active=()=>tr
       }
     }
   })
-  combos.set(input,api)
+  combos.set(input,{api,callbacks,composing:()=>composing})
   return api
 }
