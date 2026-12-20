@@ -1,0 +1,46 @@
+// threads — server-side render of the thread list on the real ui package.
+//
+// The module only maps typed props to a View tree. It does not read host
+// state, does not decide anything and does not compare revisions: the host
+// passes ready rows and receives HTML fragments.
+module threads
+
+import ui.{View, modifiers, row, text, button, render}
+
+/// One row of input. Every field comes from the host. parent_id is None for
+/// a root thread, otherwise the id of the parent. The list is flat: nesting
+/// is shown by the host with indents.
+export type Thread {
+    id str,
+    parent_id Option[str],
+    title str,
+    status str,
+}
+
+/// One root Row for one thread. data-key is the id. The row holds exactly
+/// three buttons in order — expand, select (the title), move — and a
+/// separate status text. Every slot carries data-ref and data-action.
+export fn thread_row(t Thread) -> View {
+    row(
+        modifiers().component("Thread").key(t.id),
+        [
+            button(modifiers().action("expand").reference("expand"), "Раскрыть"),
+            button(modifiers().action("select").reference("select"), t.title),
+            button(modifiers().action("move").reference("move"), "Переместить"),
+            text(modifiers().reference("status"), t.status),
+        ],
+    )
+}
+
+fn main() {
+    ro threads = [
+        Thread { id: "workspace", parent_id: None, title: "Canopus", status: "active" },
+        Thread { id: "sidebar", parent_id: Some("workspace"), title: "Панель потоков", status: "running" },
+        Thread { id: "keyboard", parent_id: Some("sidebar"), title: "Клавиатура", status: "idle" },
+        Thread { id: "chat", parent_id: Some("workspace"), title: "Чат", status: "idle" },
+        Thread { id: "ui", parent_id: None, title: "NovaUI", status: "active" },
+    ]
+    for t in threads {
+        println(render(thread_row(t)))
+    }
+}
