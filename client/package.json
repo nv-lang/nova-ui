@@ -2,5 +2,25 @@
   "name": "nova-ui-client",
   "version": "0.1.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./diagram.css": "./diagram.css",
+    "./message-blocks.css": "./message-blocks.css"
+  },
+  "files": [
+    "index.js",
+    "browser.js",
+    "keyed-list.js",
+    "tree.js",
+    "native-forest.js",
+    "native-rows.js",
+    "action-opening.js",
+    "blocks.js",
+    "message-blocks.js",
+    "diagram.js",
+    "vote-panel.js",
+    "diagram.css",
+    "message-blocks.css"
+  ]
 }

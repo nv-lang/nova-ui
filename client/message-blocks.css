@@ -1,0 +1,34 @@
+.nova-message-block {
+  margin-block: 0 10px;
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+}
+.nova-message-block > button {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: .5em;
+  border: 0;
+  padding: .35em 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  text-align: start;
+}
+.nova-message-block > button::before {
+  content: "";
+  width: .42em;
+  height: .42em;
+  flex: 0 0 auto;
+  margin-inline: .2em;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(-45deg);
+}
+.nova-message-block > button[aria-expanded=true]::before { transform: rotate(45deg); }
+.nova-message-block > button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.nova-message-block > [hidden] { display: none; }
