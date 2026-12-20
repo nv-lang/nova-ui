@@ -147,6 +147,53 @@ test('IME and keyboard input are bound once per pair, then detached', () => {
   next.destroy()
 })
 
+test('explicit composer replacement keeps the native composition and swaps the send button', () => {
+  const input=new EventTarget(), firstButton=new EventTarget(), nextButton=new EventTarget()
+  const log=[]
+  const options=(button,key)=>({button,send:()=>log.push(key),edit:()=>log.push('edit-'+key)})
+  const first=bindComposer(input,options(firstButton,'first'))
+  event(input,'compositionstart')
+  const next=bindComposer(input,{...options(nextButton,'next'),replace:true})
+  assert.notEqual(first,next)
+  assert.equal(next.composing,true)
+  first.destroy()
+  first.destroy()
+  event(firstButton,'click')
+  event(nextButton,'click')
+  assert.equal(event(input,'keydown',{key:'Enter'}),false)
+  assert.deepEqual(log,[])
+  event(input,'compositionend')
+  assert.equal(next.composing,false)
+  event(input,'input')
+  event(firstButton,'click')
+  event(nextButton,'click')
+  assert.equal(event(input,'keydown',{key:'Enter'}),true)
+  assert.deepEqual(log,['edit-next','next','next'])
+  const last=bindComposer(input,{...options(nextButton,'last'),replace:true})
+  assert.notEqual(next,last)
+  next.destroy()
+  event(nextButton,'click')
+  assert.deepEqual(log,['edit-next','next','next','last'])
+  last.destroy()
+})
+
+test('invalid replacement or an occupied composer control leaves both owners intact', () => {
+  const [a,b,c,d]=Array.from({length:4},()=>new EventTarget())
+  const calls=[]
+  const connect=(input,button,more={})=>bindComposer(input,{button,send:()=>calls.push(input),...more})
+  const first=connect(a,b),second=connect(c,d)
+  for (const [input,button,patch] of [[a,d,{}],[a,c,{}],[b,a,{}],[d,b,{}],
+    [a,b,{edit:42}],[a,b,{replace:'true'}],[a,{},{}],[a,new EventTarget(),{replace:false}]])
+    assert.throws(()=>connect(input,button,{replace:true,...patch}),TypeError)
+  assert.equal(connect(a,b),first)
+  assert.equal(connect(c,d),second)
+  event(b,'click')
+  event(d,'click')
+  assert.deepEqual(calls,[a,c])
+  first.destroy()
+  second.destroy()
+})
+
 test('a host keyboard shortcut can consume Enter and a hidden field keeps natural sizing', () => {
   const input = new EventTarget()
   input.style = {}

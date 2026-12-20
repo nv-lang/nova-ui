@@ -4,34 +4,42 @@ const bound = new WeakMap()
 const plainEnter = e => e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
 
 export function bindComposer(input, {button, send, edit = () => {}, shortcut = () => {},
-                                    submitKey = plainEnter, resize = () => {}}) {
-  if (!input?.addEventListener || !button?.addEventListener || input === button ||
+                                    submitKey = plainEnter, resize = () => {}, replace = false}) {
+  if (typeof replace !== 'boolean' || input === button ||
+      ![input,button].every(node => typeof node?.addEventListener === 'function' &&
+        typeof node?.removeEventListener === 'function') ||
       ![send, edit, shortcut, submitKey, resize].every(fn => typeof fn === 'function'))
     throw new TypeError('Expected a text input, a button and composer callbacks')
-  const previous = bound.get(input)
-  if (previous || bound.has(button)) {
-    if (previous && previous === bound.get(button)) return previous
+  const previous = bound.get(input), occupied = bound.get(button)
+  if ((previous && previous.input !== input) || (occupied && occupied !== previous))
+    throw new TypeError('Composer control already bound')
+  if (previous && !replace) {
+    if (previous === occupied) return previous.api
     throw new TypeError('Composer control already bound')
   }
+  // The composition belongs to the input. A new button or set of
+  // callbacks does not end the user's edit on this same native node.
+  let composing = previous?.api.composing ?? false
+  previous?.api.destroy()
   const listeners = []
   function on(element, name, handle) {
     element.addEventListener(name, handle)
     listeners.push(() => element.removeEventListener(name, handle))
   }
-  let composing = false
   const api = Object.freeze({
     get composing() { return composing },
-    sync() { if (bound.get(input) === api) resize(input) },
+    sync() { if (bound.get(input)?.api === api) resize(input) },
     destroy() {
-      if (bound.get(input) !== api) return
+      if (bound.get(input)?.api !== api) return
       for (const off of listeners) off()
       composing = false
       bound.delete(input)
       bound.delete(button)
     }
   })
-  bound.set(input, api)
-  bound.set(button, api)
+  const owner = {input,api}
+  bound.set(input, owner)
+  bound.set(button, owner)
   on(input, 'compositionstart', () => { composing = true })
   on(input, 'compositionend', () => { composing = false })
   on(input, 'blur', () => { composing = false })
@@ -39,7 +47,7 @@ export function bindComposer(input, {button, send, edit = () => {}, shortcut = (
   on(input, 'keydown', e => {
     if (e.defaultPrevented || composing || e.isComposing || e.keyCode === 229) return
     shortcut(e)
-    if (bound.get(input) !== api || e.defaultPrevented || !submitKey(e)) return
+    if (bound.get(input)?.api !== api || e.defaultPrevented || !submitKey(e)) return
     e.preventDefault()
     send(input.value, e)
   })

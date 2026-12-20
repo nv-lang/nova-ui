@@ -29,7 +29,11 @@ session credentials or persistence by default.
 
 Use the existing textarea and button. The host can supply its own keyboard
 policy, file decoder and resize logic. A second bind for the same controls
-returns the **original** binding. Destroy it before changing callbacks.
+returns the **original** binding. Pass `replace: true` to change callbacks
+or attach a new, unoccupied button to the same textarea. The new handle
+inherits the composition in progress. The old button and handle are
+detached. An invalid option or a control owned by another pair raises
+`TypeError` before either binding changes.
 
 ```js
 import {bindComposer, bindAttachments, fitTextarea, attachmentPreviews,
