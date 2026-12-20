@@ -48,6 +48,11 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
       basis:basis(intent,s,edit),consent}).name
   }
 
+  const pending=intent=>slot?.command?.intent===intent && unresolved(slot)
+  function locked(s) {
+    return s.archived!==false || !loaded || pending('Start') ||
+      (unresolved(slot) && !sameScope(owner,slot.command.owner))
+  }
   function state() {
     const s=live()
     if (!s) return {state:'Closed',flow:'Unknown'}
@@ -60,19 +65,23 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
     const snapshot=own?slot.run.snapshot():null
     return {state:status,flow:flow(s),intent:own?c.intent:null,id:own?c.id:null,
       turn:snapshot?.data.turnId || '',reason:own?slot.reason:null,
-      dirty:Boolean(edit),conflict:Boolean(changed),text:edit?.text??s.manual??'',
+      locked:locked(s),dirty:Boolean(edit),conflict:Boolean(changed),text:edit?.text??s.manual??'',
       canCheck:fault || (own && unresolved(slot)) || status==='Occupied' || flow(s)==='Unknown',
       actions:Object.fromEntries(Object.keys(signals).map(action=>[action,decide(action,s)]))}
   }
 
   // Only an explicit edit gets a new serial. A later matching route from
   // another page cannot silently reset this editor, even after A -> B -> A.
-  function input(text) {
+  function input(text,origin) {
     const s=live()
-    if (!s || s.archived!==false || s.route!=='planning' || typeof s.manual!=='string' ||
+    if (!s || locked(s) || s.route!=='planning' || typeof s.manual!=='string' ||
         typeof text!=='string') return false
     serial++
-    edit=text===s.manual?null:{base:edit?.base??s.manual,revision:edit?.revision??s.revision,text}
+    // While saving B over A, typing A again is an edit relative to B.
+    // Preserve it even if the receipt arrives after an intervening lookup.
+    const base=edit?.base??origin?.base??s.manual
+    const revision=edit?.revision??origin?.revision??s.revision
+    edit=text===s.manual && !pending('Save')?null:{base,revision,text}
     change()
     return true
   }
@@ -131,7 +140,7 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
     return enqueue(restore).finally(()=>{ if (available()) change() })
   }
 
-  async function issue(c,action,confirm) {
+  async function issue(c,action,confirm,detailsRevision) {
     const {intent,id}=c
     const version=slot.version,initialSerial=serial
     const run=policy.attempt.create()
@@ -141,6 +150,7 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
     const permitted=()=>{
       const now=live()
       if (!now || serial!==initialSerial || fault || slot?.version!==version) return false
+      if (intent==='Close' && detailsRevision!==now.detailsRevision) return false
       return decide(intent,now,'Yes',stillCurrent(c,now)?'Same':'Changed','Free')===intent
     }
     try {
@@ -185,7 +195,7 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
     if (!s || !Object.hasOwn(signals,intent)) return Promise.resolve('Drop')
     const action=decide(intent,s)
     if (action!==intent && action!=='Confirm') return Promise.resolve(action)
-    const before=serial,version=slot.version
+    const before=serial,version=slot.version,detailsRevision=s.detailsRevision
     issuing=true
     let captured
     try {
@@ -202,7 +212,7 @@ export function taskController(policy,{current,journal,newId,send,lookup,change=
     }
     return enqueue(()=>{
       if (before!==serial || !stillCurrent(captured,live()) || version!==slot?.version) return 'Refresh'
-      return issue(captured,action,confirm)
+      return issue(captured,action,confirm,detailsRevision)
     }).finally(()=>{
       issuing=false
       if (available()) change()

@@ -28,7 +28,7 @@ export function basis(intent,s,edit) {
   if (!s || !validVersion(s.revision) || s.archived!==false || s.idle!==true) return 'Invalid'
   if (intent==='Close') {
     const t=s.task
-    return knownTask(t) && t.current===true && t.closeable===true &&
+    return s.detailsBlocked!==true && knownTask(t) && t.current===true && t.closeable===true &&
       ['active','running'].includes(t.state) && !t.finish && !t.stale ? 'Active':'Invalid'
   }
   if (s.route!=='planning') return 'Invalid'

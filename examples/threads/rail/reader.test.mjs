@@ -44,6 +44,32 @@ test('the rail contracts reject valid replacements before any dispatch',jsOnly,(
   assert.throws(()=>prepare(other),/\$\.types\.variants/)
 })
 
+test('a details response must agree with the current task state when supplied',jsOnly,()=>{
+  for (const expected of ['active','running','ready','finishing','done','bogus','']) {
+    const f=fixture()
+    f.move({taskState:expected})
+    for (const [step,status] of ['done','active','running','ready','finishing','bogus',''].entries()) {
+      const event=task(step+1,'unsafe unless compatible')
+      event.input.status=status
+      ask(f,'details',event)
+      const live=['active','running']
+      const ok=live.includes(expected)?live.includes(status):
+        ['ready','finishing','done'].includes(expected) && expected===status
+      assert.equal(f.state('details').state,ok?'Ready':'Check',expected+' / '+status)
+      if (!ok) assert.equal(f.state('details').value,null)
+    }
+  }
+  const f=fixture()
+  f.move({taskState:'active'})
+  f.request('details')
+  f.move({taskState:'done'})
+  f.request('details')
+  f.wire.frame(task(1,'previous'))
+  assert.equal(message(f),undefined)
+  f.wire.frame(task(2,'current'))
+  assert.equal(message(f),'current')
+})
+
 test('only the current socket after sessions_ready may issue a read',jsOnly,()=>{
   const f=fixture({start:false,covers:()=>true})
   f.request('thread')

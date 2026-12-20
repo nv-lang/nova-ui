@@ -44,12 +44,22 @@ export async function taskExample({createView,automatic=false,reference,taskHost
     console.error(error)
   }
   async function mount({current,draw,feed,session,ui,meta,calls,sent,now}) {
-    let owner,run,boot,original
+    let owner,run,boot,original,detailsBlocked=false,detailsRevision=0
     const source=()=>{
       const address=current()
-      return address?{...address,...values.get(address.trace)}:null
+      return address?{...address,...values.get(address.trace),detailsBlocked,detailsRevision}:null
     }
+    const rendered=new Set()
     function paint(trace,value) {
+      // The simulator stores the conversation and task assignment with
+      // its write. Reload replays those facts, never a second Start.
+      const story=value.story
+      if (story && !rendered.has(story.turn)) {
+        rendered.add(story.turn)
+        feed(trace,'user_message',{turn:story.turn,text:story.text})
+        feed(trace,'agent_chunk',{turn:story.turn,text:story.answer})
+        feed(trace,'agent_done',{turn:story.turn})
+      }
       values.set(trace,value)
       feed(trace,'route_state',{route:value.route,manual_draft:value.manual,task:value.task??undefined})
     }
@@ -109,6 +119,13 @@ export async function taskExample({createView,automatic=false,reference,taskHost
         newTurn:()=>freshId()
       })
       const result=service.apply(c,plan)
+      if (automatic && c.intent==='Start' && result.delivery?.input.turn) {
+        // This fixture supplies an independent association and a finished
+        // response. An ordinary delivery carries neither of those facts.
+        const story={turn:result.delivery.input.turn,text:c.base,
+          answer:'Пример хода завершён. Получена карточка задачи №038. Откройте её по номеру в заголовке.'}
+        data={...data,story,revision:data.revision+1,task:active('task-'+c.owner.trace,data.revision+1)}
+      }
       const revision=source().revision
       const saved=await journal.commit(key,row?.version??0,{data,results:[...prior,result]},
         ()=>live() && revision===source().revision)
@@ -118,21 +135,22 @@ export async function taskExample({createView,automatic=false,reference,taskHost
       if (reply && result.delivery?.input.turn)
         await sender.receive(deliveryEvent(c,{accepted:false,turn:''}))
       if (!live() || sender!==run || revision!==source().revision) return 'Detached'
+      if (automatic && reply && result.delivery?.input.turn) {
+        // A visible card must survive immediate reload with both the story
+        // and the accepted delivery. A crash before this point uses Check.
+        const status=await sender.receive(result.delivery)
+        if (!live() || run!==sender || source().revision!==revision) return 'Detached'
+        paint(c.owner.trace,data)
+        draw()
+        return status
+      }
       if (data.revision>revision) {
         paint(c.owner.trace,data)
         draw()
         if (reply) await sender.observe(c.id)
       }
       if (!reply) return sender.lost(c.id)
-      const status=result.delivery?await sender.receive(result.delivery):await sender.check()
-      if (status==='Started' && automatic && live() && sender===run && source().revision===data.revision) {
-        const turn=result.delivery.input.turn
-        feed(c.owner.trace,'user_message',{turn,text:c.base})
-        feed(c.owner.trace,'agent_chunk',{turn,text:'Пример хода завершён. Получена карточка задачи №038. Откройте её по номеру в заголовке.'})
-        feed(c.owner.trace,'agent_done',{turn})
-        showCard()
-      }
-      return status
+      return result.delivery?sender.receive(result.delivery):sender.check()
     }
 
     function send(c) {
@@ -162,14 +180,21 @@ export async function taskExample({createView,automatic=false,reference,taskHost
     sync()
     await boot
     const controls=guarded?taskControls({current:source,controller:()=>run,report}):null
-    function project(s) {
-      if (!run && !(ui.pane==='list' && meta.access==='Allowed'))
-        return {...s,route:'interactive',routeState:null,indexTaskNumber:'',taskDetails:undefined}
+    function project(s,details) {
+      const blocked=['Check','Draining','Unknown'].includes(details)
+      if (blocked!==detailsBlocked) detailsRevision++
+      detailsBlocked=blocked
+      const hidden=!run && !(ui.pane==='list' && meta.access==='Allowed')
+      const visible=hidden?null:values.get(s.id)?.story?.turn
+      if (rendered.size)
+        s={...s,messages:s.messages.filter(m=>!rendered.has(m.turn) || m.turn===visible)}
+      if (hidden) return {...s,route:'interactive',routeState:null,indexTaskNumber:'',taskDetails:undefined}
       return s
     }
     addEventListener('pagehide',()=>{run?.retire();journal?.close()},{once:true})
     return {sync,controls,project,handlers:original?.handlers,source,update,showCard,commands,effects,finish,errors,
       ready:()=>boot,get:()=>run,receipt:(i,fields)=>run.receive(deliveryEvent(commands[i].command,fields))}
   }
-  return railExample({createView,reference,automatic,guarded,tasks:{seed,mount,traces,instance}})
+  return railExample({createView,reference,automatic,guarded,tasks:{seed,mount,traces,instance,
+    status:trace=>values.get(trace)?.task?.state??''}})
 }

@@ -182,6 +182,40 @@ test('Save tracks the original revision, not just the current characters',jsOnly
   assert.equal(ui.state().conflict,true)
 })
 
+test('undo to the previous base while a Save is in flight remains a newer edit',jsOnly,async()=>{
+  for (const lose of [false,true]) {
+    const {ui,service,c,log}=await issued('Save')
+    assert.ok(ui.input('A'))
+    assert.ok(ui.state().dirty)
+    service.apply(c)
+    if (lose) await ui.lost(c.id)
+    else await ui.observe(c.id)
+    assert.equal(await ui.check(),'Completed')
+    assert.equal(ui.state().text,'A')
+    assert.ok(ui.state().dirty && ui.state().conflict)
+    assert.equal(ui.state().actions.Save,'Confirm')
+    assert.equal(ui.state().actions.Start,'Invalid')
+    assert.equal(log.length,1)
+    ui.input(c.text)
+    assert.equal(ui.state().dirty,false)
+  }
+})
+
+test('a consumed draft is locked until Start is refused or a new source is shown',jsOnly,async()=>{
+  const {ui,service,c}=await issued()
+  for (const step of ['Waiting','Deferred','Checking']) {
+    if (step==='Deferred') await ui.receive(service.apply(c,'Queue').delivery)
+    if (step==='Checking') await ui.lost(c.id)
+    assert.equal(ui.state().state,step)
+    assert.equal(ui.input('newer'),false)
+    assert.equal(ui.state().text,c.base)
+  }
+  await ui.receive(service.finish(c,true).delivery)
+  assert.equal(ui.state().state,'Refused')
+  assert.ok(ui.input('newer'))
+  assert.equal(ui.state().text,'newer')
+})
+
 test('the same saved text from another tab proves only a state, never authorship',jsOnly,async()=>{
   const d=await issued('Save')
   d.change({manual:d.c.text,revision:2})

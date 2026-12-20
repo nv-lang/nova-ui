@@ -203,10 +203,55 @@ def conflict(b,u,width):
     assert p.evaluate('task.commands[0].command.text')=='Мой текст'
     p.close()
 
+def editing(b,u,width):
+    for mode in ['base','lost','composition','selection']:
+        p=opened(b,u,width)
+        e=p.locator(EDITOR)
+        e.press('End')
+        p.keyboard.insert_text('X')
+        p.locator(SAVE).click()
+        wait(p,'WaitingChange')
+        e.press('End')
+        if mode=='composition':
+            cdp=p.context.new_cdp_session(p)
+            cdp.send('Input.imeSetComposition',dict(text='試作',selectionStart=2,selectionEnd=2))
+        elif mode=='selection':
+            e.fill('Другая правка 🙂\nСтрока два')
+            e.evaluate("e=>e.setSelectionRange(3,9,'backward')")
+        else:
+            e.press('Backspace')
+            expect(e).to_have_value(TITLE)
+        e.evaluate("e=>{window.originalEditor=e}")
+        position="e=>[e.value,e.selectionStart,e.selectionEnd,e.selectionDirection,e.scrollTop]"
+        before=e.evaluate(position)
+        lost=mode=='lost'
+        assert p.evaluate('reply=>task.finish(0,"Commit",reply)',not lost)==('CheckingChange' if lost else 'Completed')
+        assert e.evaluate('e=>e===window.originalEditor && e===document.activeElement'),mode
+        assert e.evaluate(position)==before,mode
+        if lost:
+            p.locator(REVIEW).click()
+            wait(p,'Completed')
+            assert e.evaluate(position)==before
+        if mode=='composition':
+            expect(e).to_have_value(TITLE+'X試作')
+            p.evaluate('document.querySelector(".task-draft-card .primary").click()')
+            expect(p.locator(YES)).to_have_count(0)
+            cdp.send('Input.insertText',dict(text='試作'))
+            expect(e).to_have_value(TITLE+'X試作')
+        assert p.evaluate('snapshot().dirty && snapshot().conflict'),mode
+        assert p.evaluate('[task.source().manual,task.commands.length,task.effects.length]')==[TITLE+'X',1,1]
+        expect(p.locator(START)).to_be_disabled()
+        expect(p.locator(SAVE)).to_be_enabled()
+        p.locator(SAVE).click()
+        expect(p.locator(YES)).to_be_visible()
+        p.locator(NO).click()
+        p.close()
+
 def provisional(b,u,width):
     p=opened(b,u,width)
     confirm(p)
     wait(p,'Waiting')
+    expect(p.locator(EDITOR)).to_be_disabled()
     p.evaluate('''async()=>{
       const event={kind:'message_delivery',input:{accepted:true,client_id:snapshot().id,turn:'alien'}}
       await task.get().receive({...event,trace:'b'})
@@ -224,6 +269,7 @@ def provisional(b,u,width):
     wait(p,'Checking')
     p.evaluate('task.receipt(0,{accepted:false,not_sent:true,turn:""})')
     wait(p,'Refused')
+    expect(p.locator(EDITOR)).to_be_enabled()
     expect(p.locator(START)).to_be_enabled()
     confirm(p)
     wait(p,'Waiting')
@@ -286,6 +332,30 @@ def stale_close(b,u,width):
     assert p.locator('.task-close-btn:enabled').count()==0
     p.close()
 
+
+def detail_status(b,u,width):
+    for status in ['done','ready','bogus','', 'running']:
+        p=opened(b,u,width)
+        select(p,'b')
+        p.locator(NUMBER).click()
+        p.locator(CLOSE).click()
+        expect(p.locator(YES)).to_be_visible()
+        p.evaluate('status=>lab.push(lab.details(97,"UNVERIFIED",status))',status)
+        if status=='running':
+            expect(p.locator(YES)).to_be_visible()
+            expect(p.locator('#rail')).to_contain_text('UNVERIFIED')
+            p.locator(NO).click()
+        else:
+            expect(p.locator(YES)).to_have_count(0)
+            expect(p.locator('#rail')).to_contain_text('требуют сверки')
+            expect(p.locator('#rail')).not_to_contain_text('UNVERIFIED')
+            expect(p.locator(CLOSE)).to_have_count(0)
+            assert p.evaluate('snapshot().actions.Close')=='Invalid'
+            p.evaluate('lab.reader.request("details"); lab.push(lab.details(98,"VERIFIED","active"))')
+            expect(p.locator('#rail')).to_contain_text('VERIFIED')
+            expect(p.locator(CLOSE)).to_be_enabled()
+        assert p.evaluate('[task.commands.length,task.effects.length]')==[0,0]
+        p.close()
 
 def old_controls(b,u,width):
     from verify_rail import in_capture
@@ -444,11 +514,18 @@ def exported(b,u,width):
     expect(p.locator(EDITOR)).to_have_value('Проверить новую постановку')
     confirm(p)
     expect(p.locator(NUMBER)).to_have_text('038')
-    p.locator(NUMBER).click()
-    expect(p.locator(CLOSE)).to_be_enabled()
-    confirm(p,CLOSE)
-    expect(p.locator(CLOSE)).to_have_count(0)
-    expect(p.locator('#rail')).to_contain_text('Выполнена')
+    for closed in [False,True]:
+        p.reload()
+        expect(p.locator('html')).to_have_attribute('data-booted','1')
+        expect(p.locator(NUMBER)).to_have_text('038')
+        expect(p.locator('.log').get_by_text('Получена карточка',exact=False)).to_have_count(1)
+        expect(p.locator('.log').get_by_text('Проверить новую постановку',exact=True)).to_have_count(1)
+        p.locator(NUMBER).click()
+        if not closed:
+            expect(p.locator(CLOSE)).to_be_enabled()
+            confirm(p,CLOSE)
+        expect(p.locator(CLOSE)).to_have_count(0)
+        expect(p.locator('#rail')).to_contain_text('Выполнена')
     assert not ERRORS,ERRORS
     p.close()
 
@@ -458,13 +535,13 @@ def run(browser,url):
     for width in (1280,1024,390):
         for guarded in (False,True):
             total+=parity(browser,url,width,guarded)
-        for probe in (saved_and_started,restore,conflict,provisional,stale_consent,stale_close,
+        for probe in (saved_and_started,restore,conflict,editing,provisional,stale_consent,stale_close,detail_status,
                       old_controls,encoded_and_composing,authority,race,aborted_write,exported):
             probe(browser,url,width)
             assert not ERRORS,ERRORS
             groups+=1
             print(width,probe.__name__,'OK')
-    assert (total,groups)==(96,36),(total,groups)
+    assert (total,groups)==(96,42),(total,groups)
     print('PASS',total,'task comparisons and',groups,'guarded scenarios')
 
 

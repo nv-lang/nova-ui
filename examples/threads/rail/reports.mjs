@@ -47,6 +47,13 @@ export function railPayload(topic,address,raw,covers) {
   }
   if (topic==='details') {
     if (!keys(raw,taskFields,text) || !address.task || raw.number!==address.task) return null
+    // The indexed file can describe a different stage of the same
+    // number. Its serial orders replies, not the underlying task.
+    if (address.taskState!==undefined) {
+      const status=name=>name==='running'?'active':name
+      if (!['active','ready','finishing','done'].includes(status(raw.status)) ||
+          status(raw.status)!==status(address.taskState)) return null
+    }
     return pick(raw,taskFields)
   }
   const root=topic==='thread'?address.trace:address.task

@@ -37,7 +37,7 @@ export async function railExample({createView,reference,guarded=true,automatic=f
     const s=session()
     return s && ui.pane==='chat'?{...meta,account:'example',trace:s.id,daemon:s.daemonId,
       project:s.projectId,mode:s.route,task:s.routeState?.task?.number??s.indexTaskNumber,
-      taskInstance:tasks?.instance(s.id)}:null
+      taskInstance:tasks?.instance(s.id),taskState:tasks?.status(s.id)}:null
   }
 
   function raw(request) {
@@ -113,7 +113,7 @@ export async function railExample({createView,reference,guarded=true,automatic=f
       parseTurnRequest({...event.input,inspector_key:event.id+':'+event.input.at}))
     const next={...s,taskDetails:record.state==='Ready'?record.value:undefined,requests,
       machine:machineState.state==='Ready'?parseMachineState(machineState.value):null}
-    return {...model,sessions:{...model.sessions,[s.id]:task?.project(next)??next}}
+    return {...model,sessions:{...model.sessions,[s.id]:task?.project(next,record.state)??next}}
   }
 
   function draw() {

@@ -11,9 +11,10 @@ const inspect=value=>{
   const valid=fields.every(k=>address[k]!==null) && typeof address.trace==='string'
   const access=value.access==='Denied'?'Denied':valid && value.access==='Allowed'?'Allowed':'Unknown'
   return Object.freeze({...address,access,task:typeof value.task==='string'?value.task:'',
+    ...(value.taskState===undefined?{}:{taskState:typeof value.taskState==='string'?value.taskState:''}),
     ...(typeof value.taskInstance==='string'?{taskInstance:value.taskInstance}:{})})
 }
-const same=(a,b)=>a===b || (a && b && a.access===b.access && a.task===b.task && a.taskInstance===b.taskInstance && fields.every(k=>a[k]===b[k]))
+const same=(a,b)=>a===b || (a && b && a.access===b.access && a.task===b.task && a.taskState===b.taskState && a.taskInstance===b.taskInstance && fields.every(k=>a[k]===b[k]))
 
 // One reader per panel. Its connection handle must be captured on the socket,
 // not looked up again from the current page while processing a batch.

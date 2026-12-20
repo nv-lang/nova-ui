@@ -41,6 +41,7 @@ export function taskControls({current,controller,report}) {
     const text=c.intent==='Close'?'Закрыть задачу №'+c.task.number+' в этом потоке?':
       t({Save:'taskDraft.conflict',Start:'taskDraft.confirm',Leave:'taskDraft.confirmLegacy'}[c.intent])
     const active=new AbortController()
+    active.intent=c.intent
     dialog=active
     return projectsUi.confirm({title,ok:title,cancel:t('session.delete_cancel'),text,signal:active.signal})
       .finally(()=>{ if (dialog===active) dialog=undefined })
@@ -56,16 +57,31 @@ export function taskControls({current,controller,report}) {
   }
   function mount(token) {
     dialog?.abort()
-    handle?.destroy()
-    const text=replaceControl('text'),save=replaceControl('save'),start=replaceControl('start')
+    // Buttons belong to the current revision. Focus, selection and the
+    // browser's ongoing composition belong to this opening of the editor.
+    const retain=token.run && token.run===bound?.run
+    if (!retain) handle?.destroy()
+    const text=retain?ui.text:replaceControl('text')
+    const save=replaceControl('save'),start=replaceControl('start')
     bound=token
     if (!token.run) return
-    const commit=()=>{if (valid(token,text) && !text.disabled) token.run.input(text.value)}
-    handle=bindComposer(text,{button:save,submitKey:()=>false,
+    const commit=origin=>{
+      if (valid(token,text,false) && !text.disabled) token.run.input(text.value,origin)
+    }
+    if (!retain) {
+      let origin
+      text.addEventListener('compositionstart',()=>{
+        if (!valid(token,text,false)) return
+        const s=current()
+        origin={base:s.manual,revision:s.revision}
+      })
+      text.addEventListener('compositionend',()=>{commit(origin);origin=undefined})
+      text.addEventListener('blur',()=>{origin=undefined})
+    }
+    handle=bindComposer(text,{button:save,replace:true,submitKey:()=>false,
       edit:(value,event)=>{ if (!event.isComposing && !handle.composing) commit() },
       send:()=>{ if (valid(token,save) && !ui.card.hidden && !save.hidden) perform(token.run.request('Save',confirm)) }
     })
-    text.addEventListener('compositionend',commit)
     start.addEventListener('click',()=>{
       if (!valid(token,start) || start.disabled || ui.card.hidden || handle.composing) return
       perform(token.run.request(current().manual===null?'Leave':'Start',confirm))
@@ -74,9 +90,8 @@ export function taskControls({current,controller,report}) {
 
   function render(session,busy) {
     const token=capture(),s=current(),v=get()
+    if (dialog?.intent==='Close' && s?.detailsBlocked) dialog.abort()
     const active=v && v.state!=='Closed' && s?.trace===session.id && s.access==='Allowed'
-    const previous=ui.text
-    const keep=active && bound?.run===token.run && previous===ui.doc.activeElement && previous.value===v.text
     if (!bound || bound.run!==token.run || bound.revision!==token.revision) mount(token)
     const {text,save,start,card,box,hint,t}=ui
     if (!active) {
@@ -97,13 +112,8 @@ export function taskControls({current,controller,report}) {
     card.hidden=!manual && !legacy && !review && !changingClose
     text.hidden=save.hidden=!manual
     start.hidden=!card.hidden && !legacy && !manual
-    text.disabled=s.archived || ['Loading','Occupied'].includes(v.state)
+    text.disabled=v.locked
     if (!handle?.composing && text.value!==v.text) text.value=v.text
-    if (keep && previous!==text && !text.hidden && !text.disabled) {
-      text.focus({preventScroll:true})
-      text.setSelectionRange(previous.selectionStart,previous.selectionEnd,previous.selectionDirection)
-      text.scrollTop=previous.scrollTop
-    }
     // The native modal owns focus until it closes. Keep its invoker
     // focusable underneath it. request() already holds the reservation.
     if (v.state!=='Deciding') {
