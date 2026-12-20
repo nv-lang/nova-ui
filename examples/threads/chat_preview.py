@@ -16,10 +16,23 @@ def chat_preview(tmp):
         ("const items = timeline(session).filter", """const messageFor = deps.chatBlocks?.timeline(session);
     const items = timeline(session).filter"""),
         ('const sig = JSON.stringify(item);', """entry.nova = messageFor?.(item);
-      const sig = JSON.stringify([item,entry.nova?.revision]);""")
+      const scope = deps.chatBlocks?.epoch();
+      if (scope !== entry.epoch) entry.wasStreaming = false;
+      entry.epoch = scope;
+      const sig = JSON.stringify([item,entry.nova?.revision,scope]);""")
     ]:
         if source.count(old) != 1:
             raise ValueError('Unexpected native view anchor: '+old)
         source = source.replace(old,new)
+    text = "node.replaceChildren(h(doc, 'span', { class: 'sr', text: t('chat.agent') }), prose);"
+    if source.count(text) != 1:
+        raise ValueError('Unexpected native text anchor')
+    source = source.replace(text, """if (entry.wasStreaming && node.lastElementChild?.matches('.prose')) {
+          updateAgentText(node.lastElementChild,prose);
+        } else {
+          """+text+"""
+        }
+        entry.wasStreaming = item.streaming;""")
+    source = "import {updateAgentText} from './novaui/canopus-preview.mjs';\n"+source
     candidate.write_text(source,encoding='utf-8')
     return web

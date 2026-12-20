@@ -1,9 +1,18 @@
 import {threadActions} from './canopus-actions.mjs'
 import {chatBlocks} from './canopus-chat.mjs'
+import {updateTextStream} from './stream-text.js'
 export {canopusLists,indicatorStatus,pickGlyph} from './canopus-list.mjs'
 export {mountThreads} from './threads-readonly.mjs'
 export {placementCheck} from './placement-check.mjs'
 export {layoutRepair} from './layout-repair.mjs'
+
+// Keep the original host parser and restrict reuse to passive text markup.
+// Interactive components and links always get their freshly bound nodes.
+const textTags = new Set(['p','em','strong','pre','code','span','ol','ul','li','h1','h2','h3','h4'])
+const passive = el => textTags.has(el.localName)
+export function updateAgentText(root,next) {
+  return updateTextStream(root,next,{passive})
+}
 
 // One adapter per view. The caller publishes a fresh authorized snapshot and
 // schedules the ordinary host render after a scope change or accepted update.
@@ -32,7 +41,7 @@ export function createCanopusUI(doc,{generation,threadId,read,denied=()=>{}}) {
   }
 
   return {
-    actions,chatBlocks:{timeline},
+    actions,chatBlocks:{timeline,epoch:()=>epoch},
     select(scope) {
       if (disposed) return false
       const {generation:nextGeneration,threadId:nextId} = scope
@@ -55,6 +64,7 @@ export function createCanopusUI(doc,{generation,threadId,read,denied=()=>{}}) {
     destroy() {
       if (disposed) return
       disposed = true
+      epoch++
       chat.destroy()
       chat = null
       revisions.clear()

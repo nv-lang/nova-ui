@@ -1,5 +1,6 @@
 // Portable browser entry. Application-specific adapters and compiled policies
 // are supplied by consumers; importing the package does not modify the DOM.
+export {updateTextStream} from './stream-text.js'
 export {bind} from './browser.js'
 export {keyedList} from './keyed-list.js'
 export {tree} from './tree.js'
