@@ -1,6 +1,6 @@
 // Keep an immutable snapshot across renders, independent of the option
-// labels or the protocol used to submit a form. The extra cursor position
-// after the last named option represents the free-text field.
+// labels or the protocol used to submit a form. A free-text field, when
+// offered, occupies the position after the last named option.
 export function choiceForm(fields,{preselect=false}={}) {
   if (!Array.isArray(fields) || !fields.length || typeof preselect!=='boolean')
     throw TypeError('Expected at least one choice field')
@@ -8,7 +8,10 @@ export function choiceForm(fields,{preselect=false}={}) {
     if (!Number.isSafeInteger(field?.count) || field.count<0 ||
         field.count>=Number.MAX_SAFE_INTEGER || typeof field.multiple!=='boolean')
       throw TypeError('Invalid field size or selection mode')
-    return {count:field.count,multiple:field.multiple}
+    const {count,multiple,freeText=true}=field
+    if (typeof freeText!=='boolean' || (!count && !freeText))
+      throw TypeError('Expected a named option or a free-text field')
+    return {count,multiple,freeText,last:freeText?count:count-1}
   })
   const input=(picked,other,text)=>Object.freeze({picked:Object.freeze(picked),other,text})
   let state=Object.freeze({
@@ -18,7 +21,7 @@ export function choiceForm(fields,{preselect=false}={}) {
       input(preselect && spec.length===1 && count && !multiple ? [0] : [],false,'')))
   })
   const at=i=>Number.isInteger(i) && i>=0 && i<spec.length
-  const has=(i,j)=>at(i) && Number.isInteger(j) && j>=0 && j<=spec[i].count
+  const has=(i,j)=>at(i) && Number.isInteger(j) && j>=0 && j<=spec[i].last
   const replace=(items,i,value)=>Object.freeze(items.map((item,index)=>index===i?value:item))
   function update(patch) {
     state=Object.freeze({...state,...patch})
@@ -44,7 +47,7 @@ export function choiceForm(fields,{preselect=false}={}) {
   }
   function edit(i,text) {
     if (typeof text!=='string') throw TypeError('Expected text')
-    if (!at(i) || state.sent) return state
+    if (!at(i) || !spec[i].freeText || state.sent) return state
     if (text && !state.answers[i].other) choose(i,spec[i].count)
     const row=state.answers[i]
     if (text===row.text) return state
@@ -52,8 +55,8 @@ export function choiceForm(fields,{preselect=false}={}) {
   }
   function move(i,from,direction) {
     if (!has(i,from) || ![1,-1].includes(direction) || state.sent) return state
-    const {count,multiple}=spec[i]
-    const next=direction===1 ? from===count?0:from+1 : from===0?count:from-1
+    const {last,multiple}=spec[i]
+    const next=direction===1 ? from===last?0:from+1 : from===0?last:from-1
     return multiple ? cursor(i,next) : choose(i,next)
   }
   function answered(i) {

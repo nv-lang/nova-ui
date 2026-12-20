@@ -67,3 +67,29 @@ test('the specification is copied and invalid coordinates cannot select another 
   assert.throws(()=>f.edit(0,1),TypeError)
   assert.throws(()=>f.sent(null),TypeError)
 })
+
+test('closed questions wrap over actual options and never gain a free answer',()=>{
+  for (const multiple of [true,false]) {
+    const field={count:3,multiple,freeText:false}
+    const f=choiceForm([field,{count:0,multiple:false,freeText:true}])
+    field.freeText=true
+    const first=f.snapshot()
+    assert.equal(f.cursor(0,3),first)
+    assert.equal(f.choose(0,3),first)
+    assert.equal(f.edit(0,'unavailable'),first)
+    assert.equal(f.move(0,3,-1),first)
+    assert.equal(f.move(0,0,-1).cursor[0],2)
+    assert.deepEqual(f.snapshot().answers[0].picked,multiple?[]:[2])
+    assert.equal(f.move(0,2,1).cursor[0],0)
+    if (multiple) f.choose(0,0)
+    f.edit(1,'open')
+    assert.deepEqual(f.snapshot().answers[0],{picked:[0],text:'',other:false})
+    assert.equal(f.ready(),true)
+  }
+  for (const freeText of [null,0,'false',{}])
+    assert.throws(()=>choiceForm([{...multi,freeText}]),TypeError)
+  assert.throws(()=>choiceForm([{count:0,multiple:true,freeText:false}]),TypeError)
+  const one=choiceForm([{count:1,multiple:false,freeText:false}],{preselect:true})
+  assert.equal(one.move(0,0,-1).cursor[0],0)
+  assert.deepEqual(one.snapshot().answers[0].picked,[0])
+})

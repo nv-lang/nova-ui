@@ -145,7 +145,10 @@ if (form.ready()) {
 ```
 
 Give each question its number of named options and whether multiple choices
-are allowed. Index `count` stands for the free-text field. Text is preserved
+are allowed. By default index `count` stands for the free-text field. Set
+`freeText:false` to offer only the named options. Such a question requires at
+least one option. Movement wraps within the list, and attempts to edit text
+or select the absent field leave the snapshot unchanged. Text is preserved
 when a different option is active. Serialize it only if `other` is true.
 Indices in `picked` are sorted in option order. The optional second argument
 `{preselect:true}` selects the first option of a single radio question.
@@ -221,6 +224,9 @@ current authorization and data before acting on it.
 
 The dialog binding attaches an existing overlay, focuses its initial control,
 cycles Tab across visible controls and requests dismissal on a backdrop press.
+Native Tab navigation can pass through a keyboard-scrollable list between two
+controls. Use `tabindex="-1"` on a list managed with active descendants if
+keyboard focus should remain on its input and the subsequent buttons.
 Closing removes the overlay. Focus returns to the opener when it remains in
 the document and focus has stayed in the overlay or moved to the body.
 The caller owns ARIA roles, modality outside the overlay and Escape handling

@@ -88,7 +88,14 @@ test('dialog cycles visible controls and does not steal focus from another surfa
   assert.equal(doc.activeElement,last)
   assert.ok(fire(panel,'keydown',{key:'Tab'}))
   assert.equal(doc.activeElement,first)
-  fire(root,'mousedown')
+  const list=control()
+  panel.contains=e=>items.includes(e) || e===list
+  list.compareDocumentPosition=e=>e===first ? 2 : 4
+  list.focus()
+  assert.equal(fire(panel,'keydown',{key:'Tab'}),false)
+  assert.equal(fire(panel,'keydown',{key:'Tab',shiftKey:true}),false)
+  last.focus()
+  assert.ok(fire(root,'mousedown'))
   assert.equal(dismissed,1)
   dialog.close()
   assert.equal(doc.activeElement,opener)

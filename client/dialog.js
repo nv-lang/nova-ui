@@ -18,7 +18,12 @@ export function bindDialog(root,{host,panel,initial,dismiss}) {
   let opened=false
   let opener=null
   const on=(node,type,fn)=>node.addEventListener(type,fn,{signal:life.signal})
-  on(root,'mousedown',e=>{ if (opened && e.target===root && !e.defaultPrevented) dismiss() })
+  on(root,'mousedown',e=>{
+    if (!opened || e.target!==root || e.defaultPrevented) return
+    // Avoid the default focus transfer after close() restores the opener.
+    e.preventDefault()
+    dismiss()
+  })
   on(panel,'keydown',e=>{
     if (!opened || e.defaultPrevented || e.key!=='Tab') return
     const items=[...panel.querySelectorAll(focusable)].filter(item=>
@@ -27,11 +32,19 @@ export function bindDialog(root,{host,panel,initial,dismiss}) {
       doc.defaultView.getComputedStyle(item).visibility!=='hidden')
     if (!items.length) { e.preventDefault(); return }
     const first=items[0], last=items.at(-1)
-    if (!items.includes(doc.activeElement) || doc.activeElement===(e.shiftKey?first:last)) {
-      e.preventDefault()
-      const next=e.shiftKey?last:first
-      next.focus()
+    const active=doc.activeElement
+    const edge=e.shiftKey?first:last
+    if (items.includes(active)) {
+      if (active!==edge) return
+    } else if (panel.contains(active)) {
+      // Chromium can put a scrollable list without tabindex in the tab
+      // sequence. Let native navigation continue toward a visible control.
+      const toward=e.shiftKey ? 2 : 4 // DOCUMENT_POSITION_PRECEDING / FOLLOWING
+      if (active.compareDocumentPosition(edge) & toward) return
     }
+    e.preventDefault()
+    const next=e.shiftKey?last:first
+    next.focus()
   })
   function open() {
     if (opened || life.signal.aborted) return false
