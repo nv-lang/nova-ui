@@ -1,5 +1,6 @@
 // Adapt an existing host list without adding classes, DOM attributes or event listeners.
-// The host owns the shell and renders the children with their current event bindings.
+// The host owns the shell and renders one element or a fresh DocumentFragment.
+// A fragment puts several siblings directly under the shell, without a wrapper.
 export function nativeRows(root, {key, readKey, shell, render, retain}) {
   const checked = id => {
     if (typeof id !== 'string' || !id) throw TypeError('Expected a nonempty row id')
@@ -33,7 +34,9 @@ export function nativeRows(root, {key, readKey, shell, render, retain}) {
       entry.node = node
       if (prior && retain?.(prior.row, entry.row, node) === true) continue
       const child = render(entry.row)
-      if (child?.nodeType !== 1 || child.parentNode || child === root || used.has(child))
+      const fragment = child?.nodeType === 11 && !child.host
+      if ((!fragment && child?.nodeType !== 1) || child.parentNode || child === root ||
+          child.contains?.(root) || used.has(child))
         throw TypeError('Expected a detached native row')
       used.add(child)
       entry.child = child

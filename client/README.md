@@ -110,3 +110,18 @@ It preserves direction and uses UTF-16 offsets when an endpoint moves to
 a new text node with the same preceding text. It keeps no selection history.
 Replace the container normally on a new message, thread, or generation.
 Keep editable controls and composition outside the passive subtree.
+
+## Lists with host markup
+
+Use `nativeRows(root, {key, readKey, shell, render, retain})` when an application
+already has a list template. `readKey` identifies existing rows. `shell` creates a
+detached element for each new key. `render` supplies one detached element or a
+fresh DocumentFragment. A fragment places siblings such as a label, an action
+and a menu directly under the row. Returning the same element or fragment twice
+in an update is an error. The list owns the direct children of the root.
+
+Pass increasing nonnegative safe integers to `update(revision, rows)`.
+An equal or older revision is ignored. Only return true from `retain` if both
+the content and the captured handlers are still valid. `destroy()` drops the
+registry. The host still owns focus recovery, its subscriptions and removal of
+the list. See [the daemon settings example](../examples/daemons/README.md).
