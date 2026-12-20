@@ -29,9 +29,19 @@
 
 ## Запуск
 
-Репозиторий не меняется: `run.sh` копирует пакет в новый каталог, вызывает
-`nova check`, `nova test`, `nova build --toolchain clang`, снимает stdout и
-сверяет его с [fragment.html](fragment.html) через `cmp`.
+На Oracle 0.1.19 `nova test` в пакете, где есть `main`, запускает саму
+программу (в `-v` виден вывод фрагмента) и сообщает `PASS`, а блоки `test` из
+`threads_test.nv` не выполняет. Поэтому `main` вынесен в `threads_main.nv`, и
+тесты запускаются на копии пакета без этого файла. Проверено намеренно ложным
+утверждением: на копии без `threads_main.nv` `nova test src` (без фильтра) даёт
+`RUN-FAIL src/threads` с именем блока и номером строки; с верными утверждениями
+выполняются все три блока. Прямой запуск `nova test src` в каталоге примера с
+`threads_main.nv` блоки не проверяет.
+
+Репозиторий не меняется: `run.sh` копирует пакет в новый каталог, выполняет
+`nova test src` на копии без `threads_main.nv`, затем на копии с ним —
+`nova check src`, `nova build --toolchain clang`, снимает stdout и сверяет его
+с [fragment.html](fragment.html) через `cmp`.
 
 ```sh
 source /path/to/nova-oracle-0.1.19-linux-x86_64/setup-env.sh
@@ -46,5 +56,5 @@ bash examples/threads/ssr/run.sh /absolute/new/scratch/path
 
 Алула в этом примере не запускается: здесь нет машины, решения принимать
 некому. CLI Алулы 0.34.1 нужен только примерам Kanban и tests/fanout.
-Данные fixture записаны в `main`; порядок строк, отступы и статусы
+Данные fixture записаны в `threads_main.nv`; порядок строк, отступы и статусы
 относятся к хосту.

@@ -5,10 +5,14 @@
 # source setup-env.sh of the Oracle SDK in this shell first.
 #
 # The tests run first, before main is copied in: `nova test` runs the program
-# instead of the tests while the package has a `main` (Oracle 0.1.19).
+# instead of the tests while the package has a `main` (Oracle 0.1.19). The
+# log of the verbose run is checked against the declared blocks and their
+# expected number (3).
 set -euo pipefail
+root=$PWD
 cd "$(dirname "$0")/../.."
 nova=nova
+check="$root/examples/check-nova-tests.sh"
 stage=${1:?use a new absolute scratch directory}
 [[ "$stage" = /* && ! -e "$stage" ]] || { echo 'Use a new absolute path' >&2; exit 1; }
 mkdir -p "$stage/examples/field/src" "$stage/src"
@@ -21,8 +25,9 @@ rm "$stage/examples/field/src/field_main.nv"
     cd "$stage"
     git init -q .
     cd examples/field
-    "$nova" test src
+    NO_COLOR=1 "$nova" test -v src > test.log 2>&1 || { cat test.log; exit 1; }
 )
+bash "$check" examples/field/src/field_test.nv 3 "$stage/examples/field/test.log"
 cp examples/field/src/field_main.nv "$stage/examples/field/src/"
 (
     cd "$stage/examples/field"

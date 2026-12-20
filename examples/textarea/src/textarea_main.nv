@@ -1,0 +1,16 @@
+// textarea (peer file textarea_main.nv) — the entry point of the example: prints the
+// HTML fragment. Kept apart from textarea.nv, because `nova test` runs the program
+// instead of the tests as long as the package has a `main`.
+module textarea
+
+import ui.{render}
+
+fn main() {
+    println(render(composer(Composer {
+        value: "\nПервая строка после пустой 👋\n</textarea> как текст, а не тег",
+        label: "Сообщение",
+        placeholder: "Напишите сообщение & нажмите «Отправить»",
+        submit_caption: "Отправить",
+        disabled: false,
+    })))
+}

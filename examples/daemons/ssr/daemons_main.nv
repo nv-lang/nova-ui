@@ -1,0 +1,17 @@
+// daemons (peer file daemons_main.nv) — the entry point of the example:
+// prints the HTML fragments. Kept apart from daemons.nv, because `nova test`
+// runs the program instead of the tests as long as the package has a `main`.
+module daemons
+
+import ui.{render}
+
+fn main() {
+    ro daemons = [
+        Daemon { id: "local", name: None, status: Online, update_mode: Some("hub-binary") },
+        Daemon { id: "build-1", name: Some("Сборка"), status: Offline, update_mode: None },
+        Daemon { id: "edge", name: None, status: Checking, update_mode: None },
+    ]
+    for d in daemons {
+        println(render(daemon_row(d)))
+    }
+}

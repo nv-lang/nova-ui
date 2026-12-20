@@ -21,23 +21,36 @@
 
 ## Запуск на месте
 
-Исходники лежат в `src/`, как требует Nova. Из каталога примера в репозитории
-(пакет `ui` должен быть под git, зависимость объявлена путём `../..`):
+Исходники лежат в `src/`, как требует Nova. `composer` и его props — в
+`textarea.nv`, `main` — в соседнем файле `textarea_main.nv`. Из каталога
+примера в репозитории (пакет `ui` должен быть под git, зависимость объявлена
+путём `../..`):
 
 ```sh
 source /path/to/nova-oracle-0.1.19-linux-x86_64/setup-env.sh
 cd examples/textarea
 nova check src
-nova test src
 nova build --toolchain clang src/textarea.nv -o textarea
 ./textarea > stdout.html && cmp fragment.html stdout.html
 ```
 
+## Что проверяет `nova test src` в этом примере
+
+На Oracle 0.1.19 `nova test` в пакете, где есть `main`, запускает саму
+программу (в `-v` виден вывод фрагмента) и сообщает `PASS`, а блоки `test` из
+`textarea_test.nv` не выполняет. Поэтому `main` вынесен в `textarea_main.nv`,
+и тесты запускаются на копии пакета без этого файла. Проверено намеренно
+ложным утверждением: на копии без `textarea_main.nv` `nova test src` (без
+фильтра) даёт `RUN-FAIL src/textarea` с именем блока и номером строки; с
+верными утверждениями выполняются все четыре блока. Прямой запуск
+`nova test src` в каталоге примера с `textarea_main.nv` блоки не проверяет.
+
 ## Воспроизводимая сборка
 
-Репозиторий не меняется: `run.sh` копирует пакет в новый каталог, вызывает
-`nova check`, `nova test`, `nova build --toolchain clang`, снимает stdout и
-сверяет его с [fragment.html](fragment.html) через `cmp`.
+Репозиторий не меняется: `run.sh` копирует пакет в новый каталог, выполняет
+`nova test src` на копии без `textarea_main.nv`, затем на копии с ним —
+`nova check src`, `nova build --toolchain clang`, снимает stdout и сверяет его
+с [fragment.html](fragment.html) через `cmp`.
 
 ```sh
 source /path/to/nova-oracle-0.1.19-linux-x86_64/setup-env.sh
@@ -49,5 +62,5 @@ bash examples/textarea/run.sh /absolute/new/scratch/path
 ## Границы
 
 Алула в этом примере не запускается: здесь нет машины, решения принимать
-некому. Значение поля записано в `main`; ввод, автоподстройка высоты и
+некому. Значение поля записано в `textarea_main.nv`; ввод, автоподстройка высоты и
 отправка относятся к хосту.

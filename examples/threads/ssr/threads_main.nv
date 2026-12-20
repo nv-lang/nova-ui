@@ -1,0 +1,19 @@
+// threads (peer file threads_main.nv) — the entry point of the example:
+// prints the HTML fragments. Kept apart from threads.nv, because `nova test`
+// runs the program instead of the tests as long as the package has a `main`.
+module threads
+
+import ui.{render}
+
+fn main() {
+    ro threads = [
+        Thread { id: "workspace", parent_id: None, title: "Canopus", status: "active" },
+        Thread { id: "sidebar", parent_id: Some("workspace"), title: "Панель потоков", status: "running" },
+        Thread { id: "keyboard", parent_id: Some("sidebar"), title: "Клавиатура", status: "idle" },
+        Thread { id: "chat", parent_id: Some("workspace"), title: "Чат", status: "idle" },
+        Thread { id: "ui", parent_id: None, title: "NovaUI", status: "active" },
+    ]
+    for t in threads {
+        println(render(thread_row(t)))
+    }
+}

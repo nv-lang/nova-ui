@@ -3,9 +3,12 @@
 // The module only maps typed props to a View tree. It does not read host
 // state, does not decide anything and does not compare revisions: the host
 // passes ready rows and receives HTML fragments.
+//
+// `main` lives in the peer file threads_main.nv.
+
 module threads
 
-import ui.{View, modifiers, row, text, button, render}
+import ui.{View, modifiers, row, text, button}
 
 /// One row of input. Every field comes from the host. parent_id is None for
 /// a root thread, otherwise the id of the parent. The list is flat: nesting
@@ -30,17 +33,4 @@ export fn thread_row(t Thread) -> View {
             text(modifiers().reference("status"), t.status),
         ],
     )
-}
-
-fn main() {
-    ro threads = [
-        Thread { id: "workspace", parent_id: None, title: "Canopus", status: "active" },
-        Thread { id: "sidebar", parent_id: Some("workspace"), title: "Панель потоков", status: "running" },
-        Thread { id: "keyboard", parent_id: Some("sidebar"), title: "Клавиатура", status: "idle" },
-        Thread { id: "chat", parent_id: Some("workspace"), title: "Чат", status: "idle" },
-        Thread { id: "ui", parent_id: None, title: "NovaUI", status: "active" },
-    ]
-    for t in threads {
-        println(render(thread_row(t)))
-    }
 }

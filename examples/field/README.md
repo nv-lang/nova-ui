@@ -60,9 +60,9 @@ bash examples/field/run.sh /absolute/new/scratch/path
 `field_main.nv` `nova test src` (без фильтра) даёт `RUN-FAIL src/field` с
 именем блока и номером строки, с верным утверждением — `PASS`; стоит
 добавить `field_main.nv` обратно — тот же `nova test src` даёт `PASS`, не
-выполняя ни одного блока. То же относится к `examples/textarea` и
-`examples/daemons/ssr`: их `nova test src` блоки не выполняет, эти примеры
-не менялись. Прямой запуск `nova test src` в каталоге примера с
+выполняя ни одного блока. То же относится к `examples/textarea`,
+`examples/daemons/ssr` и `examples/threads/ssr`: там `main` вынесен в
+`*_main.nv` так же, и их `run.sh` тестируют копию без него. Прямой запуск `nova test src` в каталоге примера с
 `field_main.nv` блока не проверяет.
 
 `run.sh` сначала выполняет `nova test src` на копии без `field_main.nv`,

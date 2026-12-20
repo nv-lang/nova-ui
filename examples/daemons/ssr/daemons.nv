@@ -3,9 +3,11 @@
 // The module only maps typed props to a View tree. It does not read host
 // state, does not decide anything and does not compare revisions: the host
 // passes ready rows and receives HTML fragments.
+//
+// `main` lives in the peer file daemons_main.nv.
 module daemons
 
-import ui.{View, modifiers, row, column, text, button, render}
+import ui.{View, modifiers, row, column, text, button}
 
 /// Connection state of one daemon as the host observed it.
 export type Status enum
@@ -69,15 +71,4 @@ export fn daemon_row(d Daemon) -> View {
             text(modifiers().reference("details"), "ID ".concat(d.id)),
         ],
     )
-}
-
-fn main() {
-    ro daemons = [
-        Daemon { id: "local", name: None, status: Online, update_mode: Some("hub-binary") },
-        Daemon { id: "build-1", name: Some("Сборка"), status: Offline, update_mode: None },
-        Daemon { id: "edge", name: None, status: Checking, update_mode: None },
-    ]
-    for d in daemons {
-        println(render(daemon_row(d)))
-    }
 }

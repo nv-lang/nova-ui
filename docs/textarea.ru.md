@@ -115,6 +115,9 @@ source /path/to/nova-oracle-0.1.19-linux-x86_64/setup-env.sh
 bash examples/textarea/run.sh /absolute/new/scratch/path
 ```
 
-`run.sh` копирует пакет в новый каталог, запускает `nova check`, `nova test`,
-`nova build --toolchain clang` и сверяет stdout с
-[fragment.html](../examples/textarea/fragment.html) через `cmp`.
+`run.sh` копирует пакет в новый каталог, выполняет `nova test src` на копии
+без `textarea_main.nv` (`main` примера вынесен в соседний файл: на Oracle
+0.1.19 `nova test` в пакете с `main` запускает программу вместо тестов),
+затем на копии с ним — `nova check src`, `nova build --toolchain clang` — и
+сверяет stdout с [fragment.html](../examples/textarea/fragment.html) через
+`cmp`. Подробности — в [README примера](../examples/textarea/README.md).
