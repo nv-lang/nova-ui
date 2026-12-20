@@ -16,13 +16,14 @@ export function policies({loadDecision,loadSession,assertContract}) {
       }))}
     })
   }
-  function session(tree,machine,initial,signals,appeals,ends) {
+  function session(tree,machine,initial,signals,appeals,ends,data) {
     const declared=Object.entries(signals).map(([name,field])=>({
       name,fields:field ? [{name:field,type:'str'}] : []
     }))
     const states=(names,kind)=>list(names).map(name=>({name,kind}))
     return assertContract(loadSession(tree),{
       ...header(machine,'alula/session/1','str'),
+      ...(data===undefined ? {} : {data}),
       initial,parties:[{name:'host',id:'host',kind:'free_input',signals:declared}],
       states:[...states(appeals,'appeal'),...states(ends,'end')]
     })

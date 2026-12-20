@@ -13,6 +13,7 @@ export function compileAnswers({table,session},{route,grant,attempt}) {
   const attempts=session(attempt,'AnswerAttempt','Open',{
     pick:'value',edit:'value',claim:'value',answer:'',skip:'',once:'',remember:'',decline:'',
     reject:'',accept:'',doubt:'',absent:'',cancel:'',expire:''
-  },'Open Pending Checking','Committed Expired Cancelled')
+  },'Open Pending Checking','Committed Expired Cancelled',
+    ['choice','text','binding','mode'].map(name=>({name,type:'str'})))
   return Object.freeze({action,permission,attempts})
 }

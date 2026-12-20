@@ -14,7 +14,7 @@ export function compileSource({table,session},{context,route,attempt}) {
     begin:'value',reserve:'',issue:'',direct:'',abandon:'',doubt:'',switched:'',
     received:'',sourceDenied:'',messageDenied:'',absent:''
   },'Chosen Preparing Reserved Sent Checking AwaitMessage AwaitSource NoSource NoMessage Switching CheckingSource',
-    'NotSent Rejected Complete SelectedOnly DeliveredOnly Selected')
+    'NotSent Rejected Complete SelectedOnly DeliveredOnly Selected',[{name:'attempt',type:'str'}])
 
   function contextFor(normalize,s,source) {
     const difference=value=>value?'Changed':'Same'

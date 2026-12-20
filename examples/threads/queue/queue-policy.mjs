@@ -18,7 +18,7 @@ export function compileQueue({table,session},{gate,choose,restore,item}) {
     upload:'Activity',composition:'Activity',reservation:'Status'})
   const items=session(item,'QueueItem','Queued',{
     claim:'value',dispatch:'',returning:'',cancel:'',release:'',lost:'',stored:'',absent:'',edited:'',revoke:''
-  },'Queued Reserved Sending Checking Restoring','Handed Restored Revoked')
+  },'Queued Reserved Sending Checking Restoring','Handed Restored Revoked',[{name:'reservation',type:'str'}])
   function action(intent,observation) {
     const {address,interrupt,delivery,lane,paused,used,readiness}=observation
     const available=window(readiness)
