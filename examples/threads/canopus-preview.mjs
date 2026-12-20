@@ -1,0 +1,63 @@
+import {threadActions} from './canopus-actions.mjs'
+import {chatBlocks} from './canopus-chat.mjs'
+export {canopusLists,indicatorStatus,pickGlyph} from './canopus-list.mjs'
+export {mountThreads} from './threads-readonly.mjs'
+export {placementCheck} from './placement-check.mjs'
+export {layoutRepair} from './layout-repair.mjs'
+
+// One adapter per view. The caller publishes a fresh authorized snapshot and
+// schedules the ordinary host render after a scope change or accepted update.
+export function createCanopusUI(doc,{generation,threadId,read,denied=()=>{}}) {
+  let disposed = false
+  let epoch = 0
+  const revisions = new Map()
+  let chat = chatBlocks(doc,{generation,threadId})
+  const key = () => JSON.stringify([generation,threadId])
+
+  const actions = threadActions(()=>{
+    const snapshot = disposed ? null : read?.()
+    if (!snapshot || snapshot.generation !== generation)
+      return {generation:'closed',revision:0,facts:()=>null}
+    return {...snapshot,generation:JSON.stringify([generation,threadId,epoch])}
+  },id=>{if(!disposed) denied(id)})
+
+  const timeline = session => {
+    const next = chat?.timeline(session)
+    const captured = epoch
+    return item => {
+      if (disposed || captured !== epoch) return null
+      const block = next?.(item)
+      return block ? {revision:[captured,block.revision],render:block.render} : null
+    }
+  }
+
+  return {
+    actions,chatBlocks:{timeline},
+    select(scope) {
+      if (disposed) return false
+      const {generation:nextGeneration,threadId:nextId} = scope
+      if (generation === nextGeneration && threadId === nextId) return false
+      const next = chatBlocks(doc,scope)
+      chat.destroy()
+      chat = next
+      epoch++
+      generation = nextGeneration
+      threadId = nextId
+      return true
+    },
+    publish(snapshot) {
+      if (disposed || snapshot?.generation !== generation || snapshot.threadId !== threadId ||
+          snapshot.revision <= (revisions.get(key()) ?? -1)) return false
+      if (!chat.publish(snapshot)) return false
+      revisions.set(key(),snapshot.revision)
+      return true
+    },
+    destroy() {
+      if (disposed) return
+      disposed = true
+      chat.destroy()
+      chat = null
+      revisions.clear()
+    }
+  }
+}

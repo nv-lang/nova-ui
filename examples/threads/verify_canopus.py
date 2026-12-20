@@ -110,6 +110,7 @@ MOUNT = """async file=>{
   window.transfer=(id,project)=>{model.sessions[id].projectId=project;draw()}
   window.forget=id=>{delete model.sessions[id];draw()}
   window.change=id=>{ui.unread={[id]:true};model.sessions[id].name='Updated';draw()}
+  document.documentElement.setAttribute('data-booted','1')
   await document.fonts.ready
 }"""
 

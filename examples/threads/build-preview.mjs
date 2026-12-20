@@ -1,0 +1,45 @@
+// Build a self-contained ESM distribution. The output must be a new directory.
+import './build-transfer.mjs'
+import './build-chat.mjs'
+import {copyFileSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {join} from 'node:path'
+import {createHash} from 'node:crypto'
+
+const [alula,out] = process.argv.slice(2)
+const entry = 'canopus-preview.mjs'
+copyFileSync(new URL('./'+entry,import.meta.url),join(out,entry))
+const {loadDecision} = await import(pathToFileURL(join(out,'alula/index.mjs')))
+const {default:table} = await import(pathToFileURL(join(out,'placement.mjs')))
+if (typeof loadDecision(table).explain !== 'function') throw Error('Expected Alula.js with decision explanations')
+await import(pathToFileURL(join(out,entry)))
+
+function revision(dir,env) {
+  let value = process.env[env]
+  if (!value) {
+    try {
+      value = execFileSync('git',['-C',dir,'rev-parse','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()
+    } catch { return null }
+  }
+  if (!/^[a-f0-9]{40}$/.test(value)) throw Error('Expected a Git commit in '+env)
+  return value
+}
+const files = {}
+function visit(rel) {
+  for (const file of readdirSync(join(out,rel),{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {
+    const name = rel + file.name
+    if (file.isDirectory()) visit(name+'/')
+    else if (file.isFile()) {
+      const data = readFileSync(join(out,name))
+      files[name] = {bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')}
+    } else throw Error('Unexpected asset: '+name)
+  }
+}
+visit('')
+const manifest = {version:1,entry,styles:['message-blocks.css','diagram.css'],
+  canopus:'bcc6b5fb7d19e664dbca670511ee9d4637c4f62b',
+  novaUI:revision(fileURLToPath(new URL('../../',import.meta.url)),'NOVA_UI_COMMIT'),
+  alulaJS:revision(alula,'ALULA_JS_COMMIT'),files}
+writeFileSync(join(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n')
+console.log('Canopus preview:',Object.keys(files).length,'assets')
