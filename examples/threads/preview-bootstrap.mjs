@@ -1,11 +1,15 @@
 // Replace this module alone for a trusted read-only Canopus projection.
 import {initialModel, reduce} from './native/state.js'
+import {exampleCatalog} from './new-chat.mjs'
 import {exampleDaemons} from './assets/daemon-example.mjs'
 import {mountPreview,memoryMailbox} from './preview-host.mjs'
 
 const projects = [
-  {id:'canopus',name:'Canopus',folders:[]},
-  {id:'nova',name:'Nova',folders:[]}
+  {id:'canopus',name:'Canopus',incarnation:'canopus-1',folders:[
+    {path:'/demo/canopus',branch:'main',repo:true},{path:'/demo/docs',repo:false}],
+    daemonSources:{local:'/demo/canopus',lab:'/lab/canopus'}},
+  {id:'nova',name:'Nova',incarnation:'nova-1',folders:[{path:'/demo/nova',branch:'main',repo:true}],
+    daemonSources:{local:'/demo/nova',lab:'/lab/nova'}}
 ]
 const now = 1788854400000
 let sequence = 0
@@ -64,4 +68,4 @@ exchange('workspace','plan','Покажи, как обновляется стр�
   flow('Выбор','Проверка','Перенос'))
 
 mountPreview({complete:true,generation:'demo',revision:1,model,projects,grants,selected:'workspace'},
-             {fixture:true,now:()=>now,localMailbox:memoryMailbox(()=>now),daemonPort:exampleDaemons()})
+             {fixture:true,now:()=>now,localMailbox:memoryMailbox(()=>now),daemonPort:exampleDaemons(),catalog:exampleCatalog()})

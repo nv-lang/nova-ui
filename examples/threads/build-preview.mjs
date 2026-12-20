@@ -21,6 +21,14 @@ for (const name of ['route','receipt','attempt','card']) {
   const moduleName = name==='card' ? 'delivery-card' : name
   writeFileSync(join(out,moduleName+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
+for (const name of ['first','selection','interface','canopus-first'])
+  copyFileSync(new URL('./create/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
+for (const name of ['admission','request','effect','workspace']) {
+  const folder = name === 'workspace' ? name : 'policy'
+  const source = new URL('./create/'+folder+'/'+name+'.json',import.meta.url)
+  const tree = JSON.parse(readFileSync(source,'utf8'))
+  writeFileSync(join(out,name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
 for (const name of ['daemon-rows','daemon-policy','daemon-example'])
   copyFileSync(new URL('../daemons/native/'+name+'.mjs',import.meta.url),join(out,name+'.mjs'))
 for (const name of ['controls','permit']) {

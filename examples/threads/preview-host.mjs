@@ -1,5 +1,6 @@
 // Preview-only bridge. The host supplies an already authorized Canopus model,
 // its projects, and a per-thread map of explicitly authorized message blocks.
+import {openNewChat} from './new-chat.mjs'
 import {createView} from './native/view.js'
 import {createDaemonSettings} from './native/daemon-settings.js'
 import {createCanopusUI} from './assets/canopus-preview.mjs'
@@ -23,9 +24,9 @@ export function memoryMailbox(now = Date.now) {
   let refresh = () => {}
   return {
     connect(draw) { refresh = draw },
-    submit({trace,text,images}) {
-      const key = 'local-'+(++id)
-      const card = {trace,id:key,clientTurn:key,text,images:[...images],at:now(),state:'accepted'}
+    submit({trace,text,images,record}) {
+      const key = record?.id ?? 'local-'+(++id)
+      const card = {trace,id:key,clientTurn:record?.clientTurn ?? key,text,images:[...images],at:now(),state:'accepted'}
       rows.set(trace,[...(rows.get(trace) ?? []),card])
       queueMicrotask(refresh)
       return true
@@ -36,7 +37,7 @@ export function memoryMailbox(now = Date.now) {
   }
 }
 
-export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null, daemonPort = null} = {}) {
+export function mountPreview(initial, {fixture = false, now = Date.now, localMailbox = null, daemonPort = null, catalog = null} = {}) {
   if (mounted.has(document)) throw Error('One preview per document')
   if (!valid(initial)) throw TypeError('Expected an authorized projection')
   const {generation} = initial
@@ -65,7 +66,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       if (!has(id)) return null
       const session = source.model.sessions[id]
       return {lifecycle:session.archived ? 'Archived' : 'Live',
-              capability:fixture && action !== 'Child' ? 'Allowed' : 'Unavailable'}
+              capability:fixture && (action !== 'Child' || newChat) ? 'Allowed' : 'Unavailable'}
     }
   })
   const scope = () => ({generation, threadId:ui.selected || 'preview-empty'})
@@ -97,6 +98,10 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   // Only the synthetic bootstrap can install a local submission owner. A
   // trusted read-only projection never invokes this port, even on Enter.
   const mailbox = fixture ? localMailbox : null
+  const newChat = fixture && mailbox && catalog ? openNewChat({
+    generation,source:()=>source,ui,now,draw,catalog,select:id=>handlers.onSelect(id),
+    submit:payload=>mailbox.submit(payload)
+  }) : null
   const queued = new Map()
   let localId = 0
   const queue = id => queued.get(id) ?? []
@@ -104,6 +109,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   function send(trace,text,images=[],urgent=false,asText=false) {
     if (!mailbox || !allowed(trace)) return unavailable()
     const session = source.model.sessions[trace]
+    if (session.draft) return newChat?.send(trace,{text,images,urgent,asText}) ?? false
     return mailbox.submit({generation,trace,incarnation:session.incarnation ?? 'initial',
       text,images,urgent,asText})
   }
@@ -185,11 +191,11 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
       queueMicrotask(()=>view.usageReceived(trace,{scope,rows:[]},now()))
       return true
     },
-    onProjectsChanged:unavailable
+    onProjectsChanged:unavailable, ...newChat?.handlers
   }
   mounted.add(document)
   const view = createView(document,refs,{
-    actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}],
+    actions:adapter.actions, chatBlocks:adapter.chatBlocks, agents:[{id:'codex'}], ...newChat?.view,
     now,handlers, onHandoff:mailbox?.onHandoff, onUncertain:mailbox?.onUncertain,
     openSettings:unavailable, openDaemonSettings
   })
@@ -207,6 +213,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
   window.addEventListener('pagehide',event=>{
     if (!event.persisted) {
       settings?.destroy()
+      for (const id of Object.keys(source.model.sessions)) newChat?.discard(id)
       adapter.destroy()
       view.disposeEditor()
       queued.clear()
@@ -229,6 +236,7 @@ export function mountPreview(initial, {fixture = false, now = Date.now, localMai
         for (const id of removed) {
           delete ui.pins[id]
           queued.delete(id)
+          newChat?.discard(id)
           mailbox?.discard(id)
         }
         if (removed.has(ui.selected)) adapter.select(scope(),{reset:true})

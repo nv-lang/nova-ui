@@ -11,20 +11,21 @@ ACP и хранилище Canopus нет.
 подключить другой тестовый bootstrap с IndexedDB и имитацией получателя.
 В обычной сборке это хранилище не открывается.
 
-В синтетическом варианте доступен [штатный диалог «Демоны»](../daemons/native/README.md) с локальными обработчиками.
+В синтетическом варианте доступны [штатный диалог «Демоны»](../daemons/native/README.md)
+и [новый чат с первой отправкой](create/README.md). Все действия локальные.
 
 ## Собрать текущую версию
 
 Вариант для Linux с Git, Node 24 и Python 3.10 или новее. В переменных
 `UI_REPO`, `JS_REPO` и `CANOPUS` задайте абсолютные пути к репозиториям.
-Используйте ветку интеграции NovaUI с редактором и Alula.js с поддержкой пустых данных. Для временных
+Используйте ветку интеграции NovaUI с редактором и Alula.js с методом `describe()`. Для временных
 файлов укажите свой каталог в `TMPDIR`.
 
 ```sh
 set -eu
 NOVA_UI_COMMIT=$(git -C "$UI_REPO" rev-parse HEAD)
 export NOVA_UI_COMMIT
-export ALULA_JS_COMMIT=349386b7fd329c2bacdf9d5157db83a0f11ea75d
+export ALULA_JS_COMMIT=bca77d2314fdf92d01ecbeb8c0caad74d885ffcf
 export CANOPUS
 d=$(mktemp -d "$TMPDIR/novaui.XXXXXXXX")
 export ALULA_JS="$d/alula-js"
@@ -123,6 +124,7 @@ page.update(nextProjection)
 | Поток ответа | Машина не нужна | Штатный парсер строит фрагмент, NovaUI обновляет пассивную разметку | Сохранение выделения при обновлении одного ответа является согласованным улучшением |
 | Авторизация и отзыв | Машина не устанавливает полномочия | Хост передаёт полную разрешённую модель и очищает потерявшие доступ строки | Проверено на синтетической проекции |
 | [Редактор](composer/README.md) | Таблица SendRoute выбирает одно действие, сессия SendAttempt ведёт передачу, таблица DraftReceipt решает судьбу текста и каждого вложения | NovaUI подключает события и сверяет владельца черновика, хост принимает данные | В режиме чтения локальная отправка отключена |
+| [Новый чат](create/README.md) | Таблицы FirstAdmission и WorkspaceChoice выбирают шаг и среду, сессии FirstRequest и FirstEffect ведут попытку и независимые подтверждения | Хост сверяет выбор, резервирует данные и вызывает синтетические обработчики | Только демонстрация в памяти |
 | Объяснение | Alula.js сообщает развилку, исходный номер строки и достигнутый конец | Хост связывает объяснение с версией дерева | При общей цели CLI не доказывает, какая из строк сработала |
 
 ## Приёмка
@@ -134,6 +136,9 @@ NovaUI с теми же переменными окружения.
 ```sh
 python3 -B examples/threads/verify_export.py
 python3 -B examples/threads/verify_composer.py
+python3 -B examples/threads/verify_outbox.py
+python3 -B examples/threads/verify_daemons.py
+python3 -B examples/threads/verify_create.py
 python3 -B examples/threads/verify_stream.py
 python3 -B examples/threads/verify_chat.py
 python3 -B examples/threads/verify_transfers.py
