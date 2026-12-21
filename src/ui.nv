@@ -12,9 +12,29 @@ export fn attrs() -> Attributes => {
     values: IndexMap[str, str].new()
 }
 
+export fn component(name str) -> Attributes => attrs().component(name)
+
+/// Public immutable inputs. Keep executable sources out of these attributes.
+export fn Attributes mut @data(name str, v str) -> @ {
+    assert(html_name(name))
+    @attr("data-prop-".concat(name), "s:".concat(v))
+}
+
+export fn Attributes mut @data(name str, v bool) -> @ {
+    assert(html_name(name))
+    @attr("data-prop-".concat(name), if v { "b:1" } else { "b:0" })
+}
+
+export fn Attributes mut @data(name str, v int) -> @ {
+    assert(html_name(name))
+    @attr("data-prop-".concat(name), v.to_str())
+}
+
+type Handler { kind str, script str }
+
 type HtmlPart enum
     | Characters(str)
-    | Element(str, str, Attributes, []View, str, str, Option[str])
+    | Element(str, str, Attributes, []View, str, str, []Handler)
 
 /// A single component and a sequence of components have the same type.
 #from_items
@@ -87,7 +107,7 @@ fn View @binding(kind str, key str, initial str) -> View {
     assert(@parts.len() == 1)
     match @parts[0] {
         Characters(_) => { assert(false); View.new() }
-        Element(name, base, m, cs, body, control, click) => {
+        Element(name, base, m, cs, body, control, events) => {
             mut copy = attrs()
             for (k, v) in m.values.iter() { ro _ = copy.values.insert(k, v) }
             ro binding = "data-bind-".concat(kind)
@@ -102,7 +122,7 @@ fn View @binding(kind str, key str, initial str) -> View {
             } else {
                 ro _ = copy.values.remove("hidden")
             }
-            one(Element(name, base, copy, cs, body, control, click))
+            one(Element(name, base, copy, cs, body, control, events))
         }
     }
 }
@@ -122,14 +142,25 @@ export fn View @bindText(name str) -> View =>
     tag("span", attrs().attr("data-bind-text", name), [@])
 
 /// Trusted JavaScript source only. Never concatenate input into this body.
-export fn View @onClick(script str) -> View {
+export fn View @onClick(script str) -> View => @listen("click", script)
+export fn View @onInput(script str) -> View => @listen("input", script)
+export fn View @onChange(script str) -> View => @listen("change", script)
+export fn View @onSubmit(script str) -> View => @listen("submit", script)
+export fn View @onKeyDown(script str) -> View => @listen("keydown", script)
+
+fn View @listen(kind str, script str) -> View {
     assert(@parts.len() == 1)
     match @parts[0] {
         Characters(_) => { assert(false); View.new() }
-        Element(name, base, m, cs, body, control, click) => {
-            assert(!m.values.contains("data-action"))
-            assert(!click.is_some())
-            one(Element(name, base, m, cs, body, control, Some(script)))
+        Element(name, base, m, cs, body, control, events) => {
+            mut next = []Handler.new()
+            for item in events {
+                assert(item.kind != kind)
+                ro _ = next.push(item)
+            }
+            ro handler Handler = { kind, script }
+            ro _ = next.push(handler)
+            one(Element(name, base, m, cs, body, control, next))
         }
     }
 }
@@ -161,28 +192,28 @@ export fn Row(content fn() -> View) -> View {
 
 // Explicit constructors for existing arrays and attributed controls.
 export fn tag(name str, m Attributes, children []View) -> View =>
-    one(Element(safe_tag(name, children.len()), "", m, children, "", "", None))
+    one(Element(safe_tag(name, children.len()), "", m, children, "", "", []))
 
 export fn row(m Attributes, children []View) -> View =>
-    one(Element("div", "ui-row", m, children, "", "", None))
+    one(Element("div", "ui-row", m, children, "", "", []))
 
 export fn column(m Attributes, children []View) -> View =>
-    one(Element("div", "ui-column", m, children, "", "", None))
+    one(Element("div", "ui-column", m, children, "", "", []))
 
 export fn text(m Attributes, s str) -> View =>
-    one(Element("span", "ui-text", m, [], s, "", None))
+    one(Element("span", "ui-text", m, [], s, "", []))
 
 export fn button(m Attributes, label str) -> View =>
-    one(Element("button", "ui-button", m, [], label, "", None))
+    one(Element("button", "ui-button", m, [], label, "", []))
 
 export fn textarea(m Attributes, value str) -> View =>
-    one(Element("textarea", "ui-textarea", m, [], textarea_body(value), "textarea", None))
+    one(Element("textarea", "ui-textarea", m, [], textarea_body(value), "textarea", []))
 
 export fn field(m Attributes) -> View =>
-    one(Element("input", "ui-field", m, [], "", "text", None))
+    one(Element("input", "ui-field", m, [], "", "text", []))
 
 export fn search(m Attributes) -> View =>
-    one(Element("input", "ui-search", m, [], "", "search", None))
+    one(Element("input", "ui-search", m, [], "", "search", []))
 
 // Resolve live attributes at render time without changing the caller's map.
 fn control_attrs(m Attributes, kind str) -> Attributes {
@@ -243,7 +274,7 @@ fn html_name(name str) -> bool {
 }
 
 fn valid_attr(name str) -> bool {
-    if !html_name(name) || name.starts_with("on") { return false }
+    if !html_name(name) || name.starts_with("on") || name.starts_with("data-on-") { return false }
     match name {
         "class" | "id" | "title" | "disabled" => false
         "data-key" | "data-nova" | "data-ref" | "data-action" => false
@@ -367,7 +398,7 @@ export fn renderInteractive(v View) -> Interactive {
     consume js = StringBuilder.new(cap: 128)
     js.append("export default [\n")
     for script in handlers {
-        js.append("({state,el,event,root,refs}) => {\n")
+        js.append("({state,data,el,event,root,refs}) => {\n")
         js.append(script)
         js.append("\n},\n")
     }
@@ -397,13 +428,18 @@ fn StringBuilder mut @render_node(v View, mut handlers []str) -> () {
     for part in v.parts {
         match part {
             Characters(value) => { @append(escape_html(value)) }
-            Element(name, base, m, cs, body, control, click) => {
+            Element(name, base, m, cs, body, control, events) => {
                 if control == "" { @render_start(name, base, m) }
                 else { @render_start(name, base, control_attrs(m, control)) }
-                if Some(script) = click {
-                    assert(!m.values.contains("data-action"))
-                    @render_attr("data-action", "click-".concat(handlers.len().to_str()))
-                    handlers.push(script)
+                for item in events {
+                    ro index = handlers.len().to_str()
+                    if item.kind == "click" {
+                        assert(!m.values.contains("data-action"))
+                        @render_attr("data-action", "click-".concat(index))
+                    } else {
+                        @render_attr("data-on-".concat(item.kind), index)
+                    }
+                    handlers.push(item.script)
                 }
                 @append(">")
                 if !void_element(name) {

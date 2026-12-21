@@ -22,7 +22,7 @@ Call `renderInteractive(App())` once. Serve its `html` as the contents of a
 dedicated container and its `client` as an external ES module. Keep the two
 outputs versioned together. Handler indices are local to one render.
 Only supply trusted source to `onClick`. It accepts executable code, never
-user data. The handler receives `state`, `el`, `event`, `root` and `refs`.
+user data. The handler receives `state`, `data`, `el`, `event`, `root` and `refs`.
 
 ```js
 import {bindReactive} from 'nova-ui-client/reactive'
@@ -35,7 +35,7 @@ const live = bindReactive(app, handlers, signals)
 
 Resolve imports with a bundler or an import map. Signals Core is supplied
 by the application. This optional entry point supports strings, booleans,
-safe integers and synchronous click handlers. Each component has its own
+safe integers and synchronous event handlers. Each component has its own
 state. Call `bindReactive` again after changing the DOM to refresh bindings
 and dispose removed instances. A new key or root element resets the state.
 Use `render` for static views. See the [two-counter test](tests/kanban-reactivity/counter.nv).
@@ -44,7 +44,7 @@ Use `render` for static views. See the [two-counter test](tests/kanban-reactivit
 
 ```nova
 fn Editor() -> View {
-    mut editor = attrs().component("editor")
+    mut editor = component("editor")
     ro title = signal(editor, "New task")
     ro saving = signal(editor, false, name: "saving")
     Tag("section", editor) {
@@ -70,6 +70,40 @@ directions through bindField. `Button` accepts a boolean disabled signal.
 `Visible(flag) { ... }` sets hidden on one element and keeps it mounted.
 Signal values travel in HTML attributes and are visible to the browser.
 See the [two-editor test](tests/kanban-reactivity/editor.nv).
+
+## Component inputs and events
+
+```nova
+fn Editor(id int) -> View {
+    mut editor = component("editor").data("id", id)
+    ro title = signal(editor, "", name: "title")
+    ro form = Tag("form", editor) {
+        Field(title).onInput(js! {
+            console.log(data.id, state.title)
+        })
+        Button("Save")
+    }
+    form.onSubmit(js! {
+        event.preventDefault()
+        console.log("Submit", data.id, state.title)
+    })
+}
+```
+
+`component(name)` creates fresh attributes. Use `.data(name, value)` on
+these attributes for public strings, booleans and safe integers. Use
+lowercase names. A handler sees a frozen snapshot in `data`. Attributes
+on the event element override inputs of the same name on its component
+root. Rebind after changing attributes. Keep secrets out of HTML.
+
+Chain one handler per event per element. The available methods are
+`onClick`, `onInput`, `onChange`, `onKeyDown` and `onSubmit`.
+For text and search fields, `onInput` runs after the bound signal is
+updated and IME composition finishes. The final event can be
+`compositionend`. Other input controls receive the native input event.
+Use `event.preventDefault()` explicitly for a client-handled submit.
+The renderer reserves `data-on-*` for handler indices.
+See the [complete form example](tests/kanban-reactivity/events.nv).
 
 ## HTML and custom elements
 

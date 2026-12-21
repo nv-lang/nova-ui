@@ -85,6 +85,10 @@ function createInstance(el, name, key, run, registry) {
     key,
     el,
     refs: Object.create(null),
+    isCurrent() {
+      return !destroyed && !ambiguous.has(el) && el.dataset.nova === name &&
+        (el.dataset.key ?? '') === key;
+    },
     dispatch(type, payload) {
       for (const fn of [...(listeners.get(type) ?? [])]) fn(payload);
     },
@@ -114,8 +118,7 @@ function createInstance(el, name, key, run, registry) {
       for (const type of events) {
         if (domListeners.some((x) => x.type === type)) continue;
         const handler = (event) => {
-          if (destroyed || ambiguous.has(el) || el.dataset.nova !== name ||
-              (el.dataset.key ?? '') !== key || event.target?.closest?.('[data-nova]') !== el) return;
+          if (!inst.isCurrent() || event.target?.closest?.('[data-nova]') !== el) return;
           const target = owns(el, event.target, '[data-action]');
           const bound = actions.get(target);
           if (!bound || bound.type !== type || (target.dataset.event ?? 'click') !== type ||

@@ -1,0 +1,37 @@
+module kanban_min
+
+import ui.{View, component, signal, Tag, Text, Field, Button, renderInteractive}
+
+fn Editor(id int) -> View {
+    mut editor = component("editor").data("id", id).data("active", true).data("label", "A & <B>")
+    ro title = signal(editor, "", name: "title")
+    ro result = signal(editor, "", name: "result")
+    ro form = Tag("form", editor) {
+        Field(title).onInput(js! {
+            state.result = state.title
+        }).onChange(js! {
+            state.result = "changed " + el.value
+        }).onKeyDown(js! {
+            if (event.key === "Escape") state.title = ""
+        })
+        Button("Save").onClick(js! {
+            root.dataset.clicked = String(data.id)
+        })
+        Text(result)
+    }
+    form.onSubmit(js! {
+        event.preventDefault()
+        if (data.active) state.result = data.label + " " + data.id + " " + state.title
+    })
+}
+
+fn App() -> View {
+    Editor(7)
+    Editor(8)
+}
+
+fn main() Io -> () {
+    ro page = renderInteractive(App())
+    println(page.html)
+    println(page.client)
+}

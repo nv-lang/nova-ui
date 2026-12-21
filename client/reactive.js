@@ -15,6 +15,17 @@ function decode(value) {
   throw new TypeError('Invalid state declaration')
 }
 
+function inputs(node, defaults = null) {
+  const data = Object.assign(Object.create(null), defaults)
+  for (const {name, value} of node.attributes) {
+    if (!name.startsWith('data-prop-')) continue
+    const key = name.slice('data-prop-'.length)
+    if (!/^[a-z][a-z0-9_-]*$/.test(key)) throw new TypeError('Invalid input name')
+    data[key] = decode(value)
+  }
+  return Object.freeze(data)
+}
+
 function initialize(inst, signal) {
   const state = Object.create(null)
   for (const {name, value} of inst.el.attributes) {
@@ -42,6 +53,58 @@ function initialize(inst, signal) {
   return entry
 }
 
+const selector = '[data-bind-text],[data-bind-value],[data-bind-disabled],[data-bind-visible],' +
+  '[data-action],[data-on-input],[data-on-change],[data-on-keydown],[data-on-submit]'
+
+function events(root, inst, node, handlers, entry, defaults) {
+  const {state, cleanup} = entry
+  const data = node === inst.el ? defaults : inputs(node, defaults)
+  const current = () => inst.isCurrent() && root.contains(inst.el) &&
+    node.closest('[data-nova]') === inst.el
+  function callback(type, index) {
+    if (index === undefined) return
+    const handle = handlers[Number(index)]
+    if (!/^\d+$/.test(index) || typeof handle !== 'function')
+      throw new TypeError('Missing handler: ' + type)
+    return event => {
+      if (!current() || event.target?.closest?.('[data-nova]') !== inst.el) return
+      if (type !== 'click' && node.getAttribute('data-on-' + type) !== index) return
+      if (type === 'keydown' && (event.isComposing || event.keyCode === 229)) return
+      handle({state, data, el: node, event, root: inst.el, refs: inst.refs})
+    }
+  }
+  function listen(type, fn) {
+    node.addEventListener(type, fn)
+    cleanup.push(() => node.removeEventListener(type, fn))
+  }
+  for (const type of ['change', 'keydown', 'submit']) {
+    const index = node.getAttribute('data-on-' + type)
+    if (index !== null) listen(type, callback(type, index))
+  }
+  const action = node.dataset.action
+  const match = /^click-(\d+)$/.exec(action ?? '')
+  if (match) {
+    const click = callback('click', match[1])
+    if (node === inst.el) listen('click', event => {
+      if (node.dataset.action === action) click(event)
+    })
+    else cleanup.push(inst.subscribe(action, ({el, event}) => {
+      if (el === node) click(event)
+    }))
+  }
+  const input = callback('input', node.dataset.onInput)
+  const key = node.dataset.bindValue
+  if (key !== undefined && typeof state[key] !== 'string') throw new TypeError('Invalid value binding: ' + key)
+  if (key !== undefined || (input && node.tagName === 'INPUT' && ['text','search'].includes(node.type))) {
+    const field = bindField(node, {change(text, event) {
+      if (!current() || node.dataset.bindValue !== key) return
+      if (key !== undefined) state[key] = text
+      input?.(event)
+    }})
+    cleanup.push(field.destroy)
+  } else if (input) listen('input', input)
+}
+
 // Use a dedicated root for one renderInteractive result and its matching module.
 export function bindReactive(root, handlers, {signal, effect}) {
   if (!Array.isArray(handlers) || typeof signal !== 'function' || typeof effect !== 'function')
@@ -52,8 +115,10 @@ export function bindReactive(root, handlers, {signal, effect}) {
     const {state, cleanup} = entry
     for (const dispose of cleanup.splice(0)) dispose()
     try {
-      for (const node of inst.el.querySelectorAll('[data-bind-text],[data-bind-value],[data-bind-disabled],[data-bind-visible],[data-action]')) {
+      const defaults = inputs(inst.el)
+      for (const node of [inst.el, ...inst.el.querySelectorAll(selector)]) {
         if (node.closest('[data-nova]') !== inst.el) continue
+        events(root, inst, node, handlers, entry, defaults)
         const key = node.dataset.bindText
         if (key !== undefined) {
           if (!Object.hasOwn(state, key) || node.childElementCount)
@@ -62,9 +127,7 @@ export function bindReactive(root, handlers, {signal, effect}) {
         }
         const value = node.dataset.bindValue
         if (value !== undefined) {
-          if (typeof state[value] !== 'string') throw new TypeError('Invalid value binding: ' + value)
-          const field = bindField(node, {change(text) { state[value] = text }})
-          cleanup.push(field.destroy, effect(() => {
+          cleanup.push(effect(() => {
             if (node.value !== state[value]) node.value = state[value]
           }))
         }
@@ -77,15 +140,6 @@ export function bindReactive(root, handlers, {signal, effect}) {
           if (typeof state[bindVisible] !== 'boolean') throw new TypeError('Invalid visible binding')
           cleanup.push(effect(() => { node.hidden = !state[bindVisible] }))
         }
-        const action = node.dataset.action
-        const match = /^click-(\d+)$/.exec(action ?? '')
-        if (!match) continue
-        const handle = handlers[Number(match[1])]
-        if (typeof handle !== 'function') throw new TypeError('Missing handler: ' + action)
-        cleanup.push(inst.subscribe(action, ({el, event}) => {
-          if (el === node && root.contains(inst.el))
-            handle({state, el, event, root: inst.el, refs: inst.refs})
-        }))
       }
     } catch (error) {
       inst.destroy()

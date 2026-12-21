@@ -47,6 +47,7 @@ def mount(page, output):
         window.rebind = () => bindReactive(document.body, handlers.map(fn => ctx => {
             window.calls++
             window.latest = ctx.state
+            window.props = ctx.data
             fn(ctx)
         }), signals)
         window.live = rebind()

@@ -133,6 +133,20 @@ test "click code belongs to the module and leaves the original view alone" {
     assert(render(plain) == "<button class=\"ui-button\">Test</button>")
 }
 
+test "component inputs stay out of code and event attributes belong to the renderer" {
+    ro m = component("editor").data("name", "<b>").data("active", false).data("id", 7)
+    ro view = field(attrs().attr("data-on-input", "99")).onInput("update()").onChange("commit()")
+    ro page = renderInteractive(tag("form", m, [view]))
+    assert(page.html.contains("data-prop-name=\"s:&lt;b&gt;\""))
+    assert(page.html.contains("data-prop-id=\"7\""))
+    assert(page.html.contains("data-prop-active=\"b:0\""))
+    assert(page.html.contains("data-on-input=\"0\" data-on-change=\"1\""))
+    assert(!page.html.contains("99"))
+    assert(!page.html.contains("update()"))
+    assert(!page.client.contains("<b>"))
+    assert(page.client.contains("update()") && page.client.contains("commit()"))
+}
+
 test "typed signals supply initial HTML before the client runs" {
     mut scope = attrs().component("editor")
     ro busy = signal(scope, true)
