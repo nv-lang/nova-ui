@@ -10,7 +10,9 @@ import evidence from './evidence.mjs'
 import attempt from './attempt.mjs'
 import choice from './choice.mjs'
 import question from './question.mjs'
+import route from './route.mjs'
+import watch from './watch.mjs'
 
-const rules=taskPolicies(policies({loadDecision,loadSession,assertContract}),{permit,evidence,attempt,choice,question})
+const rules=taskPolicies(policies({loadDecision,loadSession,assertContract}),{permit,evidence,attempt,choice,question,route,watch})
 export const openTask=ports=>taskController(rules,ports)
 export const openFinish=ports=>finishService(rules,ports)

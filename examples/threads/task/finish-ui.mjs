@@ -1,6 +1,8 @@
 import {binding,sameBinding} from './command.mjs'
 import {finishSubject,finishSnapshot,finishTarget,questionEvent} from './finish.mjs'
 
+import {label,isTest} from './stages.mjs'
+
 const unknown='Ответ записан. Результат действия пока не подтверждён.'
 const outcome={
   Expired:'Вопрос устарел. Откройте его заново.',
@@ -27,7 +29,7 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
   const answers=new Map()
   const live=()=>sameBinding(owner,source()) && source().access==='Allowed'
   const stamp=()=>live()?finishTarget(source())?.stamp:null
-  const key=()=>JSON.stringify([sequence,owner,stamp(),source()?.detailsRevision,review?.request,review?.state])
+  const key=()=>JSON.stringify([sequence,owner,stamp(),source()?.detailsRevision,review?.request,review?.state,review?.run?.serial])
   const sameSubject=()=>review?.target.subject===finishSubject(source())
   const historical=()=>Boolean(review?.result && review.result!==finishSnapshot(source()))
   // Once Closed, finishTarget is empty. Keep the visible outcome current
@@ -168,7 +170,53 @@ export function finishControls({service,source,session,feed,log,now,newId,draw,p
       })
       return [p,retry]
     }
+    if (!failed && !historical() && review?.run) return [p,routePanel(doc,review.run)]
     return [p]
+  }
+
+  function routePanel(doc,run) {
+    const panel=doc.createElement('div')
+    panel.className='stage-watch'
+    const titles={Pending:'Ожидает',Running:'В работе',Paused:'Приостановлен',Skipped:'Пропущен',Done:'Завершён'}
+    const labels={Open:'Начать этап',Pause:'Приостановить',Resume:'Продолжить',
+      Complete:'Завершить этап',Skip:'Пропустить',Reset:'Сбросить с этого этапа'}
+    const captured=key()
+    const list=doc.createElement('ol')
+    panel.append(list)
+    for (const row of run.steps) {
+      const item=doc.createElement('li')
+      const name=label(run,row)
+      item.textContent=name+' · '+titles[row.point.state]
+      if (row.point.state==='Done' && isTest(run,row))
+        item.append(row.verdict==='green'?' · прошли':row.verdict==='red'?' · ошибки':' · нет результата')
+      list.append(item)
+      for (const intent of service.choices(run,row)) {
+        const tests=intent==='Complete' && isTest(run,row)
+        for (const verdict of tests?['green','red',null]:[null]) {
+          const button=doc.createElement('button')
+          button.type='button'
+          button.className='route-btn'
+          button.dataset.action=intent
+          button.disabled=busy
+          button.textContent=tests?({green:'Тесты прошли',red:'Есть ошибки'})[verdict]??'Без результата':labels[intent]
+          const ticket={id:run.id,serial:run.serial,n:row.n,attempt:row.attempt}
+          const valid=()=>live() && !busy && !failed && key()===captured && !historical() && button.isConnected
+          button.addEventListener('click',()=>{
+            if (!valid()) return
+            if (intent==='Reset' && (!doc.defaultView.confirm('Сбросить этап «'+name+'» и все следующие?') || !valid())) return
+            perform(alive=>service.stage(ticket,intent,verdict,alive))
+          })
+          item.append(' ',button)
+        }
+      }
+    }
+    const summary=doc.createElement('span')
+    summary.className='muted'
+    summary.setAttribute('role','status')
+    summary.textContent=run.steps.every(s=>['Done','Skipped'].includes(s.point.state))?
+      'Этапы закончены. Закрытие задачи не подтверждено.':'Этапы имитатора. Реальные проверки не запускаются.'
+    panel.append(summary)
+    return panel
   }
   const answer={
     answerTarget:id=>live() && id===owner.trace?project(session()):null,

@@ -2,6 +2,8 @@
 // share the synthetic task source's journal row. No Git or agent is invoked.
 import {binding,identifier,sameBinding} from './command.mjs'
 
+import {startRoute,validateRoute,advanceRoute,actions} from './stages.mjs'
+
 const labels={
   Keep:'Оставить как есть',Merge:'Слить изменения',Close:'Принять результат и закрыть задачу',
   Fast:'Быстрая задача',Full:'Полный путь'
@@ -124,6 +126,7 @@ export function finishService(policy,{journal,key,current,local,newId}) {
         !identifier(review.target.subject) ||
         !['Ready','Early'].includes(review.target.gate) || !Array.isArray(review.target.options))
       throw new TypeError('Inconsistent finish question')
+    validateRoute(policy,review)
     return run
   }
   async function read(who,alive) {
@@ -193,11 +196,34 @@ export function finishService(policy,{journal,key,current,local,newId}) {
     const final={...review,...advance(run,result.signal),reason:result.reason??null,effects:result.effects}
     const updated=result.patch?{...data,...result.patch,revision:data.revision+1}:data
     const next={...recorded,data:updated,review:{...final,result:finishSnapshot(updated)}}
+    if (['FastRequested','FullRequested'].includes(final.state))
+      next.review.run=startRoute(policy,next.review,updated.route)
     const valid=()=>matches(who,alive) && (!result.effects.length ||
       (allowed(current(),'Answer',asked.target,selected(payload))===action &&
        resolve(action,current(),plan).signal===result.signal))
     if (!await journal.commit(key(who),row.version+1,next,valid)) return recorded
     return next
   }
-  return Object.freeze({canAsk,matchesQuestion,inspect,ask,answer,expire})
+  function currentRoute(s,run) {
+    return !!run && s?.access==='Allowed' && s.archived===false && s.accepts===true &&
+      !s.detailsBlocked && s.task?.current===true && !s.task.stale &&
+      finishSubject(s)===run.subject && finishSnapshot(s)===run.result && s.route===run.route
+  }
+  function facts(s,run) {
+    return {access:s?.access??'Unknown',target:!s?'Unproved':currentRoute(s,run)?'Same':'Changed'}
+  }
+  async function stage(expected,intent,verdict=null,alive=()=>true) {
+    const who=binding(current())
+    if (!who || !matches(who,alive) || !expected) return false
+    const ticket=structuredClone(expected)
+    const row=await read(who,alive)
+    const run=row?.value.review?.run
+    const valid=()=>matches(who,alive) && currentRoute(current(),run)
+    if (!valid() || !currentRoute({...current(),...row.value.data},run) ||
+        !advanceRoute(policy,run,ticket,intent,verdict,facts(current(),run))) return false
+    validateRoute(policy,row.value.review)
+    return journal.commit(key(who),row.version,row.value,valid)
+  }
+  const choices=(run,row)=>actions(policy,run,row,facts(current(),run))
+  return Object.freeze({canAsk,matchesQuestion,inspect,ask,answer,expire,stage,choices})
 }

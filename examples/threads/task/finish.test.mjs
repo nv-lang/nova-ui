@@ -237,3 +237,70 @@ test('an altered menu is not presented or used, even with the original stamp',js
     assert.equal(result.review.reason,'Changed')
   }
 })
+
+async function routeDesk() {
+  const d=desk(true)
+  await d.ask()
+  const result=await d.answer(ticket(full))
+  Object.assign(d.facts,structuredClone(result.data))
+  d.route=async()=>(await d.inspect()).review.run
+  return d
+}
+const stageTicket=(run,n=1)=>({id:run.id,serial:run.serial,n,attempt:run.steps[n-1].attempt})
+
+test('one writer per observation and no automatic reopening on late results',jsOnly,async()=>{
+  const d=await routeDesk()
+  const before=await d.route()
+  const first=stageTicket(before)
+  assert.equal(await d.stage(stageTicket(before,2),'Open'),false)
+  assert.equal(await d.stage(first,'Skip'),false)
+  const results=await Promise.all([d.stage(first,'Open'),d.mount().stage(first,'Open')])
+  assert.deepEqual(results.sort(),[false,true])
+  const running=stageTicket(await d.route())
+  assert.equal(await d.stage(running,'Pause'),true)
+  assert.equal(await d.stage(running,'Complete'),false)
+  assert.equal(await d.stage(stageTicket(await d.route()),'Resume'),true)
+  assert.equal(await d.stage(stageTicket(await d.route()),'Complete'),true)
+  const done=stageTicket(await d.route())
+  assert.equal(await d.stage(done,'Reset'),true)
+  const next=await d.route()
+  assert.equal(next.steps[0].attempt,2)
+  assert.equal(await d.stage({...first,serial:next.serial},'Open'),false)
+  assert.equal(await d.stage({...first,serial:next.serial,attempt:2,id:'other'},'Open'),false)
+  assert.equal(next.steps[0].point.state,'Pending')
+  assert.equal((await d.inspect()).review.state,'FullRequested')
+})
+
+test('old task, stale artifact and lost grant are checked before the conditional write',jsOnly,async()=>{
+  for (const change of [s=>s.opening++,s=>s.grant++,s=>s.task.opening++,s=>s.task.id='different',
+    s=>s.task.fingerprint='different',s=>s.access='Denied',s=>s.detailsBlocked=true,s=>s.route='fast']) {
+    const d=await routeDesk()
+    const ticket=stageTicket(await d.route())
+    d.journal.before=()=>change(d.facts)
+    assert.equal(await d.stage(ticket,'Open'),false)
+    assert.equal(d.journal.rows.get('s').value.review.run.serial,1)
+  }
+})
+
+test('an unknown command outcome cannot be resolved by replay or a reused step number',jsOnly,async()=>{
+  const d=await routeDesk()
+  const ticket=stageTicket(await d.route())
+  d.journal.after=()=>{throw Error('lost notification')}
+  await assert.rejects(d.stage(ticket,'Open'),/lost notification/)
+  d.journal.after=null
+  assert.equal(await d.mount().stage(ticket,'Open'),false)
+  assert.equal((await d.route()).steps[0].point.state,'Running')
+  assert.equal((await d.route()).serial,2)
+  const raw=d.journal.rows.get('s').value.review.run
+  raw.steps[0].point=raw.steps[1].point
+  await assert.rejects(d.inspect(),TypeError)
+})
+
+test('a terminal checkpoint without a matching observation is not a completed stage',jsOnly,async()=>{
+  const d=await routeDesk()
+  const raw=d.journal.rows.get('s').value.review.run
+  raw.steps[0].point.state='Done'
+  await assert.rejects(d.inspect(),/Inconsistent route observation/)
+  assert.equal(raw.serial,1)
+  assert.equal(raw.steps[0].observation,'Pending')
+})

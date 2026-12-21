@@ -1,6 +1,17 @@
 // These are the caller's requirements, deliberately independent of the trees.
-export function taskPolicies(api,{permit,evidence,attempt,choice,question}) {
+export function taskPolicies(api,{permit,evidence,attempt,choice,question,route,watch}) {
   return Object.freeze({
+    route:api.table(route,'RoutePermit','RouteAction',{
+      Access:'Allowed Denied Unknown',
+      Target:'Same Changed Unproved',
+      Phase:'Pending Running Paused Done Skipped',
+      Intent:'Open Pause Resume Complete Skip Reset',
+      Kind:'Required Optional',
+      RouteAction:'Block Refresh Reject Open Pause Resume Complete Skip Reset'
+    }),
+    watch:api.session(watch,'StageWatch','Fresh',
+      {watch:'ticket',opened:'',paused:'',finished:'',skipped:''},
+      'Fresh Pending Running Paused','Done Skipped',[{name:'address',type:'str'}]),
     permit:api.table(permit,'TaskPermit','TaskAction',{
       Owner:'Current Replaced Closed',Access:'Allowed Denied Unknown',Target:'Same Changed Unproved',
       Flow:'Free Pending Unknown',Intent:'Save Start Leave Close',Basis:'Edited Conflict Ready Legacy Active Invalid',
