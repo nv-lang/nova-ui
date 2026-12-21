@@ -74,10 +74,14 @@ See the [two-editor test](tests/kanban-reactivity/editor.nv).
 ## Conditional components and keyed lists
 
 ```nova
+type Task { title ItemField }
+
+fn taskFields() -> Task => { title: itemField("title") }
+
 fn Board() -> View {
     mut board = component("board")
     ro editing = signal(board, false, name: "editing")
-    ro tasks = rows(board, "tasks")
+    ro tasks = collection(board, "tasks", taskFields())
     Tag("main", board) {
         Button("Toggle").onClick(js! {
             state.editing = !state.editing
@@ -86,13 +90,13 @@ fn Board() -> View {
         Button("Load").onClick(js! {
             state.tasks = [{key: "a", title: "First"}, {key: "b", title: "Second"}]
         })
-        ForEach(tasks) { Card() }
+        tasks.each { |task| Card(task) }
     }
 }
 
-fn Card() -> View {
+fn Card(task Task) -> View {
     Tag("article", component("card")) {
-        ItemText("title")
+        Text(task.title)
     }
 }
 ```
@@ -105,14 +109,18 @@ either the live component or an inert template. The browser clones markup
 without calling Nova again. Hidden and unmounted content is still shipped
 to the client. Keep access control on the server.
 
-Both Mount and ForEach require one component root per block. A row has
+Mount and keyed lists require one component root per block. A row has
 its own signals, refs and handlers. The list starts empty. Replace the
 whole array to update it. Rows are frozen copies of plain records with
 string, boolean or safe integer fields and a unique nonempty string
 `key`. Reordering reuses components by key. Removing a key disposes its
-instance. Read fields with `ItemText("title")` or `item.title` in the row's
-handler. Field names are checked at runtime. See the
-[complete example](tests/kanban-reactivity/list.nv).
+instance. Nova calls the block once to build a template. Its parameter
+contains field descriptors, so Nova checks `task.title` against `Task`.
+The browser reads the property named by `itemField("title")` on each
+record. A missing property renders as empty text. Handlers can read the
+current record as `item`. For dynamic field names use `rows(board, "tasks")`
+with `ForEach(tasks) { Card() }` and `ItemText("title")` inside the card.
+See the [complete example](tests/kanban-reactivity/list.nv).
 
 ## Component inputs and events
 

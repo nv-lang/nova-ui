@@ -94,7 +94,9 @@ def exercise(page, output):
 
 
 if __name__ == '__main__':
-    data = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else build('list')
+    data = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else build('list', [
+        ('Text(task.title)', 'Text(task.missing)', 'E7320'),
+    ])
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         for width in (1280, 390):
