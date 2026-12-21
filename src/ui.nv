@@ -7,29 +7,11 @@ module ui
 
 import std.collections.index_map.{IndexMap}
 
-/// Stable identity hint for a node; rendered as `data-key`. Keyed DOM
-/// reconciliation on the client is what reads it, this library only emits it.
-///
-/// Per-element attributes. A heap record with mutable fields: set them
-/// in the literal or through the fluent `mut @…` setters on Attributes. The
-/// record is shared by every View that holds it (reference semantics).
+/// One ordered map shared by all views using this set of attributes.
+/// The client uses data-key for stable identity during reconciliation.
 export type Attributes {
-    mut key Option[str],
-    mut id Option[str],
-    mut class Option[str],
-    mut title Option[str],
-    mut component Option[str],
-    mut reference Option[str],
-    mut action Option[str],
-    mut disabled bool,
-    mut attrs Option[IndexMap[str, str]],
+    values IndexMap[str, str]
 }
-
-/// Compatibility name for code written before Attributes.
-export type Modifiers alias Attributes
-
-/// Compatibility constructor. New code should use attrs().
-export fn modifiers() -> Attributes => attrs()
 
 /// Text, accessible name and hint of a multi-line field. `View.TextArea`
 /// carries them, so `render` sees everything the tag needs.
@@ -59,15 +41,7 @@ export type View enum
     | Search(Attributes, FieldProps)
 
 export fn attrs() -> Attributes => {
-    key: None,
-    id: None,
-    class: None,
-    title: None,
-    component: None,
-    reference: None,
-    action: None,
-    disabled: false,
-    attrs: None,
+    values: IndexMap[str, str].new()
 }
 
 /// Use trusted lowercase HTML names. Invalid names and void elements with
@@ -110,12 +84,7 @@ export fn search(m Attributes, value str, label str, placeholder str) -> View =>
 /// Use lowercase HTML names. Invalid or reserved names are ignored.
 export fn Attributes mut @attr(name str, value str) -> @ {
     if valid_attr(name) {
-        mut attrs = match @attrs {
-            Some(existing) => existing
-            None => IndexMap[str, str].new()
-        }
-        ro _ = attrs.insert(name, value)
-        @attrs = Some(attrs)
+        ro _ = @values.insert(name, value)
     }
 }
 
@@ -141,35 +110,39 @@ fn valid_attr(name str) -> bool {
 }
 
 export fn Attributes mut @key(k str) -> @ {
-    @key = Some(k)
+    ro _ = @values.insert("data-key", k)
 }
 
 export fn Attributes mut @id(v str) -> @ {
-    @id = Some(v)
+    ro _ = @values.insert("id", v)
 }
 
 export fn Attributes mut @class(v str) -> @ {
-    @class = Some(v)
+    ro _ = @values.insert("class", v)
 }
 
 export fn Attributes mut @title(v str) -> @ {
-    @title = Some(v)
+    ro _ = @values.insert("title", v)
 }
 
 export fn Attributes mut @component(v str) -> @ {
-    @component = Some(v)
+    ro _ = @values.insert("data-nova", v)
 }
 
 export fn Attributes mut @reference(v str) -> @ {
-    @reference = Some(v)
+    ro _ = @values.insert("data-ref", v)
 }
 
 export fn Attributes mut @action(v str) -> @ {
-    @action = Some(v)
+    ro _ = @values.insert("data-action", v)
 }
 
 export fn Attributes mut @disabled(v bool) -> @ {
-    @disabled = v
+    if v {
+        ro _ = @values.insert("disabled", "")
+    } else {
+        ro _ = @values.remove("disabled")
+    }
 }
 
 /// Children of a container; empty for every leaf.
@@ -362,60 +335,43 @@ fn StringBuilder mut @render_open(tag str, base_class str, m Attributes) -> () {
 fn StringBuilder mut @render_start(tag str, base_class str, m Attributes) -> () {
     @append("<")
     @append(tag)
-    if base_class != "" || m.class.is_some() {
+    ro extra_class = m.values.get("class")
+    if base_class != "" || extra_class.is_some() {
         @append(" class=\"")
         @append(base_class)
-        if Some(c) = m.class {
+        if Some(c) = extra_class {
             if base_class != "" { @append(" ") }
             @append(escape_html(c))
         }
         @append("\"")
     }
-    if Some(k) = m.key {
-        @append(" data-key=\"")
-        @append(escape_html(k))
-        @append("\"")
+    if m.values.is_empty() { return }
+    // Keep the public HTML order independent of setter order.
+    @render_named(m, "data-key")
+    @render_named(m, "id")
+    @render_named(m, "title")
+    @render_named(m, "data-nova")
+    @render_named(m, "data-ref")
+    @render_named(m, "data-action")
+    if m.values.contains("disabled") { @append(" disabled") }
+    ro managed_input = tag == "input" && base_class != ""
+    for (name, value) in m.values.iter() {
+        if !valid_attr(name) { continue }
+        if managed_input && (name == "type" || name == "value" || name == "autocomplete" || name == "spellcheck") { continue }
+        if tag == "textarea" && name == "rows" { continue }
+        if (managed_input || tag == "textarea") && (name == "aria-label" || name == "placeholder") { continue }
+        @render_attr(name, value)
     }
-    if Some(i) = m.id {
-        @append(" id=\"")
-        @append(escape_html(i))
-        @append("\"")
-    }
-    if Some(t) = m.title {
-        @append(" title=\"")
-        @append(escape_html(t))
-        @append("\"")
-    }
-    if Some(v) = m.component {
-        @append(" data-nova=\"")
-        @append(escape_html(v))
-        @append("\"")
-    }
-    if Some(v) = m.reference {
-        @append(" data-ref=\"")
-        @append(escape_html(v))
-        @append("\"")
-    }
-    if Some(v) = m.action {
-        @append(" data-action=\"")
-        @append(escape_html(v))
-        @append("\"")
-    }
-    if m.disabled {
-        @append(" disabled")
-    }
-    if Some(attrs) = m.attrs {
-        ro managed_input = tag == "input" && base_class != ""
-        for (name, value) in attrs.iter() {
-            if !valid_attr(name) { continue }
-            if managed_input && (name == "type" || name == "value" || name == "autocomplete" || name == "spellcheck") { continue }
-            if tag == "textarea" && name == "rows" { continue }
-            if (managed_input || tag == "textarea") && (name == "aria-label" || name == "placeholder") { continue }
-            @append(" ")
-            @append(name)
-            @append("=\"")
-            @append(escape_html(value))
-            @append("\"")
-        }
-    }
+}
+
+fn StringBuilder mut @render_named(m Attributes, name str) -> () {
+    if Some(value) = m.values.get(name) { @render_attr(name, value) }
+}
+
+fn StringBuilder mut @render_attr(name str, value str) -> () {
+    @append(" ")
+    @append(name)
+    @append("=\"")
+    @append(escape_html(value))
+    @append("\"")
 }

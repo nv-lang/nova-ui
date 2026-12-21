@@ -1,9 +1,25 @@
 module ui
 
-test "legacy modifiers and attrs share the same Attributes record" {
-    mut old Modifiers = modifiers().id("before")
-    ro current Attributes = old
-    old.id("after")
+test "all attribute setters use one ordered map and disabled false removes the key" {
+    mut m = attrs().attr("data-x", "1").disabled(true).class("main").id("a").key("k")
+    m.title("hint").component("Card").reference("button").action("go")
+    ro b = button(m, "Go")
+    assert(m.values.len() == 9)
+    assert(m.values.contains("disabled"))
+    assert(m.values.contains("data-nova"))
+    assert(m.values.contains("data-ref"))
+    assert(m.values.contains("data-action"))
+    m.disabled(false).disabled(false).id("b").attr("data-x", "2")
+    assert(!m.values.contains("disabled"))
+    assert(m.values.len() == 8)
+    assert(render(b) == "<button class=\"ui-button main\" data-key=\"k\" id=\"b\" title=\"hint\" data-nova=\"Card\" data-ref=\"button\" data-action=\"go\" data-x=\"2\">Go</button>")
+    assert(attrs().values.is_empty())
+}
+
+test "views share the original Attributes record" {
+    mut original Attributes = attrs().id("before")
+    ro current Attributes = original
+    original.id("after")
     assert(render(text(current, "ok")) == render(text(attrs().id("after"), "ok")))
 }
 
@@ -104,8 +120,8 @@ test "button renders with a key and an escaped label" {
 test "attributes mutate through a mut binding: fluent setter and field" {
     mut m = attrs().key("k")
     ro _ = m.class("c")
-    m.disabled = true
-    m.title = Some("t")
+    m.disabled(true)
+    m.title("t")
     ro html = render(button(m, "ok"))
     assert(html == "<button class=\"ui-button c\" data-key=\"k\" title=\"t\" disabled>ok</button>")
 }
@@ -158,8 +174,8 @@ test "textarea keeps multi-line Unicode text" {
 
 test "textarea carries its own attributes once" {
     mut m = attrs().class("wide").id("c1").key("k").reference("input").action("submit").component("Composer")
-    m.disabled = true
-    m.title = Some("t")
+    m.disabled(true)
+    m.title("t")
     ro html = render(textarea(m, "", "l", ""))
     assert(html == "<textarea class=\"ui-textarea wide\" data-key=\"k\" id=\"c1\" title=\"t\" data-nova=\"Composer\" data-ref=\"input\" data-action=\"submit\" disabled aria-label=\"l\" rows=\"1\"></textarea>")
 }
@@ -218,8 +234,8 @@ test "field and search drop line feeds and carriage returns from the value" {
 
 test "field and search carry their own attributes once, before the fixed attributes" {
     mut m = attrs().class("mono").id("picker-path").key("k").reference("path").action("open").component("Picker")
-    m.disabled = true
-    m.title = Some("t")
+    m.disabled(true)
+    m.title("t")
     ro html = render(field(m, "", "Path", ""))
     assert(html == "<input class=\"ui-field mono\" data-key=\"k\" id=\"picker-path\" title=\"t\" data-nova=\"Picker\" data-ref=\"path\" data-action=\"open\" disabled type=\"text\" value=\"\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Path\">")
     ro shtml = render(search(attrs().class("picker-search").reference("filter"), "", "Filter", ""))

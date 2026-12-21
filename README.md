@@ -24,11 +24,12 @@ ro m = attrs().id("save").attr("aria-label", "Save changes").attr("data-kind", "
 ro html = render(button(m, "Save"))
 ```
 
-`attr(name, value)` stores strings in an insertion-ordered `IndexMap`.
-Replacing a value keeps its position. Rendering escapes values and emits
-extra attributes after the built-in attributes. Use `attrs()` to create
-an `Attributes` record. `Modifiers` and `modifiers()` remain available for
-compatibility. Existing record literals need the new field `attrs: None`.
+Use `attrs()` to create an `Attributes` record. Its only field,
+`values IndexMap[str, str]`, stores both built-in and extra attributes.
+Use setters such as `.title("Hint")` and `.disabled(true)` instead of
+assigning fields. Replacing a value keeps its position. Rendering escapes
+values and emits built-in attributes in a fixed order followed by extra
+attributes in insertion order.
 
 Use trusted attribute names matching `[a-z][a-z0-9_-]*`. The renderer skips
 invalid names, names beginning with `on`, and the managed names `class`,
