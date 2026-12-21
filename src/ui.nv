@@ -171,29 +171,47 @@ export fn View @children() -> []View => match @ {
 
 // --- rendering -------------------------------------------------------------
 
+// All five delimiters are ASCII, so both sides of a match are UTF-8 boundaries.
+fn next_html_escape(bytes []u8, start int) -> int {
+    mut i = start
+    while i < bytes.len() {
+        ro b = bytes[i]
+        if b == ('&' as u8) || b == ('<' as u8) || b == ('>' as u8) || b == ('"' as u8) || b == ('\'' as u8) {
+            return i
+        }
+        i += 1
+    }
+    i
+}
+
 /// Escapes a str for any HTML text or quoted-attribute position:
 /// `& < > " '` become character references. Anything else passes through.
 /// Returns the original string without allocating if no character needs escaping.
 export fn escape_html(s str) -> str {
-    if !s.contains("&") && !s.contains("<") && !s.contains(">") && !s.contains("\"") && !s.contains("'") {
-        return s
-    }
-    consume out = StringBuilder.new(cap: s.byte_len() + 8)
-    for c in s {
-        if c == '&' {
+    ro end = s.byte_len()
+    ro bytes = s.bytes()
+    mut i = next_html_escape(bytes, 0)
+    if i == end { return s }
+    consume out = StringBuilder.new(cap: end + 8)
+    mut start = 0
+    while i < end {
+        if start < i { out.append(s[start..i]) }
+        ro b = bytes[i]
+        if b == ('&' as u8) {
             out.append("&amp;")
-        } else if c == '<' {
+        } else if b == ('<' as u8) {
             out.append("&lt;")
-        } else if c == '>' {
+        } else if b == ('>' as u8) {
             out.append("&gt;")
-        } else if c == '"' {
+        } else if b == ('"' as u8) {
             out.append("&quot;")
-        } else if c == '\'' {
-            out.append("&#39;")
         } else {
-            out.append(c)
+            out.append("&#39;")
         }
+        start = i + 1
+        i = next_html_escape(bytes, start)
     }
+    if start < end { out.append(s[start..end]) }
     out
 }
 

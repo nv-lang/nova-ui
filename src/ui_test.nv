@@ -30,6 +30,11 @@ test "escape_html returns the original storage without allocating for plain text
     }
 }
 
+test "escape_html copies complete UTF-8 runs around adjacent and separated escapes" {
+    assert(escape_html("🌍<&Привет\"世界'>конец") == "🌍&lt;&amp;Привет&quot;世界&#39;&gt;конец")
+    assert(escape_html("&🙂&") == "&amp;🙂&amp;")
+}
+
 test "escape_html covers the five HTML-special characters" {
     assert(escape_html("x&") == "x&amp;")
     assert(escape_html("x<") == "x&lt;")
