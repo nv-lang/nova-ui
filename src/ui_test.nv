@@ -147,6 +147,19 @@ test "component inputs stay out of code and event attributes belong to the rende
     assert(page.client.contains("update()") && page.client.contains("commit()"))
 }
 
+test "Mount ships an active component or an inert template and ForEach ships one template" {
+    mut scope = component("board")
+    ro active = signal(scope, true, name: "active")
+    ro inactive = signal(scope, false, name: "inactive")
+    ro tasks = rows(scope, "tasks")
+    ro open = Mount(active) { tag("section", component("editor"), []) }
+    ro closed = Mount(inactive) { tag("section", component("editor"), []) }
+    ro list = ForEach(tasks) { tag("article", component("card"), [ItemText("title")]) }
+    assert(render(open) == "<div data-mount=\"active\"><section data-nova=\"editor\"></section></div>")
+    assert(render(closed) == "<div data-mount=\"inactive\"><template><section data-nova=\"editor\"></section></template></div>")
+    assert(render(list) == "<div data-each=\"tasks\"><template><article data-nova=\"card\"><span data-item-text=\"title\"></span></article></template></div>")
+}
+
 test "typed signals supply initial HTML before the client runs" {
     mut scope = attrs().component("editor")
     ro busy = signal(scope, true)

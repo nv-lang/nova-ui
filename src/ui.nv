@@ -74,6 +74,7 @@ export fn Attributes mut @state(name str, initial int) -> @ {
 export type TextSignal priv { key str, initial str }
 export type BoolSignal priv { key str, initial bool }
 export type IntSignal priv { key str, initial int }
+export type RowsSignal priv { key str }
 
 fn Attributes mut @declare_signal(name str, encoded str) -> str {
     assert(@values.contains("data-nova"))
@@ -99,6 +100,28 @@ export fn signal(mut scope Attributes, initial bool, name str = "") -> BoolSigna
 export fn signal(mut scope Attributes, initial int, name str = "") -> IntSignal =>
     { key: scope.declare_signal(name, initial.to_str()), initial }
 
+/// An initially empty list of records with nonempty, unique string keys.
+export fn rows(mut scope Attributes, name str) -> RowsSignal =>
+    { key: scope.declare_signal(name, "rows:") }
+
+/// Render the initial child on the server, or keep an inert blueprint.
+export fn Mount(flag BoolSignal, content fn() -> View) -> View {
+    ro child = content()
+    ro region = attrs().attr("data-mount", flag.key)
+    if flag.initial {
+        tag("div", region, [child])
+    } else {
+        tag("div", region, [tag("template", attrs(), [child])])
+    }
+}
+
+/// The template supplies one component per key.
+export fn ForEach(items RowsSignal, content fn() -> View) -> View =>
+    tag("div", attrs().attr("data-each", items.key), [tag("template", attrs(), [content()])])
+
+export fn ItemText(name str) -> View =>
+    tag("span", attrs().attr("data-item-text", name), [])
+
 export fn Text(source TextSignal) -> View => Text(source.initial).bindText(source.key)
 export fn Text(source IntSignal) -> View => Text(source.initial.to_str()).bindText(source.key)
 export fn Field() -> View => field(attrs())
@@ -108,21 +131,25 @@ fn View @binding(kind str, key str, initial str) -> View {
     match @parts[0] {
         Characters(_) => { assert(false); View.new() }
         Element(name, base, m, cs, body, control, events) => {
-            mut copy = attrs()
-            for (k, v) in m.values.iter() { ro _ = copy.values.insert(k, v) }
-            ro binding = "data-bind-".concat(kind)
-            ro _ = copy.attr(binding, key)
-            if kind == "value" {
-                assert(control == "text" || control == "search")
-                ro _ = copy.attr("value", initial)
-            } else if kind == "disabled" {
-                ro _ = copy.disabled(initial == "1")
-            } else if initial == "0" {
-                ro _ = copy.attr("hidden", "")
+            if kind == "visible" && m.values.contains("data-nova") {
+                tag("div", attrs(), [@]).binding(kind, key, initial)
             } else {
-                ro _ = copy.values.remove("hidden")
+                mut copy = attrs()
+                for (k, v) in m.values.iter() { ro _ = copy.values.insert(k, v) }
+                ro binding = "data-bind-".concat(kind)
+                ro _ = copy.attr(binding, key)
+                if kind == "value" {
+                    assert(control == "text" || control == "search")
+                    ro _ = copy.attr("value", initial)
+                } else if kind == "disabled" {
+                    ro _ = copy.disabled(initial == "1")
+                } else if initial == "0" {
+                    ro _ = copy.attr("hidden", "")
+                } else {
+                    ro _ = copy.values.remove("hidden")
+                }
+                one(Element(name, base, copy, cs, body, control, events))
             }
-            one(Element(name, base, copy, cs, body, control, events))
         }
     }
 }
@@ -402,7 +429,7 @@ export fn renderInteractive(v View) -> Interactive {
     consume js = StringBuilder.new(cap: 128)
     js.append("export default [\n")
     for script in handlers {
-        js.append("({state,data,el,event,root,refs}) => {\n")
+        js.append("({state,data,item,el,event,root,refs}) => {\n")
         js.append(script)
         js.append("\n},\n")
     }

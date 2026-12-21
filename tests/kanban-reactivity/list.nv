@@ -1,0 +1,51 @@
+module kanban_min
+
+import ui.{View, Tag, Text, Button, Field, Visible, Mount, ForEach, ItemText, component, signal, rows, renderInteractive}
+
+fn Editor() -> View {
+    mut editor = component("editor")
+    ro draft = signal(editor, "")
+    Tag("section", editor) {
+        Field(draft)
+        Text(draft)
+    }
+}
+
+fn Card() -> View {
+    mut card = component("card")
+    ro draft = signal(card, "")
+    Tag("article", card) {
+        ItemText("title")
+        Field(draft)
+        Text(draft)
+        Button("Select").onClick(js! {
+            root.dataset.selected = item.key
+        })
+    }
+}
+
+fn App() -> View {
+    mut board = component("board")
+    ro editing = signal(board, true, name: "editing")
+    ro extra = signal(board, false, name: "extra")
+    ro tasks = rows(board, "tasks")
+    Tag("main", board) {
+        Button("Toggle").onClick(js! {
+            state.editing = !state.editing
+            state.extra = !state.extra
+        })
+        Visible(editing) { Editor() }
+        Mount(editing) { Editor() }
+        Mount(extra) { Editor() }
+        Button("Load").onClick(js! {
+            state.tasks = [{key: "a", title: "First"}, {key: "b", title: "Second"}]
+        })
+        ForEach(tasks) { Card() }
+    }
+}
+
+fn main() Io -> () {
+    ro page = renderInteractive(App())
+    println(page.html)
+    println(page.client)
+}

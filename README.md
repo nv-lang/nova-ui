@@ -71,6 +71,49 @@ directions through bindField. `Button` accepts a boolean disabled signal.
 Signal values travel in HTML attributes and are visible to the browser.
 See the [two-editor test](tests/kanban-reactivity/editor.nv).
 
+## Conditional components and keyed lists
+
+```nova
+fn Board() -> View {
+    mut board = component("board")
+    ro editing = signal(board, false, name: "editing")
+    ro tasks = rows(board, "tasks")
+    Tag("main", board) {
+        Button("Toggle").onClick(js! {
+            state.editing = !state.editing
+        })
+        Mount(editing) { Editor() }
+        Button("Load").onClick(js! {
+            state.tasks = [{key: "a", title: "First"}, {key: "b", title: "Second"}]
+        })
+        ForEach(tasks) { Card() }
+    }
+}
+
+fn Card() -> View {
+    Tag("article", component("card")) {
+        ItemText("title")
+    }
+}
+```
+
+Use ordinary Nova `if` and `for` for server-side control flow. Use
+`Visible(flag) { Editor() }` to hide an element while retaining its state.
+`Mount(flag) { Editor() }` removes the component and its subscriptions on
+false and creates a fresh instance on true. Its initial HTML contains
+either the live component or an inert template. The browser clones markup
+without calling Nova again. Hidden and unmounted content is still shipped
+to the client. Keep access control on the server.
+
+Both Mount and ForEach require one component root per block. A row has
+its own signals, refs and handlers. The list starts empty. Replace the
+whole array to update it. Rows are frozen copies of plain records with
+string, boolean or safe integer fields and a unique nonempty string
+`key`. Reordering reuses components by key. Removing a key disposes its
+instance. Read fields with `ItemText("title")` or `item.title` in the row's
+handler. Field names are checked at runtime. See the
+[complete example](tests/kanban-reactivity/list.nv).
+
 ## Component inputs and events
 
 ```nova

@@ -1,7 +1,30 @@
 import {bind} from './browser.js'
 import {bindField} from './field.js'
+import {keyedList} from './keyed-list.js'
 
 const instances = new WeakMap()
+const items = new WeakMap()
+const templates = new WeakMap()
+const regions = '[data-mount],[data-each]'
+
+function records(rows) {
+  if (!Array.isArray(rows)) throw new TypeError('Expected a list of records')
+  const keys = new Set()
+  return Object.freeze(Array.from(rows, row => {
+    if (!row || Object.getPrototypeOf(row) !== Object.prototype)
+      throw new TypeError('Expected a plain record')
+    const copy = {...row}
+    if (typeof copy.key !== 'string' || !copy.key || keys.has(copy.key))
+      throw new TypeError('Expected unique nonempty string keys')
+    keys.add(copy.key)
+    for (const value of Object.values(copy)) {
+      if (typeof value === 'number') integer(value)
+      else if (typeof value !== 'string' && typeof value !== 'boolean')
+        throw new TypeError('Expected primitive item values')
+    }
+    return Object.freeze(copy)
+  }))
+}
 
 function integer(value) {
   if (!Number.isSafeInteger(value)) throw new RangeError('Expected a safe integer signal')
@@ -9,6 +32,7 @@ function integer(value) {
 }
 
 function decode(value) {
+  if (value === 'rows:') return Object.freeze([])
   if (value.startsWith('s:')) return value.slice(2)
   if (value === 'b:0' || value === 'b:1') return value === 'b:1'
   if (/^-?\d+$/.test(value)) return integer(Number(value))
@@ -40,14 +64,16 @@ function initialize(inst, signal) {
       get: () => cell.value,
       set: next => {
         if (typeof next !== typeof initial) throw new TypeError('Wrong signal type: ' + key)
-        cell.value = typeof next === 'number' ? integer(next) : next
+        cell.value = Array.isArray(initial) ? records(next) : typeof next === 'number' ? integer(next) : next
       }
     })
   }
-  const entry = {state: Object.seal(state), cleanup: []}
+  const entry = {state: Object.seal(state), cleanup: [], regions: new Map()}
   instances.set(inst, entry)
   inst.onCleanup(() => {
     for (const dispose of entry.cleanup.splice(0)) dispose()
+    for (const region of entry.regions.values()) region.destroy()
+    entry.regions.clear()
     instances.delete(inst)
   })
   return entry
@@ -76,6 +102,7 @@ function connect(inst, entry, factory, data, batch) {
     for (const [key, value] of changes) {
       if (!Object.hasOwn(entry.state, key) || typeof entry.state[key] !== typeof value)
         throw new TypeError('Invalid controller signal: ' + key)
+      if (Array.isArray(entry.state[key])) records(value)
       if (typeof value === 'number') integer(value)
     }
     batch(() => {
@@ -100,7 +127,7 @@ function events(root, inst, node, handlers, entry, defaults) {
       if (!current() || event.target?.closest?.('[data-nova]') !== inst.el) return
       if (type !== 'click' && node.getAttribute('data-on-' + type) !== index) return
       if (type === 'keydown' && (event.isComposing || event.keyCode === 229)) return
-      handle({state, data, el: node, event, root: inst.el, refs: inst.refs})
+      handle({state, data, item: items.get(inst.el), el: node, event, root: inst.el, refs: inst.refs})
     }
   }
   function listen(type, fn) {
@@ -119,7 +146,7 @@ function events(root, inst, node, handlers, entry, defaults) {
       throw new TypeError('Unknown component action: ' + action)
     cleanup.push(inst.subscribe(action, ({el, event}) => {
       if (el !== node || !current() || node.disabled || node.dataset.action !== action) return
-      const result = actions[action]({el, event, data})
+      const result = actions[action]({el, event, data, item: items.get(inst.el)})
       if (result?.then) throw new TypeError('Expected a synchronous component action')
       if (current()) publish()
     }))
@@ -146,18 +173,112 @@ function events(root, inst, node, handlers, entry, defaults) {
   } else if (input) listen('input', input)
 }
 
+function blueprint(node) {
+  if (templates.has(node)) return templates.get(node)
+  const template = node.firstElementChild
+  const inert = template?.tagName === 'TEMPLATE'
+  const child = inert ? template.content.firstElementChild : template
+  if (node.childElementCount !== 1 || !child?.dataset.nova ||
+      (inert && template.content.childElementCount !== 1))
+    throw new TypeError('Expected one component root in a reactive region')
+  const original = child.cloneNode(true)
+  if (inert) template.remove()
+  templates.set(node, original)
+  return original
+}
+
+function region(node, state, signals, bindChildren) {
+  if (typeof signals.untracked !== 'function') throw new TypeError('Regions require untracked')
+  const original = blueprint(node)
+  let live = new Map()
+  const update = () => {
+    live = bindChildren(true)
+    return live
+  }
+  const refresh = next => {
+    bindChildren = next
+    live = bindChildren(false)
+  }
+  const key = node.dataset.mount
+  if (key !== undefined) {
+    if (typeof state[key] !== 'boolean') throw new TypeError('Expected a boolean mount signal')
+    const stop = signals.effect(() => {
+      const show = state[key]
+      signals.untracked(() => {
+        if (show && !node.firstElementChild) node.append(original.cloneNode(true))
+        if (!show) node.replaceChildren()
+        update()
+      })
+    })
+    return {refresh, destroy() {
+      stop()
+      for (const inst of live.values()) inst.destroy()
+      node.replaceChildren()
+    }}
+  }
+  const name = node.dataset.each
+  if (!Array.isArray(state[name])) throw new TypeError('Expected a rows signal')
+  const list = keyedList(node, {
+    key: row => row.key,
+    create: () => original.cloneNode(true),
+    bindRoot: update,
+    patch({el}, row) {
+      items.set(el, row)
+      for (const text of el.querySelectorAll('[data-item-text]')) {
+        if (text.closest('[data-nova]') !== el) continue
+        const field = text.dataset.itemText
+        const value = Object.hasOwn(row, field) ? String(row[field]) : ''
+        if (text.textContent !== value) text.textContent = value
+      }
+    }
+  })
+  const stop = signals.effect(() => {
+    const rows = state[name]
+    signals.untracked(() => list.update(list.revision + 1, rows))
+  })
+  return {refresh, destroy() {
+    stop()
+    list.destroy()
+    for (const inst of live.values()) inst.destroy()
+    node.replaceChildren()
+  }}
+}
+
 // Use a dedicated root for one renderInteractive result and its matching module.
-export function bindReactive(root, handlers, {signal, effect, batch}, controllers = {}) {
+export function bindReactive(root, handlers, signals, controllers = {}) {
+  return bindScope(root, handlers, signals, controllers, false)
+}
+
+function bindScope(root, handlers, signals, controllers, incremental) {
+  const {signal, effect, batch} = signals
   if (!Array.isArray(handlers) || typeof signal !== 'function' || typeof effect !== 'function')
     throw new TypeError('Expected handlers and a Signals implementation')
-  const live = bind(root, () => {})
+  const live = bind(root, () => {}, el => {
+    const owner = el.parentElement?.closest(regions)
+    return !owner || owner === root || !root.contains(owner)
+  })
   for (const inst of live.values()) {
+    if (incremental && instances.has(inst)) continue
     const entry = instances.get(inst) ?? initialize(inst, signal)
     const {state, cleanup} = entry
     for (const dispose of cleanup.splice(0)) dispose()
     try {
       const defaults = inputs(inst.el)
       connect(inst, entry, Object.hasOwn(controllers, inst.name) ? controllers[inst.name] : null, defaults, batch)
+      const active = new Set([...inst.el.querySelectorAll(regions)].filter(node =>
+        node.closest('[data-nova]') === inst.el))
+      for (const [node, child] of entry.regions) {
+        if (!active.has(node)) {
+          child.destroy()
+          entry.regions.delete(node)
+        }
+      }
+      for (const node of active) {
+        const existing = entry.regions.get(node)
+        const children = partial => bindScope(node, handlers, signals, controllers, partial)
+        if (existing) existing.refresh(children)
+        else entry.regions.set(node, region(node, state, signals, children))
+      }
       for (const node of [inst.el, ...inst.el.querySelectorAll(selector)]) {
         if (node.closest('[data-nova]') !== inst.el) continue
         events(root, inst, node, handlers, entry, defaults)

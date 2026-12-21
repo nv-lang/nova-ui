@@ -1,7 +1,7 @@
 import {bind} from './browser.js'
 
 // The root owns its direct children. Adopt SSR nodes before mounting any handlers.
-export function keyedList(root, {key, create, mount, patch}) {
+export function keyedList(root, {key, create, mount, patch, bindRoot = bind}) {
   let revision = -1
   let previous = new Map()
   let instances = new Map()
@@ -47,7 +47,7 @@ export function keyedList(root, {key, create, mount, patch}) {
       }
       cursor = node.nextElementSibling
     }
-    instances = bind(root, mount)
+    instances = bindRoot(root, mount)
     for (const [id, {row,node}] of next) patch(instances.get(node), row, previous.get(id)?.row)
     previous = next
     revision = nextRevision

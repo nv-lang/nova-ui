@@ -36,7 +36,8 @@ def build(example='counter', negatives=()):
 
 def mount(page, output, modules=None, import_map=''):
     markup, module = output.decode().split('\n', 1)
-    files = {name: (UI / 'client' / name).read_text('utf8') for name in ['reactive.js', 'browser.js', 'field.js']}
+    files = {name: (UI / 'client' / name).read_text('utf8') for name in
+             ['reactive.js', 'browser.js', 'field.js', 'keyed-list.js']}
     files['signals.js'] = (HERE / 'node_modules/@preact/signals-core/dist/signals-core.mjs').read_text('utf8')
     files['actions.js'] = module
     files['boot.js'] = """

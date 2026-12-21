@@ -15,7 +15,7 @@ const roots = new WeakMap(); // root -> Map(element -> instance)
 
 // run is the mount callback, not the Alula decision function.
 // The callback can close over load(tree) and call it with start(phase, event).
-export function bind(root, run) {
+export function bind(root, run, include = null) {
   if (typeof run !== 'function') throw new TypeError('bind(root, run): run must be a function');
   let registry = roots.get(root);
   if (!registry) {
@@ -25,7 +25,8 @@ export function bind(root, run) {
 
   // Preflight the entire mount before running any component or changing an
   // existing one. A conflict in the last row must not partially rebind the first.
-  const components = Array.from(root.querySelectorAll('[data-nova]'));
+  const nodes = Array.from(root.querySelectorAll('[data-nova]'));
+  const components = include ? nodes.filter(include) : nodes;
   for (const el of components) collectRefs(el);
 
   const live = new Map();
