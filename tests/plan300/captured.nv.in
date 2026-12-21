@@ -1,5 +1,5 @@
 module kanban_min
-import ui.{View, modifiers, row, column, text, button, render}
+import ui.{View, attrs, row, column, text, button, render}
 
 fn titles() -> []str => [
     "Согласовать макеты доски",
@@ -22,18 +22,18 @@ fn Children mut @push(node View) -> @ {
 }
 
 fn Board(content fn() -> Children) -> View =>
-    row(modifiers().component("board").key("main"), content().nodes)
+    row(attrs().component("board").key("main"), content().nodes)
 
 fn Lane(phase str, content fn() -> Children) -> View =>
-    column(modifiers().key(phase).reference(phase), content().nodes)
+    column(attrs().key(phase).reference(phase), content().nodes)
 
 fn TaskLane(phase str, heading str, items []str) -> View {
     ro names = titles()
     Lane(phase) {
-        text(modifiers().class("heading"), heading)
+        text(attrs().class("heading"), heading)
         for i in 0..items.len() {
             if items[i] == phase {
-                button(modifiers().key(i.to_str()).action("open"), names[i])
+                button(attrs().key(i.to_str()).action("open"), names[i])
             }
         }
     }

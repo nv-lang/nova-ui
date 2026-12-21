@@ -10,10 +10,10 @@ import std.collections.index_map.{IndexMap}
 /// Stable identity hint for a node; rendered as `data-key`. Keyed DOM
 /// reconciliation on the client is what reads it, this library only emits it.
 ///
-/// Per-element modifiers. A heap record with mutable fields: set them
-/// in the literal or through the fluent `mut @…` setters on Modifiers. A
-/// Modifiers is shared by every View that holds it (reference semantics).
-export type Modifiers {
+/// Per-element attributes. A heap record with mutable fields: set them
+/// in the literal or through the fluent `mut @…` setters on Attributes. The
+/// record is shared by every View that holds it (reference semantics).
+export type Attributes {
     mut key Option[str],
     mut id Option[str],
     mut class Option[str],
@@ -24,6 +24,12 @@ export type Modifiers {
     mut disabled bool,
     mut attrs Option[IndexMap[str, str]],
 }
+
+/// Compatibility name for code written before Attributes.
+export type Modifiers alias Attributes
+
+/// Compatibility constructor. New code should use attrs().
+export fn modifiers() -> Attributes => attrs()
 
 /// Text, accessible name and hint of a multi-line field. `View.TextArea`
 /// carries them, so `render` sees everything the tag needs.
@@ -43,16 +49,16 @@ export type FieldProps {
 
 /// One node of the HTML tree. Tag renders a named element without a base class.
 export type View enum
-    | Tag(str, Modifiers, []View)
-    | Row(Modifiers, []View)
-    | Column(Modifiers, []View)
-    | Text(Modifiers, str)
-    | Button(Modifiers, str)
-    | TextArea(Modifiers, TextAreaProps)
-    | Field(Modifiers, FieldProps)
-    | Search(Modifiers, FieldProps)
+    | Tag(str, Attributes, []View)
+    | Row(Attributes, []View)
+    | Column(Attributes, []View)
+    | Text(Attributes, str)
+    | Button(Attributes, str)
+    | TextArea(Attributes, TextAreaProps)
+    | Field(Attributes, FieldProps)
+    | Search(Attributes, FieldProps)
 
-export fn modifiers() -> Modifiers => {
+export fn attrs() -> Attributes => {
     key: None,
     id: None,
     class: None,
@@ -66,17 +72,17 @@ export fn modifiers() -> Modifiers => {
 
 /// Use trusted lowercase HTML names. Invalid names and void elements with
 /// children render as div so that their children remain visible.
-export fn tag(name str, m Modifiers, children []View) -> View => Tag(name, m, children)
-export fn row(m Modifiers, children []View) -> View => Row(m, children)
-export fn column(m Modifiers, children []View) -> View => Column(m, children)
-export fn text(m Modifiers, s str) -> View => Text(m, s)
-export fn button(m Modifiers, label str) -> View => Button(m, label)
+export fn tag(name str, m Attributes, children []View) -> View => Tag(name, m, children)
+export fn row(m Attributes, children []View) -> View => Row(m, children)
+export fn column(m Attributes, children []View) -> View => Column(m, children)
+export fn text(m Attributes, s str) -> View => Text(m, s)
+export fn button(m Attributes, label str) -> View => Button(m, label)
 
 /// `value` is the current text of the field, `label` its accessible name
 /// (`aria-label`) and `placeholder` the hint. An empty label or placeholder
 /// is omitted from the markup. The function is a plain constructor: pass the
 /// state of the field on every render.
-export fn textarea(m Modifiers, value str, label str, placeholder str) -> View =>
+export fn textarea(m Attributes, value str, label str, placeholder str) -> View =>
     TextArea(m, TextAreaProps { value, label, placeholder })
 
 /// `value` is the current text of the field, `label` its accessible name
@@ -86,23 +92,23 @@ export fn textarea(m Modifiers, value str, label str, placeholder str) -> View =
 /// browser drops them from a single-line input, so the markup and the DOM
 /// value agree. The function is a plain constructor: pass the state of the
 /// field on every render.
-export fn field(m Modifiers, value str, label str, placeholder str) -> View =>
+export fn field(m Attributes, value str, label str, placeholder str) -> View =>
     Field(m, FieldProps { value, label, placeholder })
 
 /// Same as `field`, rendered as `<input type="search">`. No
 /// `spellcheck` attribute is emitted: the decision is left to the browser.
-export fn search(m Modifiers, value str, label str, placeholder str) -> View =>
+export fn search(m Attributes, value str, label str, placeholder str) -> View =>
     Search(m, FieldProps { value, label, placeholder })
 
-// --- mutable modifiers (fluent: return the receiver) ----------------------
+// --- mutable attributes (fluent: return the receiver) ----------------------
 //
-// The setters live on Modifiers, so both a chain on a fresh value
-// (`modifiers().key("a")`) and a `mut` binding (`m.key("a")`) work. Views
+// The setters live on Attributes, so both a chain on a fresh value
+// (`attrs().key("a")`) and a `mut` binding (`m.key("a")`) work. Views
 // only read them.
 
 /// Set a string attribute. Replacing a value preserves its first position.
 /// Use lowercase HTML names. Invalid or reserved names are ignored.
-export fn Modifiers mut @attr(name str, value str) -> @ {
+export fn Attributes mut @attr(name str, value str) -> @ {
     if valid_attr(name) {
         mut attrs = match @attrs {
             Some(existing) => existing
@@ -134,35 +140,35 @@ fn valid_attr(name str) -> bool {
     }
 }
 
-export fn Modifiers mut @key(k str) -> @ {
+export fn Attributes mut @key(k str) -> @ {
     @key = Some(k)
 }
 
-export fn Modifiers mut @id(v str) -> @ {
+export fn Attributes mut @id(v str) -> @ {
     @id = Some(v)
 }
 
-export fn Modifiers mut @class(v str) -> @ {
+export fn Attributes mut @class(v str) -> @ {
     @class = Some(v)
 }
 
-export fn Modifiers mut @title(v str) -> @ {
+export fn Attributes mut @title(v str) -> @ {
     @title = Some(v)
 }
 
-export fn Modifiers mut @component(v str) -> @ {
+export fn Attributes mut @component(v str) -> @ {
     @component = Some(v)
 }
 
-export fn Modifiers mut @reference(v str) -> @ {
+export fn Attributes mut @reference(v str) -> @ {
     @reference = Some(v)
 }
 
-export fn Modifiers mut @action(v str) -> @ {
+export fn Attributes mut @action(v str) -> @ {
     @action = Some(v)
 }
 
-export fn Modifiers mut @disabled(v bool) -> @ {
+export fn Attributes mut @disabled(v bool) -> @ {
     @disabled = v
 }
 
@@ -344,16 +350,16 @@ fn StringBuilder mut @render_field_props(p FieldProps) -> () {
     @append(">")
 }
 
-// `tag class="ui-x <user class>"` + the modifiers; the user-supplied parts go
+// `tag class="ui-x <user class>"` + the attributes; the user-supplied parts go
 // through escape_html. Extra names are checked again at the output boundary.
-fn StringBuilder mut @render_open(tag str, base_class str, m Modifiers) -> () {
+fn StringBuilder mut @render_open(tag str, base_class str, m Attributes) -> () {
     @render_start(tag, base_class, m)
     @append(">")
 }
 
-// `<tag class="ui-x <user class>"` + the modifiers, without the closing `>`;
+// `<tag class="ui-x <user class>"` + the attributes, without the closing `>`;
 // the attribute list stays open, so the caller can append its own fixed attributes before the `>`.
-fn StringBuilder mut @render_start(tag str, base_class str, m Modifiers) -> () {
+fn StringBuilder mut @render_start(tag str, base_class str, m Attributes) -> () {
     @append("<")
     @append(tag)
     if base_class != "" || m.class.is_some() {

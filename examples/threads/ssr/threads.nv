@@ -8,7 +8,7 @@
 
 module threads
 
-import ui.{View, modifiers, row, text, button}
+import ui.{View, attrs, row, text, button}
 
 /// One row of input. Every field comes from the host. parent_id is None for
 /// a root thread, otherwise the id of the parent. The list is flat: nesting
@@ -25,12 +25,12 @@ export type Thread {
 /// separate status text. Every slot carries data-ref and data-action.
 export fn thread_row(t Thread) -> View {
     row(
-        modifiers().component("Thread").key(t.id),
+        attrs().component("Thread").key(t.id),
         [
-            button(modifiers().action("expand").reference("expand"), "Раскрыть"),
-            button(modifiers().action("select").reference("select"), t.title),
-            button(modifiers().action("move").reference("move"), "Переместить"),
-            text(modifiers().reference("status"), t.status),
+            button(attrs().action("expand").reference("expand"), "Раскрыть"),
+            button(attrs().action("select").reference("select"), t.title),
+            button(attrs().action("move").reference("move"), "Переместить"),
+            text(attrs().reference("status"), t.status),
         ],
     )
 }

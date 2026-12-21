@@ -7,10 +7,10 @@
 ## API
 
 ```nova
-import ui.{modifiers, textarea, render}
+import ui.{attrs, textarea, render}
 
 ro html = render(ui.textarea(
-    modifiers().class("wide").reference("input"),
+    attrs().class("wide").reference("input"),
     "Первая строка\nВторая строка",
     "Сообщение",
     "Напишите сообщение",
@@ -18,7 +18,7 @@ ro html = render(ui.textarea(
 ```
 
 ```nova
-export fn ui.textarea(m Modifiers, value str, label str, placeholder str) -> View
+export fn ui.textarea(m Attributes, value str, label str, placeholder str) -> View
 
 export type TextAreaProps {
     value str,
@@ -27,7 +27,7 @@ export type TextAreaProps {
 }
 
 // Новый вариант enum:
-| TextArea(Modifiers, TextAreaProps)
+| TextArea(Attributes, TextAreaProps)
 ```
 
 Существующие варианты `View`, функции `row`, `column`, `text`, `button`,
@@ -57,8 +57,8 @@ export type TextAreaProps {
 
 Тело и оба атрибута проходят общий `escape_html`: `& < > " '` становятся
 ссылками на символы. Строка `</textarea><script>` в значении попадает в
-разметку только как `&lt;/textarea&gt;&lt;script&gt;`. Сырого HTML и
-динамических имён атрибутов в API нет.
+разметку только как `&lt;/textarea&gt;&lt;script&gt;`. Имена дополнительных
+атрибутов из `.attr()` проверяются, значения экранируются.
 
 ## Начальный перевод строки
 
@@ -96,7 +96,7 @@ TextArea(_, _) => …
 
 | Функциональность | Роль машины Алулы | Что делает хост | Граница |
 |---|---|---|---|
-| Сборка `<textarea>` из `value`, `label`, `placeholder` и модификаторов | Нет | Передаёт готовые строки в `ui.textarea` | Рендер не читает состояние и не принимает решений |
+| Сборка `<textarea>` из `value`, `label`, `placeholder` и атрибутов | Нет | Передаёт готовые строки в `ui.textarea` | Рендер не читает состояние и не принимает решений |
 | Экранирование тела и атрибутов | Нет | Ничего: `escape_html` из `ui` | Сырого HTML в API нет |
 | Сохранение начального перевода строки | Нет | Ничего: рендер ставит запасной `\n` | Одиночный `CR` и `CRLF` браузер всё равно сворачивает в `LF` — нормализуйте заранее |
 | Пустое поле | Нет | Передаёт `""` | Тело пустое, `aria-label` и `placeholder` опускаются, если пусты |

@@ -7,7 +7,7 @@
 // `main` lives in the peer file daemons_main.nv.
 module daemons
 
-import ui.{View, modifiers, row, column, text, button}
+import ui.{View, attrs, row, column, text, button}
 
 /// Connection state of one daemon as the host observed it.
 export type Status enum
@@ -61,14 +61,14 @@ export fn name_caption(d Daemon) -> str {
 /// data-ref for the client, the toggle button carries data-action.
 export fn daemon_row(d Daemon) -> View {
     column(
-        modifiers().component("Daemon").key(d.id),
+        attrs().component("Daemon").key(d.id),
         [
-            row(modifiers(), [
-                text(modifiers().reference("name"), name_caption(d)),
-                text(modifiers().reference("status"), status_caption(d.status)),
-                button(modifiers().action("toggle").reference("toggle"), "Подробнее"),
+            row(attrs(), [
+                text(attrs().reference("name"), name_caption(d)),
+                text(attrs().reference("status"), status_caption(d.status)),
+                button(attrs().action("toggle").reference("toggle"), "Подробнее"),
             ]),
-            text(modifiers().reference("details"), "ID ".concat(d.id)),
+            text(attrs().reference("details"), "ID ".concat(d.id)),
         ],
     )
 }

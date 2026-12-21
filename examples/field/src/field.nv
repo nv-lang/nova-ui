@@ -7,7 +7,7 @@
 // file field_main.nv.
 module field
 
-import ui.{View, modifiers, column, field, search, button}
+import ui.{View, attrs, column, field, search, button}
 
 /// One folder the host offers for choosing.
 export type Folder {
@@ -28,23 +28,23 @@ export type Picker {
 /// children are exactly these four, in this order.
 export fn picker(p Picker) -> View =>
     column(
-        modifiers().component("FolderPicker"),
+        attrs().component("FolderPicker"),
         [
             field(
-                modifiers().class("mono").id("picker-path").reference("path"),
+                attrs().class("mono").id("picker-path").reference("path"),
                 p.path,
                 "Путь",
                 "",
             ),
             search(
-                modifiers().class("picker-search").reference("filter"),
+                attrs().class("picker-search").reference("filter"),
                 p.filter,
                 "Поиск по папкам",
                 "",
             ),
-            button(modifiers().reference("go").action("open"), p.open_caption),
+            button(attrs().reference("go").action("open"), p.open_caption),
             column(
-                modifiers().reference("rows"),
+                attrs().reference("rows"),
                 folder_buttons(p.folders),
             ),
         ],
@@ -54,7 +54,7 @@ export fn picker(p Picker) -> View =>
 fn folder_buttons(folders []Folder) -> []View {
     consume out = []View.new()
     for f in folders {
-        out.push(button(modifiers().key(f.key).action("choose"), f.name))
+        out.push(button(attrs().key(f.key).action("choose"), f.name))
     }
     out
 }

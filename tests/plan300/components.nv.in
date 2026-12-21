@@ -10,7 +10,7 @@ fn View mut @push(child View) -> @ {
     for n in child.nodes { @nodes.push(n) }
 }
 
-fn MakeText(s str) -> View => { nodes: [widgets.text(widgets.modifiers(), s)] }
-fn MakeButton(s str) -> View => { nodes: [widgets.button(widgets.modifiers().action("save"), s)] }
-fn MakeColumn(children fn() -> View) -> View => { nodes: [widgets.column(widgets.modifiers(), children().nodes)] }
-fn MakeRow(children fn() -> View) -> View => { nodes: [widgets.row(widgets.modifiers(), children().nodes)] }
+fn MakeText(s str) -> View => { nodes: [widgets.text(widgets.attrs(), s)] }
+fn MakeButton(s str) -> View => { nodes: [widgets.button(widgets.attrs().action("save"), s)] }
+fn MakeColumn(children fn() -> View) -> View => { nodes: [widgets.column(widgets.attrs(), children().nodes)] }
+fn MakeRow(children fn() -> View) -> View => { nodes: [widgets.row(widgets.attrs(), children().nodes)] }

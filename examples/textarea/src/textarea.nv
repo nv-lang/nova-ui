@@ -7,7 +7,7 @@
 // `main` lives in the peer file textarea_main.nv.
 module textarea
 
-import ui.{View, modifiers, column, button, textarea}
+import ui.{View, attrs, column, button, textarea}
 
 /// What the host knows about the composer at the moment of the render.
 export type Composer {
@@ -22,14 +22,14 @@ export type Composer {
 /// as is: a leading line break and a `</textarea>` sequence are kept.
 export fn composer(c Composer) -> View =>
     column(
-        modifiers().component("Composer"),
+        attrs().component("Composer"),
         [
             textarea(
-                modifiers().reference("input").disabled(c.disabled),
+                attrs().reference("input").disabled(c.disabled),
                 c.value,
                 c.label,
                 c.placeholder,
             ),
-            button(modifiers().reference("submit").action("submit"), c.submit_caption),
+            button(attrs().reference("submit").action("submit"), c.submit_caption),
         ],
     )

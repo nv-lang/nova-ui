@@ -1,7 +1,7 @@
 module alula.board
 
 import std.fs.{Fs, Path, read, write_atomic, try_exists}
-import alula.ui.{View, modifiers, row, column, text, button, render}
+import alula.ui.{View, attrs, row, column, text, button, render}
 import std.net.{Net, real_net, TcpListener, SocketAddr}
 import std.encoding.json.{Json}
 import alula.machine.{load_host}
@@ -55,16 +55,16 @@ fn html(rev int, items []str) Fs -> str {
     mut ix = 0
     for phase in phases() {
         mut kids = []View.new()
-        kids.push(text(modifiers().class("heading"), headings[ix]))
+        kids.push(text(attrs().class("heading"), headings[ix]))
         for i in 0..items.len() {
             if items[i] == phase {
-                kids.push(button(modifiers().key(i.to_str()).action("open"), names[i]))
+                kids.push(button(attrs().key(i.to_str()).action("open"), names[i]))
             }
         }
-        cols.push(column(modifiers().key(phase).reference(phase), kids))
+        cols.push(column(attrs().key(phase).reference(phase), kids))
         ix += 1
     }
-    ro board = row(modifiers().component("board").key("main"), cols)
+    ro board = row(attrs().component("board").key("main"), cols)
     file("index.html").replace("@REV@", rev.to_str()).replace("@BOARD@", render(board))
 }
 

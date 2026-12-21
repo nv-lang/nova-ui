@@ -3,31 +3,32 @@
 ## HTML and custom elements
 
 ```nova
-ro card = tag("user-card", modifiers().attr("data-id", "42"), [
-    text(modifiers(), "Anna"),
-    tag("br", modifiers(), []),
+ro card = tag("user-card", attrs().attr("data-id", "42"), [
+    text(attrs(), "Anna"),
+    tag("br", attrs(), []),
 ])
 ```
 
-`Tag(str, Modifiers, []View)` preserves child order and has no implicit CSS
+`Tag(str, Attributes, []View)` preserves child order and has no implicit CSS
 class. Update exhaustive matches on View to handle Tag. Use trusted names
 matching `[a-z][a-z0-9_-]*`. Void elements such as br and input have no end
 tag. Invalid names, void elements with children, and unsupported contexts
 such as script, style, textarea, title, svg and math render as div with the
-same modifiers and children. Use the dedicated textarea component for text.
+same attributes and children. Use the dedicated textarea component for text.
 The tag constructor does not sanitize untrusted HTML or check nesting rules.
 
 ## Extra HTML attributes
 
 ```nova
-ro m = modifiers().id("save").attr("aria-label", "Save changes").attr("data-kind", "primary")
+ro m = attrs().id("save").attr("aria-label", "Save changes").attr("data-kind", "primary")
 ro html = render(button(m, "Save"))
 ```
 
 `attr(name, value)` stores strings in an insertion-ordered `IndexMap`.
 Replacing a value keeps its position. Rendering escapes values and emits
-extra attributes after the built-in modifiers. Use `modifiers()` to create
-the record. Existing record literals need the new field `attrs: None`.
+extra attributes after the built-in attributes. Use `attrs()` to create
+an `Attributes` record. `Modifiers` and `modifiers()` remain available for
+compatibility. Existing record literals need the new field `attrs: None`.
 
 Use trusted attribute names matching `[a-z][a-z0-9_-]*`. The renderer skips
 invalid names, names beginning with `on`, and the managed names `class`,

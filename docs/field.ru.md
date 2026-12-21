@@ -11,10 +11,10 @@
 ## API
 
 ```nova
-import ui.{modifiers, field, search, render}
+import ui.{attrs, field, search, render}
 
 ro html = render(ui.field(
-    modifiers().class("mono").id("picker-path").reference("path"),
+    attrs().class("mono").id("picker-path").reference("path"),
     "/Проекты/Демо",
     "Путь",
     "",
@@ -22,8 +22,8 @@ ro html = render(ui.field(
 ```
 
 ```nova
-export fn ui.field(m Modifiers, value str, label str, placeholder str) -> View
-export fn ui.search(m Modifiers, value str, label str, placeholder str) -> View
+export fn ui.field(m Attributes, value str, label str, placeholder str) -> View
+export fn ui.search(m Attributes, value str, label str, placeholder str) -> View
 
 export type FieldProps {
     value str,
@@ -32,8 +32,8 @@ export type FieldProps {
 }
 
 // Новые варианты enum:
-| Field(Modifiers, FieldProps)
-| Search(Modifiers, FieldProps)
+| Field(Attributes, FieldProps)
+| Search(Attributes, FieldProps)
 ```
 
 Существующие варианты `View`, функции `row`, `column`, `text`, `button`,
@@ -53,8 +53,9 @@ export type FieldProps {
 <input class="ui-search picker-search" data-ref="filter" type="search" value="" autocomplete="off" aria-label="Поиск по папкам">
 ```
 
-Порядок атрибутов постоянен: модификаторы (`class`, `data-key`, `id`,
-`title`, `data-nova`, `data-ref`, `data-action`, `disabled`), затем `type`,
+Сначала выводятся встроенные атрибуты (`class`, `data-key`, `id`,
+`title`, `data-nova`, `data-ref`, `data-action`, `disabled`), затем дополнительные
+атрибуты из `.attr()` в порядке добавления, после них `type`,
 `value`, `autocomplete="off"`, для текста `spellcheck="false"`, затем
 `aria-label` и `placeholder`, если они не пусты. У поиска атрибут
 `spellcheck` отсутствует: решение о проверке орфографии остаётся браузеру.
@@ -100,9 +101,9 @@ Search(_, _) => …
 
 | Функциональность | Роль машины Алулы | Что делает хост | Граница |
 |---|---|---|---|
-| Сборка `<input>` из `value`, `label`, `placeholder` и модификаторов | Нет | Передаёт готовые строки в `ui.field` или `ui.search` | Рендер не читает состояние и не принимает решений |
+| Сборка `<input>` из `value`, `label`, `placeholder` и атрибутов | Нет | Передаёт готовые строки в `ui.field` или `ui.search` | Рендер не читает состояние и не принимает решений |
 | Выбор вида поля: текст или поиск | Нет | Вызывает `ui.field` или `ui.search` | Произвольный `type` передать нельзя |
-| Экранирование `value`, `label`, `placeholder` и модификаторов | Нет | Ничего: `escape_html` из `ui` | Сырого HTML и динамических имён атрибутов в API нет |
+| Экранирование `value`, `label`, `placeholder` и атрибутов | Нет | Ничего: `escape_html` из `ui` | Дополнительные атрибуты проходят проверку имени и экранирование значения |
 | Удаление `CR` и `LF` из `value` | Нет | Ничего: рендер нормализует до вывода | Замена перевода пробелом — задача хоста до вызова |
 | Пустое поле | Нет | Передаёт `""` | `value=""` выводится всегда; `aria-label` и `placeholder` опускаются, если пусты |
 | `id`, `data-nova`, `data-ref`, `data-action`, `data-key`, `disabled` | Нет | Находит контролы в браузере, вешает обработчики | Обработчиков в разметке нет, библиотека только выдаёт атрибуты |

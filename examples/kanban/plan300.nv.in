@@ -8,20 +8,20 @@ fn Children mut @push(node View) -> @ {
 }
 
 fn Board(content fn() -> Children) -> View =>
-    row(modifiers().component("board").key("main"), content().nodes)
+    row(attrs().component("board").key("main"), content().nodes)
 
 fn LaneContent(phase str, heading str, items []str) -> Children {
     ro names = titles()
-    text(modifiers().class("heading"), heading)
+    text(attrs().class("heading"), heading)
     for i in 0..items.len() {
         if items[i] == phase {
-            button(modifiers().key(i.to_str()).action("open"), names[i])
+            button(attrs().key(i.to_str()).action("open"), names[i])
         }
     }
 }
 
 fn TaskLane(phase str, heading str, items []str) -> View =>
-    column(modifiers().key(phase).reference(phase), LaneContent(phase, heading, items).nodes)
+    column(attrs().key(phase).reference(phase), LaneContent(phase, heading, items).nodes)
 
 fn App(items []str) -> View {
     Board {
