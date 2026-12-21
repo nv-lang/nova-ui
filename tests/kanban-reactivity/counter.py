@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 UI = HERE.parents[1]
 
 
-def build():
+def build(example='counter', negatives=()):
     with tempfile.TemporaryDirectory(prefix='ui counter ') as tmp:
         root = Path(tmp)
         subprocess.run(['git', 'init', '-q', tmp], check=True, timeout=20)
@@ -20,16 +20,23 @@ def build():
         shutil.copy(UI / 'nova.toml', root)
         shutil.copytree(UI / 'src', root / 'src')
         shutil.copy(UI / 'examples/kanban_min/nova.toml', package)
-        shutil.copy(HERE / 'counter.nv', package / 'src/kanban_min.nv')
+        source = (HERE / (example + '.nv')).read_text('utf8')
+        entry = package / 'src/kanban_min.nv'
+        for before, after, diagnostic in negatives:
+            assert before in source
+            entry.write_text(source.replace(before, after, 1), encoding='utf8')
+            result = subprocess.run(['nova', 'check', 'src/kanban_min.nv'], cwd=package,
+                                    capture_output=True, timeout=45)
+            assert result.returncode == 1 and diagnostic.encode() in result.stdout + result.stderr, result
+        entry.write_text(source, encoding='utf8')
         subprocess.run(['nova', 'build', '--toolchain', 'clang', 'src/kanban_min.nv',
                         '-o', 'counter'], cwd=package, check=True, timeout=120)
         return subprocess.check_output([package / 'counter'], cwd=package, timeout=10)
 
 
-def verify(page, output):
+def mount(page, output):
     markup, module = output.decode().split('\n', 1)
-    assert 'state.count' not in markup and module.count('state.count++') == 2
-    files = {name: (UI / 'client' / name).read_text('utf8') for name in ['reactive.js', 'browser.js']}
+    files = {name: (UI / 'client' / name).read_text('utf8') for name in ['reactive.js', 'browser.js', 'field.js']}
     files['signals.js'] = (HERE / 'node_modules/@preact/signals-core/dist/signals-core.mjs').read_text('utf8')
     files['actions.js'] = module
     files['boot.js'] = """
@@ -64,6 +71,13 @@ def verify(page, output):
     page.route('**/*', route)
     page.goto(base)
     assert not errors, errors
+    return errors
+
+
+def verify(page, output):
+    markup, module = output.decode().split('\n', 1)
+    assert 'state.count' not in markup and module.count('state.count++') == 2
+    errors = mount(page, output)
     output = page.locator('span')
     expect(output).to_have_text(['5', '20'])
     page.locator('button').nth(1).click()

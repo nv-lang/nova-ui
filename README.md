@@ -34,11 +34,42 @@ const live = bindReactive(app, handlers, signals)
 ```
 
 Resolve imports with a bundler or an import map. Signals Core is supplied
-by the application. This optional entry point supports safe integer state,
-text bindings and synchronous click handlers. Each component has its own
+by the application. This optional entry point supports strings, booleans,
+safe integers and synchronous click handlers. Each component has its own
 state. Call `bindReactive` again after changing the DOM to refresh bindings
 and dispose removed instances. A new key or root element resets the state.
 Use `render` for static views. See the [two-counter test](tests/kanban-reactivity/counter.nv).
+
+## Typed signals
+
+```nova
+fn Editor() -> View {
+    mut editor = attrs().component("editor")
+    ro title = signal(editor, "New task")
+    ro saving = signal(editor, false, name: "saving")
+    Tag("section", editor) {
+        Text(title)
+        Field(title)
+        Button("Save", disabled: saving)
+        Button("Toggle").onClick(js! {
+            state.saving = !state.saving
+        })
+    }
+}
+```
+
+Declare each signal on the attributes of its nearest component root before
+building the block. The initial value selects TextSignal, BoolSignal or
+IntSignal. Separate declarations get separate keys even for identical values.
+Supply a unique lowercase name for JS access. Unnamed keys follow declaration
+order. Keep that order stable across refreshes or change the component key.
+Keep handles in their own scope. The compiler checks types, not ownership.
+
+`Text` reads a string or integer. `Field` binds a single-line string in both
+directions through bindField. `Button` accepts a boolean disabled signal.
+`Visible(flag) { ... }` sets hidden on one element and keeps it mounted.
+Signal values travel in HTML attributes and are visible to the browser.
+See the [two-editor test](tests/kanban-reactivity/editor.nv).
 
 ## HTML and custom elements
 

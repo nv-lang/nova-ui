@@ -133,6 +133,17 @@ test "click code belongs to the module and leaves the original view alone" {
     assert(render(plain) == "<button class=\"ui-button\">Test</button>")
 }
 
+test "typed signals supply initial HTML before the client runs" {
+    mut scope = attrs().component("editor")
+    ro busy = signal(scope, true)
+    ro show = signal(scope, false)
+    ro total = signal(scope, 12)
+    assert(render(Button("Save", disabled: busy)).contains(" disabled"))
+    ro hidden = Visible(show) { Button("Delete") }
+    assert(render(hidden).contains(" hidden="))
+    assert(render(Text(total)).contains(">12</span>"))
+}
+
 test "row and column nest children in order" {
     ro html = render(row(attrs(), [text(attrs(), "a"), column(attrs(), [text(attrs(), "b")])]))
     assert(html == "<div class=\"ui-row\"><span class=\"ui-text\">a</span><div class=\"ui-column\"><span class=\"ui-text\">b</span></div></div>")

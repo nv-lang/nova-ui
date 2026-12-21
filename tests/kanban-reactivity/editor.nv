@@ -1,0 +1,34 @@
+module kanban_min
+
+import ui.{Visible, signal, View, Tag, Text, Button, Field, attrs, renderInteractive}
+
+fn Editor() -> View {
+    mut editor = attrs().component("editor")
+    ro title = signal(editor, "A & B")
+    ro other = signal(editor, "A & B")
+    ro saving = signal(editor, false, name: "saving")
+    ro editing = signal(editor, true, name: "editing")
+    Tag("section", editor) {
+        Text(title)
+        Field(title)
+        Field(title)
+        Text(other)
+        Button("Save", disabled: saving)
+        Visible(editing) { Button("Delete") }
+        Button("Toggle").onClick(js! {
+            state.saving = !state.saving
+            state.editing = !state.editing
+        })
+    }
+}
+
+fn App() -> View {
+    Editor()
+    Editor()
+}
+
+fn main() Io -> () {
+    ro page = renderInteractive(App())
+    println(page.html)
+    println(page.client)
+}

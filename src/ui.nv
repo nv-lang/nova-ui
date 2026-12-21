@@ -50,6 +50,73 @@ export fn Attributes mut @state(name str, initial int) -> @ {
     if html_name(name) { @attr("data-state-".concat(name), initial.to_str()) }
 }
 
+/// A typed local handle. Its key is stable within one component declaration.
+export type TextSignal priv { key str, initial str }
+export type BoolSignal priv { key str, initial bool }
+export type IntSignal priv { key str, initial int }
+
+fn Attributes mut @declare_signal(name str, encoded str) -> str {
+    assert(@values.contains("data-nova"))
+    mut key = name
+    if key == "" {
+        mut i = 0
+        while @values.contains("data-state-s".concat(i.to_str())) { i += 1 }
+        key = "s".concat(i.to_str())
+    }
+    assert(html_name(key))
+    ro attr_name = "data-state-".concat(key)
+    assert(!@values.contains(attr_name))
+    ro _ = @values.insert(attr_name, encoded)
+    key
+}
+
+export fn signal(mut scope Attributes, initial str, name str = "") -> TextSignal =>
+    { key: scope.declare_signal(name, "s:".concat(initial)), initial }
+
+export fn signal(mut scope Attributes, initial bool, name str = "") -> BoolSignal =>
+    { key: scope.declare_signal(name, if initial { "b:1" } else { "b:0" }), initial }
+
+export fn signal(mut scope Attributes, initial int, name str = "") -> IntSignal =>
+    { key: scope.declare_signal(name, initial.to_str()), initial }
+
+export fn Text(source TextSignal) -> View => Text(source.initial).bindText(source.key)
+export fn Text(source IntSignal) -> View => Text(source.initial.to_str()).bindText(source.key)
+export fn Field() -> View => field(attrs())
+
+fn View @binding(kind str, key str, initial str) -> View {
+    assert(@parts.len() == 1)
+    match @parts[0] {
+        Characters(_) => { assert(false); View.new() }
+        Element(name, base, m, cs, body, control, click) => {
+            mut copy = attrs()
+            for (k, v) in m.values.iter() { ro _ = copy.values.insert(k, v) }
+            ro binding = "data-bind-".concat(kind)
+            ro _ = copy.attr(binding, key)
+            if kind == "value" {
+                assert(control == "text" || control == "search")
+                ro _ = copy.attr("value", initial)
+            } else if kind == "disabled" {
+                ro _ = copy.disabled(initial == "1")
+            } else if initial == "0" {
+                ro _ = copy.attr("hidden", "")
+            } else {
+                ro _ = copy.values.remove("hidden")
+            }
+            one(Element(name, base, copy, cs, body, control, click))
+        }
+    }
+}
+
+export fn Field(source TextSignal) -> View =>
+    Field().binding("value", source.key, source.initial)
+
+export fn Button(label str, disabled BoolSignal) -> View =>
+    Button(label).binding("disabled", disabled.key, if disabled.initial { "1" } else { "0" })
+
+/// Toggle one element without unmounting its children.
+export fn Visible(flag BoolSignal, content fn() -> View) -> View =>
+    content().binding("visible", flag.key, if flag.initial { "1" } else { "0" })
+
 /// A text binding owns its span, including the initial SSR value.
 export fn View @bindText(name str) -> View =>
     tag("span", attrs().attr("data-bind-text", name), [@])
