@@ -1,5 +1,24 @@
 module ui
 
+test "extra attributes retain insertion order and escape the last value" {
+    ro m = modifiers().attr("data-x", "old").attr("aria-label", "Open").attr("data-x", "<&\"").id("b")
+    assert(render(button(m, "Go")) == "<button class=\"ui-button\" id=\"b\" data-x=\"&lt;&amp;&quot;\" aria-label=\"Open\">Go</button>")
+    assert(render(text(modifiers(), "T")) == "<span class=\"ui-text\">T</span>")
+}
+
+test "invalid names and managed attributes cannot add markup" {
+    mut m = modifiers().key("k").attr("role", "note")
+    for name in ["", "1a", "a b", "a\"b", "a=b", "onload", "ONCLICK", "class", "data-key", "data-nova", "data-action", "data-ref", "disabled"] {
+        m.attr(name, "bad")
+    }
+    assert(render(text(m, "T")) == "<span class=\"ui-text\" data-key=\"k\" role=\"note\">T</span>")
+}
+
+test "extra attributes cannot shadow input properties" {
+    ro m = modifiers().attr("name", "q").attr("type", "bad").attr("value", "bad").attr("aria-label", "bad").attr("placeholder", "bad")
+    assert(render(field(m, "v", "Name", "Hint")) == "<input class=\"ui-field\" name=\"q\" type=\"text\" value=\"v\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Name\" placeholder=\"Hint\">")
+}
+
 test "escape_html covers the five HTML-special characters" {
     assert(escape_html("<>&\"'") == "&lt;&gt;&amp;&quot;&#39;")
     assert(escape_html("a b") == "a b")

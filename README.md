@@ -1,5 +1,28 @@
 # NovaUI
 
+## Extra HTML attributes
+
+```nova
+ro m = modifiers().id("save").attr("aria-label", "Save changes").attr("data-kind", "primary")
+ro html = render(button(m, "Save"))
+```
+
+`attr(name, value)` stores strings in an insertion-ordered `IndexMap`.
+Replacing a value keeps its position. Rendering escapes values and emits
+extra attributes after the built-in modifiers. Use `modifiers()` to create
+the record. Existing record literals need the new field `attrs: None`.
+
+Use trusted attribute names matching `[a-z][a-z0-9_-]*`. The renderer skips
+invalid names, names beginning with `on`, and the managed names `class`,
+`id`, `title`, `disabled`, `data-key`, `data-nova`, `data-ref` and `data-action`.
+Use the dedicated setters for those. Inputs and textareas reserve
+`aria-label` and `placeholder`. Inputs also reserve `type`, `value`,
+`autocomplete` and `spellcheck`. Textareas reserve `rows`.
+Attribute escaping does not validate URLs or CSS. Use `disabled(false)`
+to omit the boolean attribute.
+
+## Examples
+
 The [Canopus preview](examples/threads/PREVIEW.md) combines an existing
 sidebar and a streaming conversation in one view. It uses the
 [portable browser package](client/README.md), Alula.js decision tables and

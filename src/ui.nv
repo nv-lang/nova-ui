@@ -5,6 +5,8 @@
 // the caller's items, and no compiler support beyond stock Nova is used.
 module ui
 
+import std.collections.index_map.{IndexMap}
+
 /// Stable identity hint for a node; rendered as `data-key`. Keyed DOM
 /// reconciliation on the client is what reads it, this library only emits it.
 ///
@@ -20,6 +22,7 @@ export type Modifiers {
     mut reference Option[str],
     mut action Option[str],
     mut disabled bool,
+    mut attrs Option[IndexMap[str, str]],
 }
 
 /// Text, accessible name and hint of a multi-line field. `View.TextArea`
@@ -58,6 +61,7 @@ export fn modifiers() -> Modifiers => {
     reference: None,
     action: None,
     disabled: false,
+    attrs: None,
 }
 
 export fn row(m Modifiers, children []View) -> View => Row(m, children)
@@ -92,6 +96,35 @@ export fn search(m Modifiers, value str, label str, placeholder str) -> View =>
 // The setters live on Modifiers, so both a chain on a fresh value
 // (`modifiers().key("a")`) and a `mut` binding (`m.key("a")`) work. Views
 // only read them.
+
+/// Set a string attribute. Replacing a value preserves its first position.
+/// Use lowercase HTML names. Invalid or reserved names are ignored.
+export fn Modifiers mut @attr(name str, value str) -> @ {
+    if valid_attr(name) {
+        mut attrs = match @attrs {
+            Some(existing) => existing
+            None => IndexMap[str, str].new()
+        }
+        ro _ = attrs.insert(name, value)
+        @attrs = Some(attrs)
+    }
+}
+
+fn valid_attr(name str) -> bool {
+    if name.is_empty() || name.starts_with("on") { return false }
+    mut first = true
+    for c in name {
+        if c < 'a' || c > 'z' {
+            if first || (c != '-' && c != '_' && (c < '0' || c > '9')) { return false }
+        }
+        first = false
+    }
+    match name {
+        "class" | "id" | "title" | "disabled" => false
+        "data-key" | "data-nova" | "data-ref" | "data-action" => false
+        _ => true
+    }
+}
 
 export fn Modifiers mut @key(k str) -> @ {
     @key = Some(k)
@@ -258,7 +291,7 @@ fn StringBuilder mut @render_field_props(p FieldProps) -> () {
 }
 
 // `tag class="ui-x <user class>"` + the modifiers; the user-supplied parts go
-// through escape_html, names are fixed here.
+// through escape_html. Extra names are checked again at the output boundary.
 fn StringBuilder mut @render_open(tag str, base_class str, m Modifiers) -> () {
     @render_start(tag, base_class, m)
     @append(">")
@@ -308,5 +341,18 @@ fn StringBuilder mut @render_start(tag str, base_class str, m Modifiers) -> () {
     }
     if m.disabled {
         @append(" disabled")
+    }
+    if Some(attrs) = m.attrs {
+        for (name, value) in attrs.iter() {
+            if !valid_attr(name) { continue }
+            if tag == "input" && (name == "type" || name == "value" || name == "autocomplete" || name == "spellcheck") { continue }
+            if tag == "textarea" && name == "rows" { continue }
+            if (tag == "input" || tag == "textarea") && (name == "aria-label" || name == "placeholder") { continue }
+            @append(" ")
+            @append(name)
+            @append("=\"")
+            @append(escape_html(value))
+            @append("\"")
+        }
     }
 }
