@@ -1,0 +1,55 @@
+module kanban_min
+
+import ui.{View, Tag, component, signal, Text, Button, Visible, attrs, renderInteractive}
+
+fn Card(id int, title str) -> View {
+    mut card = component("card").key(id.to_str()).data("id", id)
+    ro phase = signal(card, "Todo", name: "phase")
+    ro waiting = signal(card, false, name: "waiting")
+    ro ready = signal(card, true, name: "ready")
+    ro target = signal(card, "", name: "target")
+    ro start = signal(card, true, name: "start")
+    ro complete = signal(card, false, name: "complete")
+    ro back = signal(card, false, name: "back")
+    ro reopen = signal(card, false, name: "reopen")
+    Tag("article", card) {
+        Tag("h2", attrs()) { Text(title) }
+        Text(phase)
+        Visible(ready) {
+            Tag("div", attrs()) {
+                Visible(start) { Button("Начать", action: "Start") }
+                Visible(complete) { Button("Завершить", action: "Complete") }
+                Visible(back) { Button("Вернуть", action: "Return") }
+                Visible(reopen) { Button("Открыть снова", action: "Reopen") }
+            }
+        }
+        Visible(waiting) {
+            Tag("div", attrs()) {
+                Text("Переместить в ")
+                Text(target)
+                Button("Да", action: "confirm")
+                Button("Отмена", action: "cancel")
+            }
+        }
+    }
+}
+
+fn App() -> View {
+    Tag("section", attrs().attr("data-lane", "Todo")) {
+        Tag("h1", attrs()) { Text("К работе") }
+        Card(1, "Согласовать макеты доски")
+        Card(2, "Обновить документацию API")
+    }
+    Tag("section", attrs().attr("data-lane", "InProgress")) {
+        Tag("h1", attrs()) { Text("В работе") }
+    }
+    Tag("section", attrs().attr("data-lane", "Done")) {
+        Tag("h1", attrs()) { Text("Готово") }
+    }
+}
+
+fn main() Io -> () {
+    ro page = renderInteractive(App())
+    println(page.html)
+    println(page.client)
+}

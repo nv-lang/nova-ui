@@ -56,6 +56,36 @@ function initialize(inst, signal) {
 const selector = '[data-bind-text],[data-bind-value],[data-bind-disabled],[data-bind-visible],' +
   '[data-action],[data-on-input],[data-on-change],[data-on-keydown],[data-on-submit]'
 
+function connect(inst, entry, factory, data, batch) {
+  if (entry.controller) {
+    const previous = entry.controller
+    if (factory !== previous.factory || Object.keys(previous.data).length !== Object.keys(data).length ||
+        Object.keys(data).some(key => previous.data[key] !== data[key]))
+      throw new TypeError('Changed controller or inputs require a new component key')
+    return
+  }
+  if (!factory) return
+  if (typeof batch !== 'function') throw new TypeError('Controllers require batch')
+  const {actions, snapshot} = factory({data, key: inst.key, root: inst.el, onCleanup: inst.onCleanup})
+  if (!actions || typeof snapshot !== 'function') throw new TypeError('Invalid controller')
+  function publish() {
+    const patch = snapshot()
+    if (!patch || Object.getPrototypeOf(patch) !== Object.prototype)
+      throw new TypeError('Expected a synchronous signal snapshot')
+    const changes = Object.entries(patch)
+    for (const [key, value] of changes) {
+      if (!Object.hasOwn(entry.state, key) || typeof entry.state[key] !== typeof value)
+        throw new TypeError('Invalid controller signal: ' + key)
+      if (typeof value === 'number') integer(value)
+    }
+    batch(() => {
+      for (const [key, value] of changes) entry.state[key] = value
+    })
+  }
+  entry.controller = {factory, data, actions, publish}
+  publish()
+}
+
 function events(root, inst, node, handlers, entry, defaults) {
   const {state, cleanup} = entry
   const data = node === inst.el ? defaults : inputs(node, defaults)
@@ -83,6 +113,17 @@ function events(root, inst, node, handlers, entry, defaults) {
   }
   const action = node.dataset.action
   const match = /^click-(\d+)$/.exec(action ?? '')
+  if (entry.controller && action !== undefined && !match) {
+    const {actions, publish} = entry.controller
+    if (!Object.hasOwn(actions, action) || typeof actions[action] !== 'function')
+      throw new TypeError('Unknown component action: ' + action)
+    cleanup.push(inst.subscribe(action, ({el, event}) => {
+      if (el !== node || !current() || node.disabled || node.dataset.action !== action) return
+      const result = actions[action]({el, event, data})
+      if (result?.then) throw new TypeError('Expected a synchronous component action')
+      if (current()) publish()
+    }))
+  }
   if (match) {
     const click = callback('click', match[1])
     if (node === inst.el) listen('click', event => {
@@ -106,7 +147,7 @@ function events(root, inst, node, handlers, entry, defaults) {
 }
 
 // Use a dedicated root for one renderInteractive result and its matching module.
-export function bindReactive(root, handlers, {signal, effect}) {
+export function bindReactive(root, handlers, {signal, effect, batch}, controllers = {}) {
   if (!Array.isArray(handlers) || typeof signal !== 'function' || typeof effect !== 'function')
     throw new TypeError('Expected handlers and a Signals implementation')
   const live = bind(root, () => {})
@@ -116,6 +157,7 @@ export function bindReactive(root, handlers, {signal, effect}) {
     for (const dispose of cleanup.splice(0)) dispose()
     try {
       const defaults = inputs(inst.el)
+      connect(inst, entry, Object.hasOwn(controllers, inst.name) ? controllers[inst.name] : null, defaults, batch)
       for (const node of [inst.el, ...inst.el.querySelectorAll(selector)]) {
         if (node.closest('[data-nova]') !== inst.el) continue
         events(root, inst, node, handlers, entry, defaults)

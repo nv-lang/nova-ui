@@ -34,7 +34,7 @@ def build(example='counter', negatives=()):
         return subprocess.check_output([package / 'counter'], cwd=package, timeout=10)
 
 
-def mount(page, output):
+def mount(page, output, modules=None, import_map=''):
     markup, module = output.decode().split('\n', 1)
     files = {name: (UI / 'client' / name).read_text('utf8') for name in ['reactive.js', 'browser.js', 'field.js']}
     files['signals.js'] = (HERE / 'node_modules/@preact/signals-core/dist/signals-core.mjs').read_text('utf8')
@@ -52,6 +52,14 @@ def mount(page, output):
         }), signals)
         window.live = rebind()
     """
+    files.update(modules or {})
+    policy = "default-src 'self'; object-src 'none'"
+    if import_map:
+        import hashlib
+        import base64
+        digest = base64.b64encode(hashlib.sha256(import_map.encode()).digest()).decode()
+        policy += f"; script-src 'self' 'sha256-{digest}'"
+        markup += f'<script type="importmap">{import_map}</script>'
     base = 'http://127.0.0.1/'
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -62,7 +70,7 @@ def mount(page, output):
         if url == base:
             r.fulfill(body=markup + '<script type="module" src="/boot.js"></script>',
                       content_type='text/html; charset=utf-8',
-                      headers={'Content-Security-Policy': "default-src 'self'; object-src 'none'"})
+                      headers={'Content-Security-Policy': policy})
         elif url.startswith(base) and url[len(base):] in files:
             r.fulfill(body=files[url[len(base):]], content_type='text/javascript')
         else:

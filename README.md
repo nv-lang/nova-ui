@@ -105,6 +105,40 @@ Use `event.preventDefault()` explicitly for a client-handled submit.
 The renderer reserves `data-on-*` for handler indices.
 See the [complete form example](tests/kanban-reactivity/events.nv).
 
+## Named actions and Alula.js
+
+For machine events the view can contain only action names. No executable
+source needs to cross the HTML boundary.
+
+```nova
+Button("Start", action: "Start")
+Button("Confirm", action: "confirm")
+Button("Cancel", action: "cancel")
+```
+
+```js
+import {cardController} from './move.mjs'
+
+const card = cardController(taskTree, moveTree)
+bindReactive(app, handlers, signals, {card})
+```
+
+The optional fourth argument maps component names to synchronous factories.
+Each factory receives `{key, data, root, onCleanup}` once per instance and
+returns `{actions, snapshot}`. Actions receive `{el, event, data}`.
+The client validates the snapshot's signal names and primitive types before
+publishing it in one Signals batch on mount and after each named action.
+Use plain objects for snapshots. Keep the same factory and inputs on refresh.
+Change the component key to start a new session. Names matching `click-N`
+are reserved for inline source handlers.
+
+The [Kanban controller](tests/kanban-reactivity/move.mjs) validates both
+Alula contracts, shares one Task decision and creates a Move session per
+card. The [Nova view](tests/kanban-reactivity/move.nv) contains no JS.
+Under D513 a `js!` literal has type `str` in Nova. Only the generated
+module executes its body in the browser. A handler's return value is not
+used to publish state.
+
 ## HTML and custom elements
 
 ```nova

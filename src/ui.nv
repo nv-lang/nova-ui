@@ -133,6 +133,10 @@ export fn Field(source TextSignal) -> View =>
 export fn Button(label str, disabled BoolSignal) -> View =>
     Button(label).binding("disabled", disabled.key, if disabled.initial { "1" } else { "0" })
 
+/// Dispatch a named action without embedding JavaScript.
+export fn Button(label str, action str) -> View =>
+    button(attrs().attr("type", "button").action(action), label)
+
 /// Toggle one element without unmounting its children.
 export fn Visible(flag BoolSignal, content fn() -> View) -> View =>
     content().binding("visible", flag.key, if flag.initial { "1" } else { "0" })
