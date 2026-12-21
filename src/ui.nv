@@ -173,7 +173,11 @@ export fn View @children() -> []View => match @ {
 
 /// Escapes a str for any HTML text or quoted-attribute position:
 /// `& < > " '` become character references. Anything else passes through.
+/// Returns the original string without allocating if no character needs escaping.
 export fn escape_html(s str) -> str {
+    if !s.contains("&") && !s.contains("<") && !s.contains(">") && !s.contains("\"") && !s.contains("'") {
+        return s
+    }
     consume out = StringBuilder.new(cap: s.byte_len() + 8)
     for c in s {
         if c == '&' {

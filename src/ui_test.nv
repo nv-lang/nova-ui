@@ -19,7 +19,23 @@ test "extra attributes cannot shadow input properties" {
     assert(render(field(m, "v", "Name", "Hint")) == "<input class=\"ui-field\" name=\"q\" type=\"text\" value=\"v\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Name\" placeholder=\"Hint\">")
 }
 
+test "escape_html returns the original storage without allocating for plain text" {
+    for s in ["", "plain text", "Привет 🌍", "one\ntwo"] {
+        ro before = Mem.alloc_count()
+        ro result = escape_html(s)
+        ro after = Mem.alloc_count()
+        assert(after == before)
+        assert(result.ptr() == s.ptr())
+        assert(result == s)
+    }
+}
+
 test "escape_html covers the five HTML-special characters" {
+    assert(escape_html("x&") == "x&amp;")
+    assert(escape_html("x<") == "x&lt;")
+    assert(escape_html("x>") == "x&gt;")
+    assert(escape_html("x\"") == "x&quot;")
+    assert(escape_html("x'") == "x&#39;")
     assert(escape_html("<>&\"'") == "&lt;&gt;&amp;&quot;&#39;")
     assert(escape_html("a b") == "a b")
     assert(escape_html("") == "")
