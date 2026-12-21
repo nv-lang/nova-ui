@@ -65,6 +65,14 @@ for (const [folder,name] of [['policy','read'],['permit','permit'],['setup','set
   const tree = JSON.parse(readFileSync(new URL('./workspace/'+folder+'/'+name+'.json',import.meta.url),'utf8'))
   writeFileSync(join(out,'workspace-'+name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
 }
+mkdirSync(join(out,'turn'))
+copyFileSync(new URL('./turn/turn.css',import.meta.url),join(out,'turn','turn.css'))
+for (const name of ['contracts','command','records','ledger','dispatch','events','fifo','controller','controls','canopus-turn'])
+  copyFileSync(new URL('./turn/'+name+'.mjs',import.meta.url),join(out,'turn',name+'.mjs'))
+for (const name of ['permit','evidence','attempt']) {
+  const tree = JSON.parse(readFileSync(new URL('./turn/policy/'+name+'.json',import.meta.url),'utf8'))
+  writeFileSync(join(out,'turn',name+'.mjs'),'export default '+JSON.stringify(tree)+'\n')
+}
 mkdirSync(join(out,'task'))
 for (const name of ['contracts','controller','journal','command','controls','service','finish','finish-ui','canopus-task'])
   copyFileSync(new URL('./task/'+name+'.mjs',import.meta.url),join(out,'task',name+'.mjs'))

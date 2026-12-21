@@ -84,7 +84,11 @@ if (queueDemo) {
   feed('queue','user_message',{turn:'queue-start',text:'Как работает очередь?'})
   feed('queue','agent_chunk',{turn:'queue-start',text:'Отправьте сообщение, пока я отвечаю. Через несколько секунд ход завершится, и сообщение перейдёт из очереди в ленту. Всё останется на этой странице.'})
 }
-if (params.get('task')==='guarded') {
+if (params.get('turn')==='guarded') {
+  const {turnExample}=await import('./turn-example.mjs')
+  const {createView}=await import('./native/view.js')
+  await turnExample({createView,automatic:true})
+} else if (params.get('task')==='guarded') {
   const {taskExample}=await import('./task-example.mjs')
   const {createView}=await import('./native/view.js')
   await taskExample({createView,automatic:true})

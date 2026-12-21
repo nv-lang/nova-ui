@@ -16,6 +16,7 @@ from history_preview import adapt as history_form
 from workspace_preview import adapt as workspace_form, projects as workspace_projects, project_api as workspace_api
 import rail_preview
 from task_preview import task_form, task_dialog
+from turn_preview import turn_form
 from panel_preview import adapt as panel_forms, handlers as panel_handlers
 from search_preview import dialog as search_dialog, split as split_form, handlers as search_handlers
 
@@ -105,7 +106,7 @@ def native_modules(web, dest):
         source = source.replace("'./novaui/", "'../assets/")
         if name == 'candidate.js':
             source = history_form(queue_form(split_form(panel_forms(question_form(source)))))
-            source = task_form(rail_preview.view(workspace_form(source)))
+            source = turn_form(task_form(rail_preview.view(workspace_form(source))))
         if name == 'usage-report.js':
             source = rail_preview.usage(source)
         if name == 'request-ui.js':
@@ -167,7 +168,8 @@ def index(web, dest):
         raise ValueError('Unexpected native bootstrap')
     html = html.replace('<title>Пульт Canopus</title>', '<title>Canopus · NovaUI Preview</title>')
     html = html.replace('</head>', '<link rel="stylesheet" href="./assets/message-blocks.css">\n'
-                        '<link rel="stylesheet" href="./assets/diagram.css">\n</head>')
+                        '<link rel="stylesheet" href="./assets/diagram.css">\n'
+                        '<link rel="stylesheet" href="./assets/turn/turn.css">\n</head>')
     html = html.replace('</body>', '<script type="module" src="./bootstrap.mjs"></script>\n</body>')
     write(dest/'index.html',html)
 
@@ -216,6 +218,7 @@ def export_preview(dest, bootstrap=None):
         app = (web/'app.js').read_text('utf-8')
         write(out/'panel-native.mjs',panel_handlers(app))
         write(out/'search-native.mjs',search_handlers(app))
+        write(out/'turn-example.mjs',(HERE/'turn'/'example.mjs').read_text('utf-8'))
         write(out/'task-example.mjs',(HERE/'task'/'example.mjs').read_text('utf-8'))
         for module in ('example','samples'):
             write(out/('rail-'+module+'.mjs'),(HERE/'rail'/(module+'.mjs')).read_text('utf-8'))

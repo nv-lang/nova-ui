@@ -1,0 +1,10 @@
+/* The column can be narrow even on a wide window with both panels open. */
+html[data-turn-layout] .box-bar > .box-row:has(> .link-btn:not([hidden])) {
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+}
+html[data-turn-layout] .box-bar > .box-row > .link-btn {
+  /* Each label gets up to half the row less half of the native 2 px gap. */
+  flex: 1 1 calc(50% - 1px);
+  max-inline-size: max-content;
+}

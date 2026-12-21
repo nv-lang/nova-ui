@@ -154,7 +154,7 @@ export async function railExample({createView,reference,guarded=true,automatic=f
     draw()
     return frame
   }
-  const task=await tasks?.mount({current,draw,feed,session,ui,meta,calls,sent,now,automatic})
+  const task=await tasks?.mount({current,draw,feed,session,ui,meta,calls,sent,now,automatic,model:()=>model})
   if (reader) connect()
   const rail=reader?{...reader,revision:()=>revision,
     listen(node,type,action,belongs=()=>refs.rail.contains(node)) {
@@ -177,7 +177,7 @@ export async function railExample({createView,reference,guarded=true,automatic=f
       onRequestGet:(trace,turn)=>trace===ui.selected && reader.hint('turn',turn)
     }:native.handlers),...task?.handlers}
   view=createView(document,refs,{handlers,agents,actions:adapter.actions,now,rail,task:task?.controls,
-    finish:task?.review,...task?.answer,
+    finish:task?.review,...task?.answer,...task?.viewPorts,
     fetchTrace:(trace,from,to)=>raw({trace,from,to})})
   function state() {
     const active=document.activeElement,field=document.querySelector('#composer-input')
