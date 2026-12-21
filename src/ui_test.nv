@@ -1,5 +1,29 @@
 module ui
 
+test "tag renders nested HTML and custom elements without implicit classes" {
+    ro card = tag("user-card", modifiers().class("wide").attr("data-id", "a&b"), [
+        text(modifiers(), "<name>"),
+        tag("br", modifiers(), []),
+    ])
+    ro section = tag("section", modifiers(), [card])
+    assert(section.children().len() == 1)
+    assert(card.children().len() == 2)
+    assert(render(section) == "<section><user-card class=\"wide\" data-id=\"a&amp;b\"><span class=\"ui-text\">&lt;name&gt;</span><br></user-card></section>")
+}
+
+test "generic input owns its attributes and void tags omit the end tag" {
+    ro m = modifiers().attr("type", "email").attr("aria-label", "Email").disabled(true)
+    assert(render(tag("input", m, [])) == "<input disabled type=\"email\" aria-label=\"Email\">")
+    assert(render(tag("custom-2", modifiers(), [])) == "<custom-2></custom-2>")
+}
+
+test "invalid names and incompatible content fall back without losing children" {
+    for name in ["", "9a", "div onclick", "a>b", "script", "style", "br"] {
+        ro node = Tag(name, modifiers(), [text(modifiers(), "ok")])
+        assert(render(node) == "<div><span class=\"ui-text\">ok</span></div>")
+    }
+}
+
 test "extra attributes retain insertion order and escape the last value" {
     ro m = modifiers().attr("data-x", "old").attr("aria-label", "Open").attr("data-x", "<&\"").id("b")
     assert(render(button(m, "Go")) == "<button class=\"ui-button\" id=\"b\" data-x=\"&lt;&amp;&quot;\" aria-label=\"Open\">Go</button>")

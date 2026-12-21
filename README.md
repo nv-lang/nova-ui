@@ -1,5 +1,22 @@
 # NovaUI
 
+## HTML and custom elements
+
+```nova
+ro card = tag("user-card", modifiers().attr("data-id", "42"), [
+    text(modifiers(), "Anna"),
+    tag("br", modifiers(), []),
+])
+```
+
+`Tag(str, Modifiers, []View)` preserves child order and has no implicit CSS
+class. Update exhaustive matches on View to handle Tag. Use trusted names
+matching `[a-z][a-z0-9_-]*`. Void elements such as br and input have no end
+tag. Invalid names, void elements with children, and unsupported contexts
+such as script, style, textarea, title, svg and math render as div with the
+same modifiers and children. Use the dedicated textarea component for text.
+The tag constructor does not sanitize untrusted HTML or check nesting rules.
+
 ## Extra HTML attributes
 
 ```nova
@@ -15,8 +32,8 @@ the record. Existing record literals need the new field `attrs: None`.
 Use trusted attribute names matching `[a-z][a-z0-9_-]*`. The renderer skips
 invalid names, names beginning with `on`, and the managed names `class`,
 `id`, `title`, `disabled`, `data-key`, `data-nova`, `data-ref` and `data-action`.
-Use the dedicated setters for those. Inputs and textareas reserve
-`aria-label` and `placeholder`. Inputs also reserve `type`, `value`,
+Use the dedicated setters for those. Field, Search and TextArea reserve
+`aria-label` and `placeholder`. Field and Search also reserve `type`, `value`,
 `autocomplete` and `spellcheck`. Textareas reserve `rows`.
 Attribute escaping does not validate URLs or CSS. Use `disabled(false)`
 to omit the boolean attribute.

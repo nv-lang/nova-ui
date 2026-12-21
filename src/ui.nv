@@ -41,9 +41,9 @@ export type FieldProps {
     placeholder str,
 }
 
-/// One node of the HTML tree: two containers (`Row`, `Column`) and five
-/// leaves (`Text`, `Button`, `TextArea`, `Field`, `Search`).
+/// One node of the HTML tree. Tag renders a named element without a base class.
 export type View enum
+    | Tag(str, Modifiers, []View)
     | Row(Modifiers, []View)
     | Column(Modifiers, []View)
     | Text(Modifiers, str)
@@ -64,6 +64,9 @@ export fn modifiers() -> Modifiers => {
     attrs: None,
 }
 
+/// Use trusted lowercase HTML names. Invalid names and void elements with
+/// children render as div so that their children remain visible.
+export fn tag(name str, m Modifiers, children []View) -> View => Tag(name, m, children)
 export fn row(m Modifiers, children []View) -> View => Row(m, children)
 export fn column(m Modifiers, children []View) -> View => Column(m, children)
 export fn text(m Modifiers, s str) -> View => Text(m, s)
@@ -110,8 +113,8 @@ export fn Modifiers mut @attr(name str, value str) -> @ {
     }
 }
 
-fn valid_attr(name str) -> bool {
-    if name.is_empty() || name.starts_with("on") { return false }
+fn html_name(name str) -> bool {
+    if name == "" { return false }
     mut first = true
     for c in name {
         if c < 'a' || c > 'z' {
@@ -119,6 +122,11 @@ fn valid_attr(name str) -> bool {
         }
         first = false
     }
+    true
+}
+
+fn valid_attr(name str) -> bool {
+    if !html_name(name) || name.starts_with("on") { return false }
     match name {
         "class" | "id" | "title" | "disabled" => false
         "data-key" | "data-nova" | "data-ref" | "data-action" => false
@@ -160,6 +168,7 @@ export fn Modifiers mut @disabled(v bool) -> @ {
 
 /// Children of a container; empty for every leaf.
 export fn View @children() -> []View => match @ {
+    Tag(_, _, cs) => cs
     Row(_, cs)    => cs
     Column(_, cs) => cs
     Text(_, _)    => []View.new()
@@ -235,8 +244,31 @@ export fn render(v View) -> str {
     sb
 }
 
+fn void_element(name str) -> bool => match name {
+    "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" => true
+    "link" | "meta" | "source" | "track" | "wbr" | "param" => true
+    _ => false
+}
+
+// These elements need a different text model or a different namespace.
+fn normal_element(name str) -> bool => match name {
+    "script" | "style" | "textarea" | "title" | "iframe" | "noscript" => false
+    "xmp" | "plaintext" | "noembed" | "noframes" | "svg" | "math" => false
+    _ => html_name(name)
+}
+
 fn StringBuilder mut @render_node(v View) -> () {
     match v {
+        Tag(name, m, cs) => {
+            ro element = if !normal_element(name) || (cs.len() > 0 && void_element(name)) { "div" } else { name }
+            @render_open(element, "", m)
+            if !void_element(element) {
+                for c in cs { @render_node(c) }
+                @append("</")
+                @append(element)
+                @append(">")
+            }
+        }
         Row(m, cs) => {
             @render_open("div", "ui-row", m)
             for c in cs { @render_node(c) }
@@ -324,13 +356,15 @@ fn StringBuilder mut @render_open(tag str, base_class str, m Modifiers) -> () {
 fn StringBuilder mut @render_start(tag str, base_class str, m Modifiers) -> () {
     @append("<")
     @append(tag)
-    @append(" class=\"")
-    @append(base_class)
-    if Some(c) = m.class {
-        @append(" ")
-        @append(escape_html(c))
+    if base_class != "" || m.class.is_some() {
+        @append(" class=\"")
+        @append(base_class)
+        if Some(c) = m.class {
+            if base_class != "" { @append(" ") }
+            @append(escape_html(c))
+        }
+        @append("\"")
     }
-    @append("\"")
     if Some(k) = m.key {
         @append(" data-key=\"")
         @append(escape_html(k))
@@ -365,11 +399,12 @@ fn StringBuilder mut @render_start(tag str, base_class str, m Modifiers) -> () {
         @append(" disabled")
     }
     if Some(attrs) = m.attrs {
+        ro managed_input = tag == "input" && base_class != ""
         for (name, value) in attrs.iter() {
             if !valid_attr(name) { continue }
-            if tag == "input" && (name == "type" || name == "value" || name == "autocomplete" || name == "spellcheck") { continue }
+            if managed_input && (name == "type" || name == "value" || name == "autocomplete" || name == "spellcheck") { continue }
             if tag == "textarea" && name == "rows" { continue }
-            if (tag == "input" || tag == "textarea") && (name == "aria-label" || name == "placeholder") { continue }
+            if (managed_input || tag == "textarea") && (name == "aria-label" || name == "placeholder") { continue }
             @append(" ")
             @append(name)
             @append("=\"")
