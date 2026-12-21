@@ -1,6 +1,6 @@
 module kanban_min
 
-import ui.{View, Tag, Text, Button, Field, Visible, Mount, ItemField, itemField, component, signal, collection, renderInteractive}
+import ui.{View, Tag, Text, Button, Field, Visible, Mount, ForEach, ItemField, itemField, component, signal, collection, renderInteractive}
 
 type Task { title ItemField }
 
@@ -44,7 +44,7 @@ fn App() -> View {
         Button("Load").onClick(js! {
             state.tasks = [{key: "a", title: "First"}, {key: "b", title: "Second"}]
         })
-        tasks.each { |task| Card(task) }
+        ForEach(tasks) { |task| Card(task) }
     }
 }
 

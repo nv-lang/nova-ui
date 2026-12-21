@@ -127,6 +127,9 @@ export fn Mount(flag BoolSignal, content fn() -> View) -> View {
 export fn ForEach(items RowsSignal, content fn() -> View) -> View =>
     tag("div", attrs().attr("data-each", items.key), [tag("template", attrs(), [content()])])
 
+export fn[T] ForEach(items Collection[T], content fn(T) -> View) -> View =>
+    items.each(content)
+
 export fn Collection[T] @each(content fn(T) -> View) -> View =>
     tag("div", attrs().attr("data-each", @source.key), [tag("template", attrs(), [content(@fields)])])
 

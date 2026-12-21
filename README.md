@@ -90,7 +90,7 @@ fn Board() -> View {
         Button("Load").onClick(js! {
             state.tasks = [{key: "a", title: "First"}, {key: "b", title: "Second"}]
         })
-        tasks.each { |task| Card(task) }
+        ForEach(tasks) { |task| Card(task) }
     }
 }
 
@@ -100,6 +100,10 @@ fn Card(task Task) -> View {
     }
 }
 ```
+
+The parameterized block after `ForEach(tasks)` requires the experimental
+Oracle D43 extension. With the same NovaUI API you can also write
+`tasks.each { |task| Card(task) }` or `ForEach(tasks, |task| Card(task))`.
 
 Use ordinary Nova `if` and `for` for server-side control flow. Use
 `Visible(flag) { Editor() }` to hide an element while retaining its state.
