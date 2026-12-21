@@ -1,0 +1,28 @@
+module kanban_min
+
+import ui.{View, Tag, Row, Text, Button, attrs, renderInteractive}
+
+fn Counter(initial int) -> View {
+    Tag("section", attrs().component("counter").state("count", initial)) {
+        Text(initial.to_str()).bindText("count")
+        Row {
+            Button("−").onClick(js! {
+                state.count--
+            })
+            Button("+").onClick(js! {
+                state.count++
+            })
+        }
+    }
+}
+
+fn App() -> View {
+    Counter(5)
+    Counter(20)
+}
+
+fn main() Io -> () {
+    ro page = renderInteractive(App())
+    println(page.html)
+    println(page.client)
+}

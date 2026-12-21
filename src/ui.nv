@@ -1,50 +1,153 @@
-// ui — server-side HTML view tree for Nova (Oracle 0.1.19).
-//
-// A `View` is built explicitly: the caller passes children as a `[]View`
-// array to Row/Column, the library only renders. Nothing is derived from
-// the caller's items, and no compiler support beyond stock Nova is used.
+// NovaUI: a View collects zero or more HTML parts without a wrapper.
 module ui
 
 import std.collections.index_map.{IndexMap}
 
-/// One ordered map shared by all views using this set of attributes.
-/// The client uses data-key for stable identity during reconciliation.
+/// Copies share the ordered map. Use attrs() for each independent element.
 export type Attributes {
     values IndexMap[str, str]
 }
-
-/// One node of the HTML tree. Tag renders a named element without a base class.
-export type View enum
-    | Tag(str, Attributes, []View)
-    | Row(Attributes, []View)
-    | Column(Attributes, []View)
-    | Text(Attributes, str)
-    | Button(Attributes, str)
-    | TextArea(Attributes, str)
-    | Field(Attributes)
-    | Search(Attributes)
 
 export fn attrs() -> Attributes => {
     values: IndexMap[str, str].new()
 }
 
-/// Use trusted lowercase HTML names. Invalid names and void elements with
-/// children render as div so that their children remain visible.
-export fn tag(name str, m Attributes, children []View) -> View => Tag(name, m, children)
-export fn row(m Attributes, children []View) -> View => Row(m, children)
-export fn column(m Attributes, children []View) -> View => Column(m, children)
-export fn text(m Attributes, s str) -> View => Text(m, s)
-export fn button(m Attributes, label str) -> View => Button(m, label)
+type HtmlPart enum
+    | Characters(str)
+    | Element(str, str, Attributes, []View, str, str, Option[str])
 
-/// The text is the element body. Set aria-label and placeholder via attr().
-export fn textarea(m Attributes, value str) -> View => TextArea(m, value)
+/// A single component and a sequence of components have the same type.
+#from_items
+export type View priv {
+    parts []HtmlPart
+}
 
-/// Single-line inputs read value, aria-label and placeholder from the map.
-/// Rendering strips CR and LF from value without mutating the map.
-export fn field(m Attributes) -> View => Field(m)
+export fn View.new(cap int = 0) -> Self => { parts: []HtmlPart.new(cap) }
 
-/// Search input. The browser decides whether to enable spellcheck.
-export fn search(m Attributes) -> View => Search(m)
+export fn View mut @push(child View) -> @ {
+    for part in child.parts { @parts.push(part) }
+}
+
+fn one(part HtmlPart) -> View => { parts: [part] }
+
+fn roots(v View) -> []View {
+    mut out = []View.new(cap: v.parts.len())
+    for part in v.parts { out.push(one(part)) }
+    out
+}
+
+/// Children of a single element, or the roots of a sequence.
+export fn View @children() -> []View {
+    if @parts.len() != 1 { return roots(@) }
+    match @parts[0] {
+        Characters(_) => []View.new()
+        Element(_, _, _, cs, _, _, _) => cs
+    }
+}
+
+/// Declare an integer signal on the component root.
+export fn Attributes mut @state(name str, initial int) -> @ {
+    if html_name(name) { @attr("data-state-".concat(name), initial.to_str()) }
+}
+
+/// A text binding owns its span, including the initial SSR value.
+export fn View @bindText(name str) -> View =>
+    tag("span", attrs().attr("data-bind-text", name), [@])
+
+/// Trusted JavaScript source only. Never concatenate input into this body.
+export fn View @onClick(script str) -> View {
+    assert(@parts.len() == 1)
+    match @parts[0] {
+        Characters(_) => { assert(false); View.new() }
+        Element(name, base, m, cs, body, control, click) => {
+            assert(!m.values.contains("data-action"))
+            assert(!click.is_some())
+            one(Element(name, base, m, cs, body, control, Some(script)))
+        }
+    }
+}
+
+/// A block is evaluated once. Its roots become direct children of the tag.
+export fn Tag(name str, m Attributes, content fn() -> View) -> View =>
+    tag(name, m, roots(content()))
+
+/// Plain escaped text without an extra element.
+export fn Text(value str) -> View => one(Characters(value))
+
+export fn Button(label str) -> View {
+    Tag("button", attrs().class("ui-button")) {
+        Text(label)
+    }
+}
+
+export fn Column(content fn() -> View) -> View {
+    Tag("div", attrs().class("ui-column")) {
+        content()
+    }
+}
+
+export fn Row(content fn() -> View) -> View {
+    Tag("div", attrs().class("ui-row")) {
+        content()
+    }
+}
+
+// Explicit constructors for existing arrays and attributed controls.
+export fn tag(name str, m Attributes, children []View) -> View =>
+    one(Element(safe_tag(name, children.len()), "", m, children, "", "", None))
+
+export fn row(m Attributes, children []View) -> View =>
+    one(Element("div", "ui-row", m, children, "", "", None))
+
+export fn column(m Attributes, children []View) -> View =>
+    one(Element("div", "ui-column", m, children, "", "", None))
+
+export fn text(m Attributes, s str) -> View =>
+    one(Element("span", "ui-text", m, [], s, "", None))
+
+export fn button(m Attributes, label str) -> View =>
+    one(Element("button", "ui-button", m, [], label, "", None))
+
+export fn textarea(m Attributes, value str) -> View =>
+    one(Element("textarea", "ui-textarea", m, [], textarea_body(value), "textarea", None))
+
+export fn field(m Attributes) -> View =>
+    one(Element("input", "ui-field", m, [], "", "text", None))
+
+export fn search(m Attributes) -> View =>
+    one(Element("input", "ui-search", m, [], "", "search", None))
+
+// Resolve live attributes at render time without changing the caller's map.
+fn control_attrs(m Attributes, kind str) -> Attributes {
+    mut out = attrs()
+    for (name, value) in m.values.iter() {
+        if name == "aria-label" || name == "placeholder" || name == "value" { continue }
+        if kind == "textarea" {
+            if name == "rows" { continue }
+        } else if name == "type" || name == "autocomplete" || name == "spellcheck" {
+            continue
+        }
+        ro _ = out.values.insert(name, value)
+    }
+    if kind != "textarea" {
+        out.attr("type", kind).attr("value", single_line(m.values.get("value") ?? "")).attr("autocomplete", "off")
+        if kind == "text" { out.attr("spellcheck", "false") }
+    }
+    if Some(label) = m.values.get("aria-label") {
+        if label != "" { out.attr("aria-label", label) }
+    }
+    if Some(hint) = m.values.get("placeholder") {
+        if hint != "" { out.attr("placeholder", hint) }
+    }
+    if kind == "textarea" { out.attr("rows", "1") }
+    out
+}
+
+// The HTML parser drops the initial newline after the opening tag.
+fn textarea_body(value str) -> str {
+    if value.starts_with("\n") || value.starts_with("\r") { return "\n".concat(value) }
+    value
+}
 
 // --- mutable attributes (fluent: return the receiver) ----------------------
 //
@@ -117,18 +220,6 @@ export fn Attributes mut @disabled(v bool) -> @ {
     }
 }
 
-/// Children of a container; empty for every leaf.
-export fn View @children() -> []View => match @ {
-    Tag(_, _, cs) => cs
-    Row(_, cs)    => cs
-    Column(_, cs) => cs
-    Text(_, _)    => []View.new()
-    Button(_, _)  => []View.new()
-    TextArea(_, _) => []View.new()
-    Field(_)   => []View.new()
-    Search(_)  => []View.new()
-}
-
 // --- rendering -------------------------------------------------------------
 
 // All five delimiters are ASCII, so both sides of a match are UTF-8 boundaries.
@@ -191,8 +282,30 @@ fn single_line(s str) -> str {
 /// Renders the whole tree to one HTML str.
 export fn render(v View) -> str {
     consume sb = StringBuilder.new(cap: 256)
-    sb.render_node(v)
+    mut handlers = []str.new()
+    sb.render_node(v, handlers)
     sb
+}
+
+/// Serve html and client together. The client is an external ES module.
+export type Interactive {
+    html str,
+    client str
+}
+
+export fn renderInteractive(v View) -> Interactive {
+    mut handlers = []str.new()
+    consume markup = StringBuilder.new(cap: 256)
+    markup.render_node(v, handlers)
+    consume js = StringBuilder.new(cap: 128)
+    js.append("export default [\n")
+    for script in handlers {
+        js.append("({state,el,event,root,refs}) => {\n")
+        js.append(script)
+        js.append("\n},\n")
+    }
+    js.append("]\n")
+    { html: markup.into_str(), client: js.into_str() }
 }
 
 fn void_element(name str) -> bool => match name {
@@ -208,83 +321,34 @@ fn normal_element(name str) -> bool => match name {
     _ => html_name(name)
 }
 
-fn StringBuilder mut @render_node(v View) -> () {
-    match v {
-        Tag(name, m, cs) => {
-            ro element = if !normal_element(name) || (cs.len() > 0 && void_element(name)) { "div" } else { name }
-            @render_open(element, "", m)
-            if !void_element(element) {
-                for c in cs { @render_node(c) }
-                @append("</")
-                @append(element)
+fn safe_tag(name str, count int) -> str {
+    if !normal_element(name) || (count > 0 && void_element(name)) { return "div" }
+    name
+}
+
+fn StringBuilder mut @render_node(v View, mut handlers []str) -> () {
+    for part in v.parts {
+        match part {
+            Characters(value) => { @append(escape_html(value)) }
+            Element(name, base, m, cs, body, control, click) => {
+                if control == "" { @render_start(name, base, m) }
+                else { @render_start(name, base, control_attrs(m, control)) }
+                if Some(script) = click {
+                    assert(!m.values.contains("data-action"))
+                    @render_attr("data-action", "click-".concat(handlers.len().to_str()))
+                    handlers.push(script)
+                }
                 @append(">")
+                if !void_element(name) {
+                    if body != "" { @append(escape_html(body)) }
+                    for c in cs { @render_node(c, handlers) }
+                    @append("</")
+                    @append(name)
+                    @append(">")
+                }
             }
         }
-        Row(m, cs) => {
-            @render_open("div", "ui-row", m)
-            for c in cs { @render_node(c) }
-            @append("</div>")
-        }
-        Column(m, cs) => {
-            @render_open("div", "ui-column", m)
-            for c in cs { @render_node(c) }
-            @append("</div>")
-        }
-        Text(m, s) => {
-            @render_open("span", "ui-text", m)
-            @append(escape_html(s))
-            @append("</span>")
-        }
-        Button(m, label) => {
-            @render_open("button", "ui-button", m)
-            @append(escape_html(label))
-            @append("</button>")
-        }
-        TextArea(m, value) => {
-            @render_start("textarea", "ui-textarea", m)
-            @render_hints(m)
-            @append(" rows=\"1\">")
-            // The HTML parser drops one line feed right after the start tag
-            // and folds CR and CRLF to LF, so a value starting with any line
-            // break gets a spare line feed in front.
-            if value.starts_with("\n") || value.starts_with("\r") {
-                @append("\n")
-            }
-            @append(escape_html(value))
-            @append("</textarea>")
-        }
-        Field(m) => @render_input(m, false)
-        Search(m) => @render_input(m, true)
     }
-}
-
-fn StringBuilder mut @render_input(m Attributes, is_search bool) -> () {
-    ro kind = if is_search { "search" } else { "text" }
-    ro css = if is_search { "ui-search" } else { "ui-field" }
-    @render_start("input", css, m)
-    @render_attr("type", kind)
-    ro value = m.values.get("value") ?? ""
-    @render_attr("value", single_line(value))
-    @append(" autocomplete=\"off\"")
-    if !is_search { @append(" spellcheck=\"false\"") }
-    @render_hints(m)
-    @append(">")
-}
-
-fn StringBuilder mut @render_hints(m Attributes) -> () {
-    if Some(label) = m.values.get("aria-label") {
-        if label != "" { @render_attr("aria-label", label) }
-    }
-    if Some(hint) = m.values.get("placeholder") {
-        if hint != "" { @render_attr("placeholder", hint) }
-    }
-}
-
-// `tag class="ui-x <user class>"` + the attributes; the user-supplied parts go
-// through escape_html. Extra names are checked again at the output boundary.
-fn StringBuilder mut @render_open(tag str, base_class str, m Attributes) -> () {
-    @render_start(tag, base_class, m)
-    @append(">")
 }
 
 // `<tag class="ui-x <user class>"` + the attributes, without the closing `>`;
@@ -311,12 +375,8 @@ fn StringBuilder mut @render_start(tag str, base_class str, m Attributes) -> () 
     @render_named(m, "data-ref")
     @render_named(m, "data-action")
     if m.values.contains("disabled") { @append(" disabled") }
-    ro managed_input = tag == "input" && base_class != ""
     for (name, value) in m.values.iter() {
         if !valid_attr(name) { continue }
-        if managed_input && (name == "type" || name == "value" || name == "autocomplete" || name == "spellcheck") { continue }
-        if tag == "textarea" && (name == "rows" || name == "value") { continue }
-        if (managed_input || tag == "textarea") && (name == "aria-label" || name == "placeholder") { continue }
         @render_attr(name, value)
     }
 }

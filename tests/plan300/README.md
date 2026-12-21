@@ -1,7 +1,7 @@
 # Plan 300 integration probes
 
 These tests build a small native application against the real ui package.
-They do not enable experimental syntax in the normal library. Run with a
+The library now requires D511 and D512 even in the control. Run with a
 Linux Nova toolchain on PATH, Clang and a new absolute scratch path per run.
 
 ```sh
@@ -28,17 +28,25 @@ script. Select a subset of the three numbers to isolate a compiler change.
 * 513 embeds the handler as a raw JS literal. Exact output includes the
   indentation, template literal and final newline.
 * names also removes the Make prefix. This is a separate regression probe
-  for name collisions with imported ui.View variants.
+  for name collisions with imported component functions.
 
-The local View wrapper holds zero or more existing ui.View nodes. Its push
-appends the nodes in order. This models a fragment without changing the
-public ui enum or adding a wrapper element to the DOM.
+The local Screen wrapper exercises a second builder over ui.View without
+adding a wrapper element to the DOM. Applications can return ui.View directly.
+To reproduce the separate Oracle constructor lookup issue with two builders
+named View, retain the original template names:
+
+```sh
+python3 tests/plan300/verify.py "$SCRATCH/duplicate" 511 512 513 names duplicate-view
+```
 
 The compiler must check and build, the native program must match the
 expected bytes and the resulting page must respond to Enter in Chromium.
 Use a Python environment with Playwright and Chromium for browser.py.
-The names probe and the three new language forms are expected to fail
-on unmodified Oracle 0.1.19. A failed probe exits nonzero and keeps the
+With the Windows Oracle 0.1.19 candidate and the Linux plan 300 build,
+duplicate-view reports E_FROM_ITEMS_NO_CTOR. With Screen, names builds
+but the native application fails in Row (Windows 0xc0000005, Linux SIGSEGV).
+The control, full and captures probes pass on the Linux build.
+A failed probe exits nonzero and keeps the
 generated package and build.log under examples/kanban_min in its stage.
 
 For D513 also run the entire Kanban client through the same compiler.

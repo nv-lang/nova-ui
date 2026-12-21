@@ -42,8 +42,10 @@ test "generic input owns its attributes and void tags omit the end tag" {
 
 test "invalid names and incompatible content fall back without losing children" {
     for name in ["", "9a", "div onclick", "a>b", "script", "style", "br"] {
-        ro node = Tag(name, attrs(), [text(attrs(), "ok")])
+        ro node = tag(name, attrs(), [text(attrs(), "ok")])
         assert(render(node) == "<div><span class=\"ui-text\">ok</span></div>")
+        ro block = Tag(name, attrs()) { text(attrs(), "ok") }
+        assert(render(block) == render(node))
     }
 }
 
@@ -105,6 +107,30 @@ test "user text and attributes are escaped" {
     ro m = attrs().key("k\"1").class("x\"><script>").title("a&b")
     ro html = render(text(m, "<script>alert(1)</script>"))
     assert(html == "<span class=\"ui-text x&quot;&gt;&lt;script&gt;\" data-key=\"k&quot;1\" title=\"a&amp;b\">&lt;script&gt;alert(1)&lt;/script&gt;</span>")
+}
+
+fn Card(title str, content fn() -> View) -> View {
+    Tag("section", attrs().class("card")) {
+        Tag("h2", attrs()) { Text(title) }
+        content()
+    }
+}
+
+test "components flatten their blocks and escape unwrapped text" {
+    ro card = Card("A&B") {
+        Text("<x>")
+        Button("OK")
+    }
+    assert(card.children().len() == 3)
+    assert(render(card) == "<section class=\"card\"><h2>A&amp;B</h2>&lt;x&gt;<button class=\"ui-button\">OK</button></section>")
+}
+
+test "click code belongs to the module and leaves the original view alone" {
+    ro plain = Button("Test")
+    ro page = renderInteractive(plain.onClick("state.count++"))
+    assert(page.html == "<button class=\"ui-button\" data-action=\"click-0\">Test</button>")
+    assert(page.client.contains("state.count++"))
+    assert(render(plain) == "<button class=\"ui-button\">Test</button>")
 }
 
 test "row and column nest children in order" {

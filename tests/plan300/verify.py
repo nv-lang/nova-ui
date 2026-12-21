@@ -31,6 +31,10 @@ def source(features):
     if "names" in features:
         common = common.replace("Make", "")
         app = app.replace("Make", "")
+    # Keep the original two-View collision independently reproducible.
+    if "duplicate-view" not in features:
+        common = common.replace("View", "Screen").replace("widgets.Screen", "widgets.View")
+        app = app.replace("View", "Screen")
     script = ""
     if "513" in features:
         script = 'fn script() -> str => js! {\n' + read("save.js") + '}\n'
@@ -90,12 +94,12 @@ def verify(stage, features, nova):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("stage", type=Path, help="new scratch directory")
-    parser.add_argument("features", nargs="*", help="511 512 513 names, or captures alone")
+    parser.add_argument("features", nargs="*", help="511 512 513 names duplicate-view, or captures alone")
     parser.add_argument("--nova", default="nova")
     args = parser.parse_args()
     stage = args.stage.resolve()
     features = set(args.features)
-    if features != {"captures"} and features - {"511", "512", "513", "names"}:
+    if features != {"captures"} and features - {"511", "512", "513", "names", "duplicate-view"}:
         parser.error("unknown feature")
     stage.mkdir(parents=True, exist_ok=False)
     subprocess.run(["git", "init", "-q", str(stage)], check=True)

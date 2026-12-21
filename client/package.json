@@ -5,11 +5,13 @@
   "type": "module",
   "exports": {
     ".": "./index.js",
+    "./reactive": "./reactive.js",
     "./diagram.css": "./diagram.css",
     "./message-blocks.css": "./message-blocks.css"
   },
   "files": [
     "index.js",
+    "reactive.js",
     "field.js",
     "composer.js",
     "choice-form.js",

@@ -1,5 +1,45 @@
 # NovaUI
 
+## Declarative components
+
+Use an Oracle build with D511 and D512. D513 adds literal JavaScript bodies.
+Components return a single public `View` type. A block collects its results
+in order without adding a wrapper. `Text` escapes plain content. The older
+`text(attrs(), label)` constructor also supplies a styled span.
+
+```nova
+fn Counter(initial int) -> View {
+    Tag("section", attrs().component("counter").state("count", initial)) {
+        Text(initial.to_str()).bindText("count")
+        Button("+").onClick(js! {
+            state.count++
+        })
+    }
+}
+```
+
+Call `renderInteractive(App())` once. Serve its `html` as the contents of a
+dedicated container and its `client` as an external ES module. Keep the two
+outputs versioned together. Handler indices are local to one render.
+Only supply trusted source to `onClick`. It accepts executable code, never
+user data. The handler receives `state`, `el`, `event`, `root` and `refs`.
+
+```js
+import {bindReactive} from 'nova-ui-client/reactive'
+import * as signals from '@preact/signals-core'
+import handlers from './actions.js'
+
+const app = document.querySelector('#app')
+const live = bindReactive(app, handlers, signals)
+```
+
+Resolve imports with a bundler or an import map. Signals Core is supplied
+by the application. This optional entry point supports safe integer state,
+text bindings and synchronous click handlers. Each component has its own
+state. Call `bindReactive` again after changing the DOM to refresh bindings
+and dispose removed instances. A new key or root element resets the state.
+Use `render` for static views. See the [two-counter test](tests/kanban-reactivity/counter.nv).
+
 ## HTML and custom elements
 
 ```nova
@@ -9,8 +49,8 @@ ro card = tag("user-card", attrs().attr("data-id", "42"), [
 ])
 ```
 
-`Tag(str, Attributes, []View)` preserves child order and has no implicit CSS
-class. Update exhaustive matches on View to handle Tag. Use trusted names
+`tag(str, Attributes, []View)` preserves child order and has no implicit CSS
+class. Use `Tag(name, attrs()) { ... }` for a block. Use trusted names
 matching `[a-z][a-z0-9_-]*`. Void elements such as br and input have no end
 tag. Invalid names, void elements with children, and unsupported contexts
 such as script, style, textarea, title, svg and math render as div with the
