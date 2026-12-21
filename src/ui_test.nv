@@ -61,9 +61,9 @@ test "invalid names and managed attributes cannot add markup" {
     assert(render(text(m, "T")) == "<span class=\"ui-text\" data-key=\"k\" role=\"note\">T</span>")
 }
 
-test "extra attributes cannot shadow input properties" {
-    ro m = attrs().attr("name", "q").attr("type", "bad").attr("value", "bad").attr("aria-label", "bad").attr("placeholder", "bad")
-    assert(render(field(m, "v", "Name", "Hint")) == "<input class=\"ui-field\" name=\"q\" type=\"text\" value=\"v\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Name\" placeholder=\"Hint\">")
+test "fixed type wins and field properties use the last attribute values" {
+    mut m = attrs().attr("name", "q").attr("type", "bad").attr("value", "bad").attr("aria-label", "bad").attr("placeholder", "bad")
+    assert(render(field(m.attr("value", "v").attr("aria-label", "Name").attr("placeholder", "Hint"))) == "<input class=\"ui-field\" name=\"q\" type=\"text\" value=\"v\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Name\" placeholder=\"Hint\">")
 }
 
 test "escape_html returns the original storage without allocating for plain text" {
@@ -131,44 +131,44 @@ test "children returns the array passed by the caller" {
     ro r = row(attrs(), kids)
     assert(r.children().len() == 1)
     assert(button(attrs(), "x").children().len() == 0)
-    assert(textarea(attrs(), "x", "l", "p").children().len() == 0)
-    assert(textarea(attrs(), "\n", "", "").children().len() == 0)
-    assert(field(attrs(), "", "", "").children().len() == 0)
-    assert(search(attrs(), "\n", "", "").children().len() == 0)
+    assert(textarea(attrs().attr("aria-label", "l").attr("placeholder", "p"), "x").children().len() == 0)
+    assert(textarea(attrs(), "\n").children().len() == 0)
+    assert(field(attrs().attr("value", "")).children().len() == 0)
+    assert(search(attrs().attr("value", "\n")).children().len() == 0)
 }
 
 test "textarea renders one row with label and placeholder, without a value attribute" {
-    ro html = render(textarea(attrs(), "hi", "Comment", "Type here"))
+    ro html = render(textarea(attrs().attr("aria-label", "Comment").attr("placeholder", "Type here"), "hi"))
     assert(html == "<textarea class=\"ui-textarea\" aria-label=\"Comment\" placeholder=\"Type here\" rows=\"1\">hi</textarea>")
     assert(!html.contains("value="))
 }
 
 test "textarea omits an empty label and placeholder and renders an empty field" {
-    assert(render(textarea(attrs(), "", "", "")) == "<textarea class=\"ui-textarea\" rows=\"1\"></textarea>")
+    assert(render(textarea(attrs(), "")) == "<textarea class=\"ui-textarea\" rows=\"1\"></textarea>")
 }
 
 test "textarea escapes the value, label and placeholder, including a closing tag" {
-    ro html = render(textarea(attrs(), "</textarea><script>x()</script> & \"'", "a & \" b", "<p>'&"))
+    ro html = render(textarea(attrs().attr("aria-label", "a & \" b").attr("placeholder", "<p>'&"), "</textarea><script>x()</script> & \"'"))
     assert(html == "<textarea class=\"ui-textarea\" aria-label=\"a &amp; &quot; b\" placeholder=\"&lt;p&gt;&#39;&amp;\" rows=\"1\">&lt;/textarea&gt;&lt;script&gt;x()&lt;/script&gt; &amp; &quot;&#39;</textarea>")
     assert(!html.contains("<script>"))
     assert(html.match_indices("</textarea>").len() == 1)
 }
 
 test "textarea keeps a leading line break with a spare line feed" {
-    ro html = render(textarea(attrs(), "\nline", "l", ""))
+    ro html = render(textarea(attrs().attr("aria-label", "l"), "\nline"))
     assert(html == "<textarea class=\"ui-textarea\" aria-label=\"l\" rows=\"1\">\n\nline</textarea>")
     // The parser folds CRLF and a lone CR to LF, so they need the same spare.
-    assert(render(textarea(attrs(), "\r\nline", "", "")).ends_with(">\n\r\nline</textarea>"))
-    assert(render(textarea(attrs(), "\rline", "", "")).ends_with(">\n\rline</textarea>"))
+    assert(render(textarea(attrs(), "\r\nline")).ends_with(">\n\r\nline</textarea>"))
+    assert(render(textarea(attrs(), "\rline")).ends_with(">\n\rline</textarea>"))
     // Only the first character counts.
-    assert(render(textarea(attrs(), "a\n", "", "")).ends_with(">a\n</textarea>"))
-    assert(render(textarea(attrs(), "a\r\nb", "", "")).ends_with(">a\r\nb</textarea>"))
-    assert(render(textarea(attrs(), "\n\n", "", "")).ends_with(">\n\n\n</textarea>"))
+    assert(render(textarea(attrs(), "a\n")).ends_with(">a\n</textarea>"))
+    assert(render(textarea(attrs(), "a\r\nb")).ends_with(">a\r\nb</textarea>"))
+    assert(render(textarea(attrs(), "\n\n")).ends_with(">\n\n\n</textarea>"))
 }
 
 test "textarea keeps multi-line Unicode text" {
     ro value = "Привет\nмир 👋\n\u{1F916}Done"
-    ro html = render(textarea(attrs(), value, "Текст & <сообщение>", "Напиши «🙂»"))
+    ro html = render(textarea(attrs().attr("aria-label", "Текст & <сообщение>").attr("placeholder", "Напиши «🙂»"), value))
     assert(html == "<textarea class=\"ui-textarea\" aria-label=\"Текст &amp; &lt;сообщение&gt;\" placeholder=\"Напиши «🙂»\" rows=\"1\">Привет\nмир 👋\n\u{1F916}Done</textarea>")
 }
 
@@ -176,45 +176,45 @@ test "textarea carries its own attributes once" {
     mut m = attrs().class("wide").id("c1").key("k").reference("input").action("submit").component("Composer")
     m.disabled(true)
     m.title("t")
-    ro html = render(textarea(m, "", "l", ""))
+    ro html = render(textarea(m.attr("aria-label", "l"), ""))
     assert(html == "<textarea class=\"ui-textarea wide\" data-key=\"k\" id=\"c1\" title=\"t\" data-nova=\"Composer\" data-ref=\"input\" data-action=\"submit\" disabled aria-label=\"l\" rows=\"1\"></textarea>")
 }
 
 test "field renders a void text input with a label and a placeholder" {
-    ro html = render(field(attrs(), "hi", "Path", "Type a path"))
+    ro html = render(field(attrs().attr("value", "hi").attr("aria-label", "Path").attr("placeholder", "Type a path")))
     assert(html == "<input class=\"ui-field\" type=\"text\" value=\"hi\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Path\" placeholder=\"Type a path\">")
     // A void element: no closing pair and no child nodes.
     assert(html.ends_with(">") && !html.contains("</") && html.match_indices("<").len() == 1)
 }
 
 test "search renders a void search input without spellcheck" {
-    ro html = render(search(attrs(), "hi", "Query", "Find"))
+    ro html = render(search(attrs().attr("value", "hi").attr("aria-label", "Query").attr("placeholder", "Find")))
     assert(html == "<input class=\"ui-search\" type=\"search\" value=\"hi\" autocomplete=\"off\" aria-label=\"Query\" placeholder=\"Find\">")
     assert(!html.contains("spellcheck"))
 }
 
 test "field and search keep an empty value and omit an empty label and placeholder" {
-    assert(render(field(attrs(), "", "", "")) == "<input class=\"ui-field\" type=\"text\" value=\"\" autocomplete=\"off\" spellcheck=\"false\">")
-    assert(render(search(attrs(), "", "", "")) == "<input class=\"ui-search\" type=\"search\" value=\"\" autocomplete=\"off\">")
-    assert(render(field(attrs(), "v", "", "")) == "<input class=\"ui-field\" type=\"text\" value=\"v\" autocomplete=\"off\" spellcheck=\"false\">")
+    assert(render(field(attrs().attr("value", ""))) == "<input class=\"ui-field\" type=\"text\" value=\"\" autocomplete=\"off\" spellcheck=\"false\">")
+    assert(render(search(attrs().attr("value", ""))) == "<input class=\"ui-search\" type=\"search\" value=\"\" autocomplete=\"off\">")
+    assert(render(field(attrs().attr("value", "v"))) == "<input class=\"ui-field\" type=\"text\" value=\"v\" autocomplete=\"off\" spellcheck=\"false\">")
 }
 
 test "field and search escape the value, label and placeholder" {
     ro specials = "<>&\"'"
-    ro html = render(field(attrs(), "a${specials}\" onfocus=\"x()", "l${specials}\" autofocus onfocus=\"y()", "p${specials}\"><script>z()</script>"))
+    ro html = render(field(attrs().attr("value", "a${specials}\" onfocus=\"x()").attr("aria-label", "l${specials}\" autofocus onfocus=\"y()").attr("placeholder", "p${specials}\"><script>z()</script>")))
     assert(html == "<input class=\"ui-field\" type=\"text\" value=\"a&lt;&gt;&amp;&quot;&#39;&quot; onfocus=&quot;x()\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"l&lt;&gt;&amp;&quot;&#39;&quot; autofocus onfocus=&quot;y()\" placeholder=\"p&lt;&gt;&amp;&quot;&#39;&quot;&gt;&lt;script&gt;z()&lt;/script&gt;\">")
     assert(html.match_indices("<").len() == 1)
     // No attribute boundary survives: the injected text stays inside the quotes.
     assert(!html.contains("<script>") && !html.contains("\" autofocus") && !html.contains("\" onfocus"))
-    ro shtml = render(search(attrs(), specials, specials, specials))
+    ro shtml = render(search(attrs().attr("value", specials).attr("aria-label", specials).attr("placeholder", specials)))
     assert(shtml == "<input class=\"ui-search\" type=\"search\" value=\"&lt;&gt;&amp;&quot;&#39;\" autocomplete=\"off\" aria-label=\"&lt;&gt;&amp;&quot;&#39;\" placeholder=\"&lt;&gt;&amp;&quot;&#39;\">")
 }
 
 test "field and search keep Unicode, emoji and uppercase as is" {
     ro value = "Привет МИР 👋 \u{1F916} Ünïcödé"
-    ro html = render(field(attrs(), value, "Путь & <папки>", "Напиши «🙂»"))
+    ro html = render(field(attrs().attr("value", value).attr("aria-label", "Путь & <папки>").attr("placeholder", "Напиши «🙂»")))
     assert(html == "<input class=\"ui-field\" type=\"text\" value=\"${value}\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Путь &amp; &lt;папки&gt;\" placeholder=\"Напиши «🙂»\">")
-    ro shtml = render(search(attrs(), value, "Поиск", ""))
+    ro shtml = render(search(attrs().attr("value", value).attr("aria-label", "Поиск")))
     assert(shtml == "<input class=\"ui-search\" type=\"search\" value=\"${value}\" autocomplete=\"off\" aria-label=\"Поиск\">")
 }
 
@@ -222,33 +222,51 @@ test "field and search drop line feeds and carriage returns from the value" {
     // The browser strips CR and LF from a single-line input; the markup is
     // normalised the same way.
     for raw in ["\nfirst", "\rfirst", "\r\nfirst", "a\rb", "a\nb", "a\r\nb", "\n\r\n", "a\n", "a\r"] {
-        ro html = render(field(attrs(), raw, "", ""))
+        ro html = render(field(attrs().attr("value", raw)))
         assert(html == "<input class=\"ui-field\" type=\"text\" value=\"${raw.replace("\r", "").replace("\n", "")}\" autocomplete=\"off\" spellcheck=\"false\">")
         assert(!html.contains("\r") && !html.contains("\n"))
-        ro shtml = render(search(attrs(), raw, "", ""))
+        ro shtml = render(search(attrs().attr("value", raw)))
         assert(shtml == "<input class=\"ui-search\" type=\"search\" value=\"${raw.replace("\r", "").replace("\n", "")}\" autocomplete=\"off\">")
     }
     // A tab is not a line break and survives.
-    assert(render(field(attrs(), "a\tb", "", "")).contains("value=\"a\tb\""))
+    assert(render(field(attrs().attr("value", "a\tb"))).contains("value=\"a\tb\""))
 }
 
 test "field and search carry their own attributes once, before the fixed attributes" {
     mut m = attrs().class("mono").id("picker-path").key("k").reference("path").action("open").component("Picker")
     m.disabled(true)
     m.title("t")
-    ro html = render(field(m, "", "Path", ""))
+    ro html = render(field(m.attr("value", "").attr("aria-label", "Path")))
     assert(html == "<input class=\"ui-field mono\" data-key=\"k\" id=\"picker-path\" title=\"t\" data-nova=\"Picker\" data-ref=\"path\" data-action=\"open\" disabled type=\"text\" value=\"\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Path\">")
-    ro shtml = render(search(attrs().class("picker-search").reference("filter"), "", "Filter", ""))
+    ro shtml = render(search(attrs().class("picker-search").reference("filter").attr("value", "").attr("aria-label", "Filter")))
     assert(shtml == "<input class=\"ui-search picker-search\" data-ref=\"filter\" type=\"search\" value=\"\" autocomplete=\"off\" aria-label=\"Filter\">")
 }
 
 test "rendering is read-only: a second render gives the same markup" {
-    ro v = field(attrs().key("a"), "x", "y", "z")
+    ro v = field(attrs().key("a").attr("value", "x").attr("aria-label", "y").attr("placeholder", "z"))
     ro first = render(v)
     assert(render(v) == first)
-    ro sv = search(attrs(), "\nq", "y", "z")
+    ro sv = search(attrs().attr("value", "\nq").attr("aria-label", "y").attr("placeholder", "z"))
     ro sfirst = render(sv)
-    assert(render(sv) == sfirst && sfirst == render(search(attrs(), "\nq", "y", "z")))
+    assert(render(sv) == sfirst && sfirst == render(search(attrs().attr("value", "\nq").attr("aria-label", "y").attr("placeholder", "z"))))
     mut m = attrs().key("a")
-    assert(render(field(m, "x", "y", "z")) == first)
+    assert(render(field(m.attr("value", "x").attr("aria-label", "y").attr("placeholder", "z"))) == first)
+}
+
+test "inputs default to empty values and textarea reads only its body" {
+    assert(render(field(attrs())) == render(field(attrs().attr("value", ""))))
+    assert(render(search(attrs())) == render(search(attrs().attr("value", ""))))
+    ro shared = attrs().attr("value", "a\nb").attr("rows", "5").attr("aria-label", "").attr("placeholder", "")
+    assert(render(textarea(shared, "body")) == "<textarea class=\"ui-textarea\" rows=\"1\">body</textarea>")
+    assert(render(field(shared)).contains("value=\"ab\""))
+    assert((shared.values.get("value") ?? "") == "a\nb")
+}
+
+test "separate attributes isolate input values and shared attributes stay live" {
+    mut m = attrs().attr("value", "before")
+    ro first = field(m)
+    ro second = search(attrs().attr("value", "other"))
+    m.attr("value", "after")
+    assert(render(first).contains("value=\"after\""))
+    assert(render(second).contains("value=\"other\""))
 }

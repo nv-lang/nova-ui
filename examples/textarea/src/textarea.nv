@@ -25,10 +25,8 @@ export fn composer(c Composer) -> View =>
         attrs().component("Composer"),
         [
             textarea(
-                attrs().reference("input").disabled(c.disabled),
+                attrs().reference("input").disabled(c.disabled).attr("aria-label", c.label).attr("placeholder", c.placeholder),
                 c.value,
-                c.label,
-                c.placeholder,
             ),
             button(attrs().reference("submit").action("submit"), c.submit_caption),
         ],

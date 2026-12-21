@@ -13,36 +13,28 @@
 ```nova
 import ui.{attrs, field, search, render}
 
-ro html = render(ui.field(
-    attrs().class("mono").id("picker-path").reference("path"),
-    "/Проекты/Демо",
-    "Путь",
-    "",
+ro html = render(field(
+    attrs().class("mono").id("picker-path").reference("path")
+        .attr("value", "/Проекты/Демо")
+        .attr("aria-label", "Путь"),
 ))
 ```
 
 ```nova
-export fn ui.field(m Attributes, value str, label str, placeholder str) -> View
-export fn ui.search(m Attributes, value str, label str, placeholder str) -> View
-
-export type FieldProps {
-    value str,
-    label str,
-    placeholder str,
-}
-
-// Новые варианты enum:
-| Field(Attributes, FieldProps)
-| Search(Attributes, FieldProps)
+export fn field(m Attributes) -> View
+export fn search(m Attributes) -> View
 ```
 
-Существующие варианты `View`, функции `row`, `column`, `text`, `button`,
-`textarea`, `children`, `escape_html`, `render` и их вывод не изменились.
+Передавайте `value`, `aria-label` и `placeholder` через `.attr()`.
+Если `value` отсутствует, поле получает пустую строку.
 
-| Аргумент | Куда попадает | Пустая строка |
+Для независимых полей создавайте отдельные `attrs()`. Если передать один
+объект нескольким полям, изменения его атрибутов будут видны всем при рендеринге.
+
+| Данные | Куда попадает | Пустая строка |
 |---|---|---|
 | `value` | атрибут `value`, через `escape_html`, без `CR` и `LF` | `value=""` всё равно выводится |
-| `label` | `aria-label`, через `escape_html` | атрибут опускается |
+| `aria-label` | `aria-label`, через `escape_html` | атрибут опускается |
 | `placeholder` | `placeholder`, через `escape_html` | атрибут опускается |
 | `m` | `class`, `data-key`, `id`, `title`, `data-nova`, `data-ref`, `data-action`, `disabled` — общие `render_start` и `escape_html`, та же схема, что у остальных элементов | как у остальных |
 
@@ -83,15 +75,13 @@ export type FieldProps {
 `ui.textarea` поведение другое: там переводы строк сохраняются, см.
 [textarea.ru.md](textarea.ru.md).
 
-## Несовместимость для исчерпывающего `match`
+## Разбор View
 
-`View` получил шестой и седьмой варианты. Код, который разбирает `View`
-исчерпывающим `match` без ветки `_`, после обновления не пройдёт проверку
-компилятора. Добавьте ветки:
+Варианты Field и Search теперь содержат только Attributes.
 
 ```nova
-Field(_, _)  => …
-Search(_, _) => …
+Field(_)  => …
+Search(_) => …
 ```
 
 Функция `ui.children()` уже обновлена. На пакеты, которые только строят
@@ -101,9 +91,9 @@ Search(_, _) => …
 
 | Функциональность | Роль машины Алулы | Что делает хост | Граница |
 |---|---|---|---|
-| Сборка `<input>` из `value`, `label`, `placeholder` и атрибутов | Нет | Передаёт готовые строки в `ui.field` или `ui.search` | Рендер не читает состояние и не принимает решений |
+| Сборка `<input>` из `value`, `aria-label`, `placeholder` и атрибутов | Нет | Передаёт готовые строки в `ui.field` или `ui.search` | Рендер не читает состояние и не принимает решений |
 | Выбор вида поля: текст или поиск | Нет | Вызывает `ui.field` или `ui.search` | Произвольный `type` передать нельзя |
-| Экранирование `value`, `label`, `placeholder` и атрибутов | Нет | Ничего: `escape_html` из `ui` | Дополнительные атрибуты проходят проверку имени и экранирование значения |
+| Экранирование `value`, `aria-label`, `placeholder` и атрибутов | Нет | Ничего: `escape_html` из `ui` | Дополнительные атрибуты проходят проверку имени и экранирование значения |
 | Удаление `CR` и `LF` из `value` | Нет | Ничего: рендер нормализует до вывода | Замена перевода пробелом — задача хоста до вызова |
 | Пустое поле | Нет | Передаёт `""` | `value=""` выводится всегда; `aria-label` и `placeholder` опускаются, если пусты |
 | `id`, `data-nova`, `data-ref`, `data-action`, `data-key`, `disabled` | Нет | Находит контролы в браузере, вешает обработчики | Обработчиков в разметке нет, библиотека только выдаёт атрибуты |

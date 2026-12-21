@@ -34,9 +34,13 @@ attributes in insertion order.
 Use trusted attribute names matching `[a-z][a-z0-9_-]*`. The renderer skips
 invalid names, names beginning with `on`, and the managed names `class`,
 `id`, `title`, `disabled`, `data-key`, `data-nova`, `data-ref` and `data-action`.
-Use the dedicated setters for those. Field, Search and TextArea reserve
-`aria-label` and `placeholder`. Field and Search also reserve `type`, `value`,
-`autocomplete` and `spellcheck`. Textareas reserve `rows`.
+Use the dedicated setters for those. Use `field(attrs().attr("value", "Ada"))`
+or `search(attrs())` for single-line inputs. Both control `type`,
+`autocomplete` and `spellcheck`. Pass multiline text as the second argument
+to `textarea(attrs(), "Hello")`. Its `rows` is fixed and it ignores the
+`value` attribute. All three read `aria-label` and `placeholder` from the map.
+Create separate `attrs()` records for independent controls.
+
 Attribute escaping does not validate URLs or CSS. Use `disabled(false)`
 to omit the boolean attribute.
 

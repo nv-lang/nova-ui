@@ -13,22 +13,6 @@ export type Attributes {
     values IndexMap[str, str]
 }
 
-/// Text, accessible name and hint of a multi-line field. `View.TextArea`
-/// carries them, so `render` sees everything the tag needs.
-export type TextAreaProps {
-    value str,
-    label str,
-    placeholder str,
-}
-
-/// Text, accessible name and hint of a single-line field. `View.Field` and
-/// `View.Search` carry them, so `render` sees everything the tag needs.
-export type FieldProps {
-    value str,
-    label str,
-    placeholder str,
-}
-
 /// One node of the HTML tree. Tag renders a named element without a base class.
 export type View enum
     | Tag(str, Attributes, []View)
@@ -36,9 +20,9 @@ export type View enum
     | Column(Attributes, []View)
     | Text(Attributes, str)
     | Button(Attributes, str)
-    | TextArea(Attributes, TextAreaProps)
-    | Field(Attributes, FieldProps)
-    | Search(Attributes, FieldProps)
+    | TextArea(Attributes, str)
+    | Field(Attributes)
+    | Search(Attributes)
 
 export fn attrs() -> Attributes => {
     values: IndexMap[str, str].new()
@@ -52,27 +36,15 @@ export fn column(m Attributes, children []View) -> View => Column(m, children)
 export fn text(m Attributes, s str) -> View => Text(m, s)
 export fn button(m Attributes, label str) -> View => Button(m, label)
 
-/// `value` is the current text of the field, `label` its accessible name
-/// (`aria-label`) and `placeholder` the hint. An empty label or placeholder
-/// is omitted from the markup. The function is a plain constructor: pass the
-/// state of the field on every render.
-export fn textarea(m Attributes, value str, label str, placeholder str) -> View =>
-    TextArea(m, TextAreaProps { value, label, placeholder })
+/// The text is the element body. Set aria-label and placeholder via attr().
+export fn textarea(m Attributes, value str) -> View => TextArea(m, value)
 
-/// `value` is the current text of the field, `label` its accessible name
-/// (`aria-label`) and `placeholder` the hint. An empty label or placeholder
-/// is omitted from the markup, an empty value is still rendered. Carriage
-/// returns and line feeds are removed from `value` before rendering: the
-/// browser drops them from a single-line input, so the markup and the DOM
-/// value agree. The function is a plain constructor: pass the state of the
-/// field on every render.
-export fn field(m Attributes, value str, label str, placeholder str) -> View =>
-    Field(m, FieldProps { value, label, placeholder })
+/// Single-line inputs read value, aria-label and placeholder from the map.
+/// Rendering strips CR and LF from value without mutating the map.
+export fn field(m Attributes) -> View => Field(m)
 
-/// Same as `field`, rendered as `<input type="search">`. No
-/// `spellcheck` attribute is emitted: the decision is left to the browser.
-export fn search(m Attributes, value str, label str, placeholder str) -> View =>
-    Search(m, FieldProps { value, label, placeholder })
+/// Search input. The browser decides whether to enable spellcheck.
+export fn search(m Attributes) -> View => Search(m)
 
 // --- mutable attributes (fluent: return the receiver) ----------------------
 //
@@ -153,8 +125,8 @@ export fn View @children() -> []View => match @ {
     Text(_, _)    => []View.new()
     Button(_, _)  => []View.new()
     TextArea(_, _) => []View.new()
-    Field(_, _)   => []View.new()
-    Search(_, _)  => []View.new()
+    Field(_)   => []View.new()
+    Search(_)  => []View.new()
 }
 
 // --- rendering -------------------------------------------------------------
@@ -268,59 +240,44 @@ fn StringBuilder mut @render_node(v View) -> () {
             @append(escape_html(label))
             @append("</button>")
         }
-        TextArea(m, p) => {
+        TextArea(m, value) => {
             @render_start("textarea", "ui-textarea", m)
-            if !p.label.is_empty() {
-                @append(" aria-label=\"")
-                @append(escape_html(p.label))
-                @append("\"")
-            }
-            if !p.placeholder.is_empty() {
-                @append(" placeholder=\"")
-                @append(escape_html(p.placeholder))
-                @append("\"")
-            }
+            @render_hints(m)
             @append(" rows=\"1\">")
             // The HTML parser drops one line feed right after the start tag
             // and folds CR and CRLF to LF, so a value starting with any line
             // break gets a spare line feed in front.
-            if p.value.starts_with("\n") || p.value.starts_with("\r") {
+            if value.starts_with("\n") || value.starts_with("\r") {
                 @append("\n")
             }
-            @append(escape_html(p.value))
+            @append(escape_html(value))
             @append("</textarea>")
         }
-        Field(m, p) => {
-            @render_start("input", "ui-field", m)
-            @append(" type=\"text\" value=\"")
-            @append(escape_html(single_line(p.value)))
-            @append("\" autocomplete=\"off\" spellcheck=\"false\"")
-            @render_field_props(p)
-        }
-        Search(m, p) => {
-            @render_start("input", "ui-search", m)
-            @append(" type=\"search\" value=\"")
-            @append(escape_html(single_line(p.value)))
-            @append("\" autocomplete=\"off\"")
-            @render_field_props(p)
-        }
+        Field(m) => @render_input(m, false)
+        Search(m) => @render_input(m, true)
     }
 }
 
-// The accessible name and the hint of an input. Appends the last attributes
-// and closes the start tag: the caller writes its fixed attributes first.
-fn StringBuilder mut @render_field_props(p FieldProps) -> () {
-    if !p.label.is_empty() {
-        @append(" aria-label=\"")
-        @append(escape_html(p.label))
-        @append("\"")
-    }
-    if !p.placeholder.is_empty() {
-        @append(" placeholder=\"")
-        @append(escape_html(p.placeholder))
-        @append("\"")
-    }
+fn StringBuilder mut @render_input(m Attributes, is_search bool) -> () {
+    ro kind = if is_search { "search" } else { "text" }
+    ro css = if is_search { "ui-search" } else { "ui-field" }
+    @render_start("input", css, m)
+    @render_attr("type", kind)
+    ro value = m.values.get("value") ?? ""
+    @render_attr("value", single_line(value))
+    @append(" autocomplete=\"off\"")
+    if !is_search { @append(" spellcheck=\"false\"") }
+    @render_hints(m)
     @append(">")
+}
+
+fn StringBuilder mut @render_hints(m Attributes) -> () {
+    if Some(label) = m.values.get("aria-label") {
+        if label != "" { @render_attr("aria-label", label) }
+    }
+    if Some(hint) = m.values.get("placeholder") {
+        if hint != "" { @render_attr("placeholder", hint) }
+    }
 }
 
 // `tag class="ui-x <user class>"` + the attributes; the user-supplied parts go
@@ -358,7 +315,7 @@ fn StringBuilder mut @render_start(tag str, base_class str, m Attributes) -> () 
     for (name, value) in m.values.iter() {
         if !valid_attr(name) { continue }
         if managed_input && (name == "type" || name == "value" || name == "autocomplete" || name == "spellcheck") { continue }
-        if tag == "textarea" && name == "rows" { continue }
+        if tag == "textarea" && (name == "rows" || name == "value") { continue }
         if (managed_input || tag == "textarea") && (name == "aria-label" || name == "placeholder") { continue }
         @render_attr(name, value)
     }

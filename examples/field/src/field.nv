@@ -31,16 +31,10 @@ export fn picker(p Picker) -> View =>
         attrs().component("FolderPicker"),
         [
             field(
-                attrs().class("mono").id("picker-path").reference("path"),
-                p.path,
-                "Путь",
-                "",
+                attrs().class("mono").id("picker-path").reference("path").attr("value", p.path).attr("aria-label", "Путь"),
             ),
             search(
-                attrs().class("picker-search").reference("filter"),
-                p.filter,
-                "Поиск по папкам",
-                "",
+                attrs().class("picker-search").reference("filter").attr("value", p.filter).attr("aria-label", "Поиск по папкам"),
             ),
             button(attrs().reference("go").action("open"), p.open_caption),
             column(

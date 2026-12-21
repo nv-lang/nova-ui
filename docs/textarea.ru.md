@@ -9,34 +9,27 @@
 ```nova
 import ui.{attrs, textarea, render}
 
-ro html = render(ui.textarea(
-    attrs().class("wide").reference("input"),
+ro html = render(textarea(
+    attrs().class("wide").reference("input")
+        .attr("aria-label", "Сообщение")
+        .attr("placeholder", "Напишите сообщение"),
     "Первая строка\nВторая строка",
-    "Сообщение",
-    "Напишите сообщение",
 ))
 ```
 
 ```nova
-export fn ui.textarea(m Attributes, value str, label str, placeholder str) -> View
-
-export type TextAreaProps {
-    value str,
-    label str,
-    placeholder str,
-}
-
-// Новый вариант enum:
-| TextArea(Attributes, TextAreaProps)
+export fn textarea(m Attributes, value str) -> View
 ```
 
-Существующие варианты `View`, функции `row`, `column`, `text`, `button`,
-`children`, `escape_html`, `render` и их вывод не изменились.
+Передавайте `aria-label` и `placeholder` через `.attr()`, а текст вторым аргументом.
 
-| Аргумент | Куда попадает | Пустая строка |
+Для независимых полей создавайте отдельные `attrs()`. Если передать один
+объект нескольким полям, изменения его атрибутов будут видны всем при рендеринге.
+
+| Данные | Куда попадает | Пустая строка |
 |---|---|---|
 | `value` | текст тела `<textarea>…</textarea>`, через `escape_html` | пустое поле |
-| `label` | `aria-label`, через `escape_html` | атрибут опускается |
+| `aria-label` | `aria-label`, через `escape_html` | атрибут опускается |
 | `placeholder` | `placeholder`, через `escape_html` | атрибут опускается |
 | `m` | `class`, `data-key`, `id`, `title`, `data-nova`, `data-ref`, `data-action`, `disabled` — та же схема, что у остальных элементов | как у остальных |
 
@@ -79,11 +72,9 @@ export type TextAreaProps {
 `LF`. Хосту следует нормализовать переводы строк в `LF` до вызова
 `ui.textarea`: после этого `value` и `textarea.value` в браузере совпадают.
 
-## Несовместимость для исчерпывающего `match`
+## Разбор View
 
-`View` получил пятый вариант. Код, который разбирает `View` исчерпывающим
-`match` без ветки `_`, после обновления не пройдёт проверку компилятора.
-Добавьте ветку:
+Второй элемент TextArea теперь содержит строку с текстом поля.
 
 ```nova
 TextArea(_, _) => …
@@ -96,7 +87,7 @@ TextArea(_, _) => …
 
 | Функциональность | Роль машины Алулы | Что делает хост | Граница |
 |---|---|---|---|
-| Сборка `<textarea>` из `value`, `label`, `placeholder` и атрибутов | Нет | Передаёт готовые строки в `ui.textarea` | Рендер не читает состояние и не принимает решений |
+| Сборка `<textarea>` из `value`, `aria-label`, `placeholder` и атрибутов | Нет | Передаёт готовые строки в `ui.textarea` | Рендер не читает состояние и не принимает решений |
 | Экранирование тела и атрибутов | Нет | Ничего: `escape_html` из `ui` | Сырого HTML в API нет |
 | Сохранение начального перевода строки | Нет | Ничего: рендер ставит запасной `\n` | Одиночный `CR` и `CRLF` браузер всё равно сворачивает в `LF` — нормализуйте заранее |
 | Пустое поле | Нет | Передаёт `""` | Тело пустое, `aria-label` и `placeholder` опускаются, если пусты |
