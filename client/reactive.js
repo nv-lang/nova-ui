@@ -118,8 +118,9 @@ function initialize(inst, signal) {
   return entry
 }
 
+const directEvents = ['change', 'keydown', 'submit', 'cancel', 'dragstart', 'dragend', 'dragover', 'drop']
 const selector = '[data-bind-text],[data-bind-value],[data-bind-disabled],[data-bind-visible],' +
-  '[data-action],[data-on-input],[data-on-change],[data-on-keydown],[data-on-submit],[data-on-cancel]'
+  '[data-action],[data-on-input],' + directEvents.map(type => '[data-on-' + type + ']').join(',')
 
 function connect(inst, entry, factory, data, batch) {
   if (entry.controller) {
@@ -166,7 +167,11 @@ function events(root, inst, node, handlers, entry, defaults) {
     if (!/^\d+$/.test(index) || typeof handle !== 'function')
       throw new TypeError('Missing handler: ' + type)
     return event => {
-      if (!current() || event.target?.closest?.('[data-nova]') !== inst.el) return
+      if (!current()) return
+      // A lane owns drops on its child cards. Only the nearest declared zone handles them.
+      if (type === 'dragover' || type === 'drop') {
+        if (event.target?.closest?.('[data-on-dragover],[data-on-drop]') !== node) return
+      } else if (event.target?.closest?.('[data-nova]') !== inst.el) return
       if (type !== 'click' && node.getAttribute('data-on-' + type) !== index) return
       if (type === 'keydown' && (event.isComposing || event.keyCode === 229)) return
       handle({state, data, actions: entry.controller?.actions, item: items.get(inst.el), el: node, event, root: inst.el, refs: inst.refs})
@@ -176,7 +181,7 @@ function events(root, inst, node, handlers, entry, defaults) {
     node.addEventListener(type, fn)
     cleanup.push(() => node.removeEventListener(type, fn))
   }
-  for (const type of ['change', 'keydown', 'submit', 'cancel']) {
+  for (const type of directEvents) {
     const index = node.getAttribute('data-on-' + type)
     if (index !== null) listen(type, callback(type, index))
   }

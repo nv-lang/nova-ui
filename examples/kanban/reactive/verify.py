@@ -35,7 +35,10 @@ def check_controllers(page):
         root.append(board)
         let notify
         let title = 'Independent'
+        const drags = new WeakMap()
         const factories = controllers({
+            drags,
+            propose: (key, phase) => events.push([key, phase]),
             subscribe(refresh) {
                 events.push('subscribe')
                 notify = refresh
@@ -53,14 +56,39 @@ def check_controllers(page):
         title = 'Updated'
         notify()
         events.push(board.querySelector('h3').textContent)
+        const source = board.querySelector('article')
+        const zone = board.querySelector('[data-lane=InProgress] h2')
+        const fire = (node, type, dataTransfer) =>
+            node.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer}))
+        const external = new DataTransfer()
+        external.setData('text/plain', 'own')
+        fire(zone, 'drop', external)
+        const transfer = new DataTransfer()
+        fire(source, 'dragstart', transfer)
+        if (!drags.has(board) || transfer.getData('text/plain')) throw Error('Invalid drag source')
+        if (!fire(zone, 'dragover', external)) throw Error('External drag accepted')
+        fire(zone, 'drop', external)
+        fire(document.querySelector('main h2'), 'drop', transfer)
+        if (document.querySelector('#review').open) throw Error('Cross-board move')
+        if (fire(zone, 'dragover', transfer)) throw Error('Missing dragover handler')
+        fire(zone, 'drop', transfer)
+        fire(zone, 'drop', transfer)
+        if (drags.has(board)) throw Error('Drag survived drop')
+        const cancelled = new DataTransfer()
+        fire(source, 'dragstart', cancelled)
+        fire(source, 'dragend', cancelled)
+        fire(zone, 'drop', cancelled)
+        if (drags.has(board)) throw Error('Drag survived dragend')
+        fire(source, 'dragstart', new DataTransfer())
         board.remove()
         bind()
+        if (drags.has(board)) throw Error('Drag survived cleanup')
         edit.click()
         notify()
         root.remove()
         return events
     }""")
-    assert observed == ['subscribe', 'own', 'Updated', 'cleanup'], observed
+    assert observed == ['subscribe', 'own', 'Updated', ['own', 'InProgress'], 'cleanup'], observed
 
 
 def exercise(browser, width):
@@ -106,8 +134,27 @@ def exercise(browser, width):
     card = page.locator('article').filter(has_text=title)
     expect(card.locator('b')).to_have_count(0)
     if width > 800:
+        target = page.locator('[data-lane=InProgress] article h3 span')
+        card.evaluate("""node => {
+            window.dragTrace = []
+            for (const type of ['dragstart', 'dragend']) {
+                node.addEventListener(type, () => window.dragTrace.push(type), {once: true})
+            }
+        }""")
+        card.hover()
+        page.mouse.down()
+        target.hover()
+        page.keyboard.press('Escape')
+        page.mouse.up()
+        page.wait_for_function("window.dragTrace.length === 2")
+        assert page.evaluate("window.dragTrace") == ['dragstart', 'dragend']
+        expect(page.locator('#review')).to_be_hidden()
+        expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
         card.drag_to(page.locator('[data-lane=Done] h2'))
         expect(page.locator('#status')).to_contain_text('недоступен')
+        card.drag_to(target)
+        expect(page.locator('#review p')).to_have_text(title)
+        page.locator('#review button:first-child').click()
         card.drag_to(page.locator('[data-lane=InProgress] h2'))
     else:
         card.locator('.next').click()

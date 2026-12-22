@@ -16,7 +16,7 @@ function start({decide, move}) {
     version: 1, pending: null,
     cards: [...labels.keys()].map((phase, i) => ({key: String(i), phase, title: seed[i]}))
   } : JSON.parse(saved)
-  let editing, dragging, opener
+  let editing, opener
   const dialogs = new Map()
   const listeners = new Set()
   const find = id => board.cards.find(card => card.key === id)
@@ -126,6 +126,7 @@ function start({decide, move}) {
   if (board.pending !== null) restore()
   const host = {
     edit, propose, lane, saveTitle, finish,
+    drags: new WeakMap(),
     attach(key, dialog) {
       if (dialogs.has(key)) throw Error('Duplicate dialog')
       dialogs.set(key, dialog)
@@ -139,19 +140,6 @@ function start({decide, move}) {
   }
   bindReactive(document, handlers, signals, controllers(host))
 
-  const main = document.querySelector('main')
-  main.ondragstart = e => {
-    dragging = e.target.closest('article')?.dataset.key
-    if (dragging) e.dataTransfer.setData('text/plain', dragging)
-  }
-  main.ondragend = () => { dragging = null }
-  main.ondragover = e => { if (dragging && e.target.closest('[data-lane]')) e.preventDefault() }
-  main.ondrop = e => {
-    e.preventDefault()
-    const target = e.target.closest('[data-lane]')?.dataset.lane
-    if (dragging && target) propose(dragging, target)
-    dragging = null
-  }
   status.textContent = 'Перетащите карточку или нажмите кнопку перехода'
   if (board.pending) showReview()
 }

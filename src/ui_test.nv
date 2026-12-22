@@ -1,5 +1,30 @@
 module ui
 
+test "drag source and drop zone emit indexed handlers in the client module" {
+    ro page = renderInteractive(Tag("section", attrs()) {
+        Tag("article", attrs().attr("draggable", "true")) {
+            Text("Task")
+        }.onDragStart(js! {
+            actions.beginDrag(event)
+        }).onDragEnd(js! {
+            actions.endDrag()
+        })
+    }.onDragOver(js! {
+        event.preventDefault()
+    }).onDrop(js! {
+        actions.drop(event)
+    }))
+    assert(page.html.contains("data-on-dragover=\"0\""))
+    assert(page.html.contains("data-on-drop=\"1\""))
+    assert(page.html.contains("data-on-dragstart=\"2\""))
+    assert(page.html.contains("data-on-dragend=\"3\""))
+    assert(!page.html.contains("actions."))
+    assert(page.client.contains("actions.beginDrag(event)"))
+    assert(page.client.contains("actions.endDrag()"))
+    assert(page.client.contains("actions.drop(event)"))
+    assert(page.client.contains("event.preventDefault()"))
+}
+
 test "dialog siblings preserve field constraints and keep cancel code external" {
     mut editor = component("editor")
     ro title = signal(editor, "Draft", name: "title")

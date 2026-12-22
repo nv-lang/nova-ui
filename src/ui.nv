@@ -232,6 +232,10 @@ export fn View @onInput(script JsCode) -> View => @listen("input", script)
 export fn View @onChange(script JsCode) -> View => @listen("change", script)
 export fn View @onSubmit(script JsCode) -> View => @listen("submit", script)
 export fn View @onCancel(script JsCode) -> View => @listen("cancel", script)
+export fn View @onDragStart(script JsCode) -> View => @listen("dragstart", script)
+export fn View @onDragEnd(script JsCode) -> View => @listen("dragend", script)
+export fn View @onDragOver(script JsCode) -> View => @listen("dragover", script)
+export fn View @onDrop(script JsCode) -> View => @listen("drop", script)
 export fn View @onKeyDown(script JsCode) -> View => @listen("keydown", script)
 
 fn View @listen(kind str, script JsCode) -> View {
