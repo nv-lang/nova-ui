@@ -1,6 +1,6 @@
 module kanban_min
 
-import ui.{View, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, renderInteractive}
+import ui.{View, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, controller, renderApp}
 
 type Task { title ItemField, nextLabel ItemField, canReturn ItemField }
 
@@ -55,7 +55,29 @@ fn App() -> View {
 }
 
 fn main() Io -> () {
-    ro page = renderInteractive(App())
+    ro page = renderApp(App(), [
+        controller("board", js! {
+            onCleanup(host.subscribe(refresh))
+            return {
+                actions: {create: () => host.edit()},
+                snapshot: () => ({
+                    todo: host.lane('Todo'),
+                    working: host.lane('InProgress'),
+                    done: host.lane('Done')
+                })
+            }
+        }),
+        controller("card", js! {
+            return {
+                actions: {
+                    edit: host.edit,
+                    next: id => host.propose(id, host.nextPhase(id)),
+                    returnToPlan: id => host.propose(id, 'Todo')
+                },
+                snapshot: () => ({})
+            }
+        })
+    ])
     println(page.html)
     println(page.client)
 }

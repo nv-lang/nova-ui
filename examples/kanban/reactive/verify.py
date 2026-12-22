@@ -21,6 +21,48 @@ def serve(route):
     route.fulfill(body=path.read_bytes(), content_type=mime + '; charset=utf-8')
 
 
+def check_controllers(page):
+    observed = page.evaluate("""async () => {
+        const {default: handlers, controllers} = await import('./handlers.js')
+        const {bindReactive} = await import('./reactive.js')
+        const signals = await import('./signals.js')
+        const events = []
+        const root = document.createElement('div')
+        root.hidden = true
+        document.body.append(root)
+        const html = await (await fetch('./index.html')).text()
+        const board = new DOMParser().parseFromString(html, 'text/html').querySelector('main')
+        root.append(board)
+        let notify
+        let title = 'Independent'
+        const factories = controllers({
+            subscribe(refresh) {
+                events.push('subscribe')
+                notify = refresh
+                return () => events.push('cleanup')
+            },
+            edit: id => events.push(id),
+            lane: phase => phase === 'Todo'
+                ? [{key: 'own', title, nextLabel: 'Next', canReturn: false}] : []
+        })
+        const bind = () => bindReactive(root, handlers, signals, factories)
+        bind()
+        bind()
+        const edit = board.querySelector('article button')
+        edit.click()
+        title = 'Updated'
+        notify()
+        events.push(board.querySelector('h3').textContent)
+        board.remove()
+        bind()
+        edit.click()
+        notify()
+        root.remove()
+        return events
+    }""")
+    assert observed == ['subscribe', 'own', 'Updated', 'cleanup'], observed
+
+
 def exercise(browser, width):
     context = browser.new_context(viewport={'width': width, 'height': 860}, has_touch=width <= 800)
     context.route('**/*', serve)
@@ -32,6 +74,7 @@ def exercise(browser, width):
     page.set_default_timeout(4000)
     page.goto(origin)
     expect(page.locator('article')).to_have_count(3)
+    check_controllers(page)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.locator('header button').click()
     page.locator('input').fill('Первая версия')

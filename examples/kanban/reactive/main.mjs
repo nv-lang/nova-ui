@@ -1,6 +1,6 @@
 import * as signals from './signals.js'
 import {bindReactive} from './reactive.js'
-import handlers from './handlers.js'
+import handlers, {controllers} from './handlers.js'
 import {machines} from './machines.mjs'
 
 const status = document.querySelector('#status')
@@ -19,7 +19,8 @@ function start({decide, move}) {
     version: 1, pending: null,
     cards: [...labels.keys()].map((phase, i) => ({key: String(i), phase, title: seed[i]}))
   } : JSON.parse(saved)
-  let refresh, editing, dragging, opener
+  let editing, dragging, opener
+  const listeners = new Set()
   const find = id => board.cards.find(card => card.key === id)
   const validTitle = s => typeof s === 'string' && s.length <= 160 && s.trim() !== ''
   const keys = new Set()
@@ -70,7 +71,7 @@ function start({decide, move}) {
     }
     saved = json
     board = value
-    refresh()
+    for (const refresh of listeners) refresh()
     status.textContent = 'Сохранено в этом браузере'
     return true
   }
@@ -121,23 +122,15 @@ function start({decide, move}) {
   }
 
   if (board.pending !== null) restore()
-  bindReactive(document, handlers, signals, {
-    board(ctx) {
-      refresh = ctx.refresh
-      return {
-        actions: {create: () => edit()},
-        snapshot: () => ({todo: lane('Todo'), working: lane('InProgress'), done: lane('Done')})
-      }
-    },
-    card: () => ({
-      actions: {
-        edit,
-        next: key => propose(key, next[find(key).phase]),
-        returnToPlan: key => propose(key, 'Todo')
-      },
-      snapshot: () => ({})
-    })
-  })
+  const host = {
+    edit, propose, lane,
+    nextPhase: key => next[find(key).phase],
+    subscribe(refresh) {
+      listeners.add(refresh)
+      return () => listeners.delete(refresh)
+    }
+  }
+  bindReactive(document, handlers, signals, controllers(host))
 
   editor.querySelector('button').onclick = () => editor.close()
   editor.querySelector('form').onsubmit = e => {

@@ -351,11 +351,13 @@ export fn Attributes mut @attr(name str, value str) -> @ {
     }
 }
 
-fn html_name(name str) -> bool {
+fn html_name(name str) -> bool => valid_name(name, false)
+
+fn valid_name(name str, allow_upper bool) -> bool {
     if name == "" { return false }
     mut first = true
     for c in name {
-        if c < 'a' || c > 'z' {
+        if (c < 'a' || c > 'z') && !(allow_upper && c >= 'A' && c <= 'Z') {
             if first || (c != '-' && c != '_' && (c < '0' || c > '9')) { return false }
         }
         first = false
@@ -479,6 +481,35 @@ export fn render(v View) -> str {
 export type Interactive {
     html str,
     client str
+}
+
+/// A per-instance factory body. Only static JsCode belongs in the module.
+export type Controller priv {
+    name str,
+    body JsCode
+}
+
+export fn controller(name str, body JsCode) -> Controller => { name, body }
+
+/// Import the named controllers(host) export once per application root.
+export fn renderApp(v View, factories []Controller) -> Interactive {
+    ro page = renderInteractive(v)
+    mut names = IndexMap[str, bool].new()
+    consume js = StringBuilder.new(cap: 256)
+    js.append(page.client)
+    js.append("export function controllers(host) {\n  return {\n")
+    for factory in factories {
+        assert(valid_name(factory.name, true))
+        assert(!names.contains(factory.name))
+        ro _ = names.insert(factory.name, true)
+        js.append("    [\"")
+        js.append(factory.name)
+        js.append("\"]: ({key, data, root, refresh, onCleanup}) => {\n")
+        js.append(factory.body.source())
+        js.append("\n    },\n")
+    }
+    js.append("  }\n}\n")
+    { html: page.html, client: js.into_str() }
 }
 
 export fn renderInteractive(v View) -> Interactive {

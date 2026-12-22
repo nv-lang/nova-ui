@@ -1,5 +1,27 @@
 module ui
 
+test "app factories stay in the module and preserve handler indices" {
+    ro view = Tag("article", component("TaskCard").data("title", "only-in-html")) {
+        Button("Edit").onClick(js! {
+            actions.edit()
+        })
+    }
+    ro plain = renderInteractive(view)
+    ro app = renderApp(view, [
+        controller("TaskCard", js! {
+            return {actions: {edit: () => host.edit(key)}, snapshot: () => ({})}
+        })
+    ])
+    assert(app.html == plain.html)
+    assert(app.html.contains("data-action=\"click-0\""))
+    assert(!app.html.contains("host.edit"))
+    assert(app.client.starts_with(plain.client))
+    assert(app.client.contains("export function controllers(host)"))
+    assert(app.client.contains("[\"TaskCard\"]"))
+    assert(app.client.contains("host.edit(key)"))
+    assert(!app.client.contains("only-in-html"))
+}
+
 test "all attribute setters use one ordered map and disabled false removes the key" {
     mut m = attrs().attr("data-x", "1").disabled(true).class("main").id("a").key("k")
     m.title("hint").component("Card").reference("button").action("go")
