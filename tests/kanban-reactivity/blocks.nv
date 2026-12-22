@@ -1,0 +1,26 @@
+module kanban_min
+import ui.{View, Tag, attrs, signal, Html, Style, Text, Button, renderInteractive}
+
+fn App() -> View {
+    mut scope = attrs()
+    ro count = signal(scope, 0, name: "count")
+    Tag("main", scope) {
+        Style(css! {
+            h1 { color: rgb(12, 34, 56) }
+        })
+        Html(html! {
+            <h1>Kanban</h1>
+        })
+        Text("<b>text</b>")
+        Text(count)
+        Button("Add").onClick(js! {
+            state.count++
+        })
+    }
+}
+
+fn main() Io -> () {
+    ro page = renderInteractive(App())
+    println(page.html)
+    println(page.client)
+}

@@ -2,7 +2,7 @@
 
 ## Declarative components
 
-Use an Oracle build with D511 and D512. D513 adds literal JavaScript bodies.
+Use an experimental Oracle build with D511, D512 and typed D513 blocks.
 Components return a single public `View` type. A block collects its results
 in order without adding a wrapper. `Text` escapes plain content. The older
 `text(attrs(), label)` constructor also supplies a styled span.
@@ -220,9 +220,31 @@ are reserved for inline source handlers.
 The [Kanban controller](tests/kanban-reactivity/move.mjs) validates both
 Alula contracts, shares one Task decision and creates a Move session per
 card. The [Nova view](tests/kanban-reactivity/move.nv) contains no JS.
-Under D513 a `js!` literal has type `str` in Nova. Only the generated
-module executes its body in the browser. A handler's return value is not
-used to publish state.
+## Typed source blocks (experimental Oracle D513)
+
+This branch requires the matching Oracle compiler and standard library.
+The 0.1.19 string form of `js!` cannot supply a typed handler.
+Use `.source()` when an API explicitly needs the original text.
+
+```nova
+Column {
+    Style(css! {
+        h1 { color: navy }
+    })
+    Html(html! {
+        <h1>Kanban</h1>
+    })
+    Button("Add").onClick(js! {
+        state.count++
+    })
+}
+```
+
+`Html` inserts trusted HtmlCode verbatim. `Style` wraps trusted CssCode in an
+inline style element. Provide a matching CSP hash if required. Neither
+literal validates or sanitizes the contents. Use `Text` for dynamic text.
+Handlers take JsCode and run only in the external module. Their return
+values do not publish state. See the [browser example](tests/kanban-reactivity/blocks.nv).
 
 ## HTML and custom elements
 

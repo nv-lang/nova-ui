@@ -127,7 +127,9 @@ test "components flatten their blocks and escape unwrapped text" {
 
 test "click code belongs to the module and leaves the original view alone" {
     ro plain = Button("Test")
-    ro page = renderInteractive(plain.onClick("state.count++"))
+    ro page = renderInteractive(plain.onClick(js! {
+        state.count++
+    }))
     assert(page.html == "<button class=\"ui-button\" data-action=\"click-0\">Test</button>")
     assert(page.client.contains("state.count++"))
     assert(render(plain) == "<button class=\"ui-button\">Test</button>")
@@ -135,7 +137,11 @@ test "click code belongs to the module and leaves the original view alone" {
 
 test "component inputs stay out of code and event attributes belong to the renderer" {
     ro m = component("editor").data("name", "<b>").data("active", false).data("id", 7)
-    ro view = field(attrs().attr("data-on-input", "99")).onInput("update()").onChange("commit()")
+    ro view = field(attrs().attr("data-on-input", "99")).onInput(js! {
+        update()
+    }).onChange(js! {
+        commit()
+    })
     ro page = renderInteractive(tag("form", m, [view]))
     assert(page.html.contains("data-prop-name=\"s:&lt;b&gt;\""))
     assert(page.html.contains("data-prop-id=\"7\""))

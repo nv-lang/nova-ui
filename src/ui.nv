@@ -30,10 +30,12 @@ export fn Attributes mut @data(name str, v int) -> @ {
     @attr("data-prop-".concat(name), v.to_str())
 }
 
-type Handler { kind str, script str }
+type Handler { kind str, script JsCode }
 
 type HtmlPart enum
     | Characters(str)
+    | Markup(HtmlCode)
+    | Sheet(CssCode)
     | Element(str, str, Attributes, []View, str, str, []Handler)
 
 /// A single component and a sequence of components have the same type.
@@ -60,7 +62,7 @@ fn roots(v View) -> []View {
 export fn View @children() -> []View {
     if @parts.len() != 1 { return roots(@) }
     match @parts[0] {
-        Characters(_) => []View.new()
+        Characters(_) | Markup(_) | Sheet(_) => []View.new()
         Element(_, _, _, cs, _, _, _) => cs
     }
 }
@@ -120,7 +122,7 @@ export fn rows(mut scope Attributes, name str) -> RowsSignal =>
 fn region_root(child View) -> View {
     assert(child.parts.len() == 1)
     match child.parts[0] {
-        Characters(_) => { assert(false); View.new() }
+        Characters(_) | Markup(_) | Sheet(_) => { assert(false); View.new() }
         Element(name, base, m, cs, body, control, events) => {
             if m.values.contains("data-nova") {
                 child
@@ -177,7 +179,7 @@ export fn Field() -> View => field(attrs())
 fn View @binding(kind str, key str, initial str) -> View {
     assert(@parts.len() == 1)
     match @parts[0] {
-        Characters(_) => { assert(false); View.new() }
+        Characters(_) | Markup(_) | Sheet(_) => { assert(false); View.new() }
         Element(name, base, m, cs, body, control, events) => {
             if kind == "visible" && m.values.contains("data-nova") {
                 tag("div", attrs(), [@]).binding(kind, key, initial)
@@ -221,16 +223,16 @@ export fn View @bindText(name str) -> View =>
     tag("span", attrs().attr("data-bind-text", name), [@])
 
 /// Trusted JavaScript source only. Never concatenate input into this body.
-export fn View @onClick(script str) -> View => @listen("click", script)
-export fn View @onInput(script str) -> View => @listen("input", script)
-export fn View @onChange(script str) -> View => @listen("change", script)
-export fn View @onSubmit(script str) -> View => @listen("submit", script)
-export fn View @onKeyDown(script str) -> View => @listen("keydown", script)
+export fn View @onClick(script JsCode) -> View => @listen("click", script)
+export fn View @onInput(script JsCode) -> View => @listen("input", script)
+export fn View @onChange(script JsCode) -> View => @listen("change", script)
+export fn View @onSubmit(script JsCode) -> View => @listen("submit", script)
+export fn View @onKeyDown(script JsCode) -> View => @listen("keydown", script)
 
-fn View @listen(kind str, script str) -> View {
+fn View @listen(kind str, script JsCode) -> View {
     assert(@parts.len() == 1)
     match @parts[0] {
-        Characters(_) => { assert(false); View.new() }
+        Characters(_) | Markup(_) | Sheet(_) => { assert(false); View.new() }
         Element(name, base, m, cs, body, control, events) => {
             mut next = []Handler.new()
             for item in events {
@@ -250,6 +252,12 @@ export fn Tag(name str, m Attributes, content fn() -> View) -> View =>
 
 export fn Article(content fn() -> View) -> View =>
     tag("article", attrs(), roots(content()))
+
+/// Trusted literal markup only. Dynamic text belongs in Text.
+export fn Html(code HtmlCode) -> View => one(Markup(code))
+
+/// An inline stylesheet. The host policy must permit the style element.
+export fn Style(code CssCode) -> View => one(Sheet(code))
 
 /// Plain escaped text without an extra element.
 export fn Text(value str) -> View => one(Characters(value))
@@ -509,6 +517,12 @@ fn safe_tag(name str, count int) -> str {
 fn StringBuilder mut @render_node(v View, mut handlers []str) -> () {
     for part in v.parts {
         match part {
+            Markup(code) => { @append(code.source()) }
+            Sheet(code) => {
+                @append("<style>")
+                @append(code.source())
+                @append("</style>")
+            }
             Characters(value) => { @append(escape_html(value)) }
             Element(name, base, m, cs, body, control, events) => {
                 if control == "" { @render_start(name, base, m) }
@@ -521,7 +535,7 @@ fn StringBuilder mut @render_node(v View, mut handlers []str) -> () {
                     } else {
                         @render_attr("data-on-".concat(item.kind), index)
                     }
-                    handlers.push(item.script)
+                    handlers.push(item.script.source())
                 }
                 @append(">")
                 if !void_element(name) {

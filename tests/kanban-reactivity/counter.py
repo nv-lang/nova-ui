@@ -34,8 +34,8 @@ def build(example='counter', negatives=()):
         return subprocess.check_output([package / 'counter'], cwd=package, timeout=10)
 
 
-def mount(page, output, modules=None, import_map=''):
-    markup, module = output.decode().split('\n', 1)
+def mount(page, output, modules=None, import_map='', *, style_hash=None):
+    markup, module = output.decode().split('\n', 1) if isinstance(output, bytes) else output
     files = {name: (UI / 'client' / name).read_text('utf8') for name in
              ['reactive.js', 'browser.js', 'field.js', 'keyed-list.js']}
     files['signals.js'] = (HERE / 'node_modules/@preact/signals-core/dist/signals-core.mjs').read_text('utf8')
@@ -55,6 +55,8 @@ def mount(page, output, modules=None, import_map=''):
     """
     files.update(modules or {})
     policy = "default-src 'self'; object-src 'none'"
+    if style_hash:
+        policy += f"; style-src 'sha256-{style_hash}'"
     if import_map:
         import hashlib
         import base64
