@@ -11,13 +11,26 @@ function owned(root, selector) {
   return [...root.querySelectorAll(selector)].filter(node => node.closest('[data-nova]') === root)
 }
 
-// Inspect inert templates before accepting a snapshot. Each list has its own key space.
+function filtersFor(node) {
+  const rules = []
+  for (let i = 0; ; i++) {
+    const field = node.getAttribute('data-filter-field-' + i)
+    const value = node.getAttribute('data-filter-value-' + i)
+    if (field === null && value === null) return rules
+    if (!field || value === null) throw new TypeError('Incomplete row filter')
+    rules.push({field, value})
+  }
+}
+
+// Validate the whole source before projecting it into any list.
 function rowSchema(nodes) {
   const keys = new Set()
   const flags = new Set()
+  const strings = new Set()
   const children = new Map()
   for (const node of nodes) {
     keys.add(node.dataset.eachKey ?? 'key')
+    for (const {field} of filtersFor(node)) strings.add(field)
     const root = templates.get(node) ?? node.firstElementChild?.content?.firstElementChild
     if (!root?.dataset.nova) throw new TypeError('Expected a row template')
     for (const flag of owned(root, '[data-item-visible]')) flags.add(flag.dataset.itemVisible)
@@ -28,7 +41,7 @@ function rowSchema(nodes) {
     }
   }
   for (const [name, group] of children) children.set(name, rowSchema(group))
-  return {keys: keys.size ? [...keys] : ['key'], flags, children}
+  return {keys: keys.size ? [...keys] : ['key'], flags, strings, children}
 }
 
 function records(rows, schema) {
@@ -44,6 +57,10 @@ function records(rows, schema) {
         throw new TypeError('Expected unique nonempty string keys')
       seen[i].add(id)
     })
+    for (const name of schema.strings) {
+      if (!Object.hasOwn(copy, name) || typeof copy[name] !== 'string')
+        throw new TypeError('Expected a string filter field: ' + name)
+    }
     for (const flag of schema.flags) {
       if (Object.hasOwn(copy, flag) && typeof copy[flag] !== 'boolean')
         throw new TypeError('Expected a boolean row field')
@@ -341,7 +358,13 @@ function region(node, state, signals, bindChildren) {
       }
     }
   })
-  const draw = rows => signals.untracked(() => list.update(list.revision + 1, rows))
+  const filters = filtersFor(node)
+  const draw = rows => signals.untracked(() => {
+    const visible = filters.length
+      ? rows.filter(row => filters.every(({field, value}) => row[field] === value))
+      : rows
+    list.update(list.revision + 1, visible)
+  })
   const stop = nested ? null : signals.effect(() => { draw(state[name]) })
   return {refresh, draw, destroy() {
     stop?.()

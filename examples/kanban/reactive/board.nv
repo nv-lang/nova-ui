@@ -2,7 +2,7 @@ module kanban_min
 
 import ui.{View, Draggable, DropZone, Fragment, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, controller, renderApp, field, button, signal}
 
-type Task { title ItemField, nextLabel ItemField, canReturn ItemField }
+type Task { title ItemField, phase ItemField, nextLabel ItemField, canReturn ItemField }
 
 fn Card(task Task) -> View {
     Draggable("task") {
@@ -29,7 +29,7 @@ fn Lane(phase str, label str, tasks Collection[Task]) -> View {
     DropZone("task", phase, "move") {
         Tag("section", attrs()) {
             Tag("h2", attrs()) { Text(label) }
-            ForEach(tasks) { |task| Card(task) }
+            ForEach(tasks.filter(|t| t.phase.eq(phase))) { |task| Card(task) }
         }
     }
 }
@@ -37,12 +37,10 @@ fn Lane(phase str, label str, tasks Collection[Task]) -> View {
 fn Board() -> View {
     mut board = component("board").dragScope()
     ro fields = Task {
-        title: itemField("title"), nextLabel: itemField("nextLabel"),
+        title: itemField("title"), phase: itemField("phase"), nextLabel: itemField("nextLabel"),
         canReturn: itemField("canReturn")
     }
-    ro todo = collection(board, "todo", fields)
-    ro working = collection(board, "working", fields)
-    ro done = collection(board, "done", fields)
+    ro tasks = collection(board, "tasks", fields)
     Tag("main", board) {
         Tag("header", attrs()) {
             Tag("h1", attrs()) { Text("Доска задач") }
@@ -51,9 +49,9 @@ fn Board() -> View {
             })
         }
         Tag("div", attrs().class("lanes")) {
-            Lane("Todo", "В планах", todo)
-            Lane("InProgress", "В работе", working)
-            Lane("Done", "Готово", done)
+            Lane("Todo", "В планах", tasks)
+            Lane("InProgress", "В работе", tasks)
+            Lane("Done", "Готово", tasks)
         }
     }
 }
@@ -122,11 +120,7 @@ fn main() Io -> () {
                     create: () => host.edit(),
                     move: ({key, target}) => host.propose(key, target)
                 },
-                snapshot: () => ({
-                    todo: host.lane('Todo'),
-                    working: host.lane('InProgress'),
-                    done: host.lane('Done')
-                })
+                snapshot: () => ({tasks: host.tasks()})
             }
         }),
         controller("dialog", js! {

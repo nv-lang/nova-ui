@@ -1,5 +1,22 @@
 module ui
 
+test "derived row filters compose and leave sibling projections independent" {
+    mut board = component("board")
+    ro tasks = collection(board, "tasks", itemField("phase"))
+    ro todo = tasks.filter(|phase| phase.eq("To&do"))
+    ro both = todo.filter(|phase| phase.eq("second"))
+    ro single = render(ForEach(todo) { |phase| Article { Text(phase) } })
+    ro pair = render(ForEach(both) { |phase| Article { Text(phase) } })
+    ro all = render(ForEach(tasks) { |phase| Article { Text(phase) } })
+    assert(single.contains("data-each=\"tasks\""))
+    assert(single.contains("data-filter-field-0=\"phase\""))
+    assert(single.contains("data-filter-value-0=\"To&amp;do\""))
+    assert(!single.contains("data-filter-value-1"))
+    assert(pair.contains("data-filter-value-0=\"To&amp;do\""))
+    assert(pair.contains("data-filter-value-1=\"second\""))
+    assert(!all.contains("data-filter-"))
+}
+
 test "drag wrappers preserve root and key without mutating the original view" {
     ro original = Tag("article", component("card").key("one")) { Text("One") }
     ro page = renderInteractive(Tag("main", component("board").dragScope()) {

@@ -116,16 +116,17 @@ function start({decide, move}) {
     if (save(cards)) editor.close()
   }
 
-  function lane(phase) {
-    const canReturn = decide({phase, input_event: 'Return'}).name === 'Todo'
-    return board.cards.filter(c => c.phase === phase).map(c => ({
-      key: c.key, title: c.title, canReturn, nextLabel: labels.get(next[phase]) + ' →'
+  function tasks() {
+    const returnable = new Set([...labels.keys()].filter(phase =>
+      decide({phase, input_event: 'Return'}).name === 'Todo'))
+    return board.cards.map(({key, title, phase}) => ({
+      key, title, phase, canReturn: returnable.has(phase), nextLabel: labels.get(next[phase]) + ' →'
     }))
   }
 
   if (board.pending !== null) restore()
   const host = {
-    edit, propose, lane, saveTitle, finish,
+    edit, propose, tasks, saveTitle, finish,
     attach(key, dialog) {
       if (dialogs.has(key)) throw Error('Duplicate dialog')
       dialogs.set(key, dialog)

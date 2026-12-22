@@ -77,17 +77,29 @@ export type TextSignal priv { key str, initial str }
 export type BoolSignal priv { key str, initial bool }
 export type IntSignal priv { key str, initial int }
 export type RowsSignal priv { key str }
-export type Collection[T] priv { source RowsSignal, fields T, nested bool }
+export type RowFilter priv { field str, value str }
+export type Collection[T] priv { source RowsSignal, fields T, nested bool, filters []RowFilter }
 export type ItemField priv { name str }
 
 export fn itemField(name str) -> ItemField => { name }
 export fn Text(source ItemField) -> View => ItemText(source.name)
 
 export fn[T] collection(mut scope Attributes, name str, fields T) -> Collection[T] =>
-    { source: rows(scope, name), fields, nested: false }
+    { source: rows(scope, name), fields, nested: false, filters: []RowFilter.new() }
 
 export fn[T] itemRows(name str, fields T) -> Collection[T] =>
-    { source: { key: name }, fields, nested: true }
+    { source: { key: name }, fields, nested: true, filters: []RowFilter.new() }
+
+/// Describe a strict string comparison for the browser.
+export fn ItemField @eq(value str) -> RowFilter => { field: @name, value }
+
+/// Build a projection without mutating the source or its other projections.
+export fn Collection[T] @filter(predicate fn(T) -> RowFilter) -> Collection[T] {
+    mut filters = []RowFilter.new()
+    for rule in @filters { filters.push(rule) }
+    filters.push(predicate(@fields))
+    { @source, @fields, @nested, filters }
+}
 
 fn Attributes mut @declare_signal(name str, encoded str) -> str {
     if !@values.contains("data-nova") { ro _ = @component("@local") }
@@ -162,7 +174,14 @@ export fn Collection[T] @each(content fn(T) -> View) -> View =>
 fn Collection[T] @renderRows(identity str, content fn(T) -> View) -> View {
     assert(identity != "")
     ro name = if @nested { "data-item-each" } else { "data-each" }
-    ro region = attrs().attr(name, @source.key).attr("data-each-key", identity)
+    mut region = attrs().attr(name, @source.key).attr("data-each-key", identity)
+    mut index = 0
+    for rule in @filters {
+        ro suffix = index.to_str()
+        ro _ = region.attr("data-filter-field-".concat(suffix), rule.field)
+        ro _ = region.attr("data-filter-value-".concat(suffix), rule.value)
+        index += 1
+    }
     tag("div", region, [tag("template", attrs(), [region_root(content(@fields))])])
 }
 

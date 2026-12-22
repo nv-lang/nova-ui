@@ -33,11 +33,20 @@ def check_controllers(page):
         const html = await (await fetch('./index.html')).text()
         const board = new DOMParser().parseFromString(html, 'text/html').querySelector('main')
         root.append(board)
+        const sources = [...board.attributes].filter(a => a.name.startsWith('data-state-'))
+        if (sources.length !== 1 || sources[0].name !== 'data-state-tasks' ||
+            board.querySelectorAll('[data-each="tasks"]').length !== 3)
+            throw Error('Expected three projections of one source')
+        const subset = board.querySelector('[data-each]').cloneNode(true)
+        subset.setAttribute('data-filter-field-1', 'title')
+        subset.setAttribute('data-filter-value-1', 'Independent')
+        board.append(subset)
         const otherKind = document.createElement('section')
         Object.assign(otherKind.dataset, {dropKind: 'file', dropTarget: 'Files', dropAction: 'move'})
         board.append(otherKind)
         let notify
         let title = 'Independent'
+        let override
         const factories = controllers({
             propose: (key, phase) => events.push([key, phase]),
             subscribe(refresh) {
@@ -46,16 +55,41 @@ def check_controllers(page):
                 return () => events.push('cleanup')
             },
             edit: id => events.push(id),
-            lane: phase => phase === 'Todo'
-                ? [{key: 'own', title, nextLabel: 'Next', canReturn: false}] : []
+            tasks: () => override ?? [{key: 'own', phase: 'Todo', title, nextLabel: 'Next', canReturn: false}]
         })
         const bind = () => bindReactive(root, handlers, signals, factories)
         bind()
         bind()
+        if (subset.querySelectorAll('article').length !== 1) throw Error('Missing filtered card')
         const edit = board.querySelector('article button')
+        const order = () => [...board.querySelectorAll('section article')].map(el =>
+            el.closest('section').dataset.dropTarget + '/' + el.dataset.key).join(',')
+        override = [
+            {key: 'a', phase: 'Done', title}, {key: 'b', phase: 'Todo', title: 'independent'},
+            {key: 'own', phase: 'Todo', title}, {key: 'c', phase: 'InProgress', title}
+        ]
+        notify()
+        if (subset.querySelectorAll('article').length !== 1 ||
+            subset.querySelector('article').dataset.key !== 'own') throw Error('Wrong filter intersection')
+        if (order() !== 'Todo/b,Todo/own,InProgress/c,Done/a') throw Error('Wrong source order')
+        for (const bad of [
+            [{key: 'a', phase: 'Done', title}, {key: 'a', phase: 'Todo', title}],
+            [{key: 'missing', title}], [{key: 'wrong', phase: 1, title}]
+        ]) {
+            override = bad
+            let rejected = false
+            try { notify() } catch (e) { if (!(e instanceof TypeError)) throw e; rejected = true }
+            if (!rejected || order() !== 'Todo/b,Todo/own,InProgress/c,Done/a')
+                throw Error('Invalid snapshot changed a projection')
+        }
+        override = undefined
+        notify()
+        if (order() !== 'Todo/own' || board.querySelector('article button') !== edit)
+            throw Error('Unchanged card lost identity')
         edit.click()
         title = 'Updated'
         notify()
+        if (subset.querySelector('article')) throw Error('Stale filtered card')
         events.push(board.querySelector('h3').textContent)
         const source = board.querySelector('article')
         const zone = board.querySelector('[data-drop-target=InProgress] h2')
