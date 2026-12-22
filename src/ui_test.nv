@@ -1,5 +1,27 @@
 module ui
 
+test "dialog siblings preserve field constraints and keep cancel code external" {
+    mut editor = component("editor")
+    ro title = signal(editor, "Draft", name: "title")
+    ro page = renderInteractive(Fragment {
+        Tag("dialog", editor) {
+            field(attrs().attr("required", "").attr("maxlength", "160")).bindValue(title)
+        }.onCancel(js! {
+            event.preventDefault()
+        })
+        Text("After")
+    })
+    assert(page.html.starts_with("<dialog "))
+    assert(page.html.contains("</dialog>After"))
+    assert(page.html.contains("required=\"\""))
+    assert(page.html.contains("maxlength=\"160\""))
+    assert(page.html.contains("data-bind-value=\"title\""))
+    assert(page.html.contains("value=\"Draft\""))
+    assert(page.html.contains("data-on-cancel=\"0\""))
+    assert(!page.html.contains("preventDefault"))
+    assert(page.client.contains("event.preventDefault()"))
+}
+
 test "app factories stay in the module and preserve handler indices" {
     ro view = Tag("article", component("TaskCard").data("title", "only-in-html")) {
         Button("Edit").onClick(js! {

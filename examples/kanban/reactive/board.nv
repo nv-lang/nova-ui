@@ -1,6 +1,6 @@
 module kanban_min
 
-import ui.{View, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, controller, renderApp}
+import ui.{View, Fragment, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, controller, renderApp, field, button, signal}
 
 type Task { title ItemField, nextLabel ItemField, canReturn ItemField }
 
@@ -30,7 +30,7 @@ fn Lane(phase str, label str, tasks Collection[Task]) -> View {
     }
 }
 
-fn App() -> View {
+fn Board() -> View {
     mut board = component("board")
     ro fields = Task {
         title: itemField("title"), nextLabel: itemField("nextLabel"),
@@ -54,6 +54,61 @@ fn App() -> View {
     }
 }
 
+fn Editor() -> View {
+    mut dialog = component("dialog").key("editor").id("editor").attr("aria-labelledby", "heading")
+    ro heading = signal(dialog, "", name: "heading")
+    ro draft = signal(dialog, "", name: "content")
+    ro input = attrs().reference("title").attr("required", "").attr("maxlength", "160").attr("autofocus", "")
+    Tag("dialog", dialog) {
+        Tag("form", attrs()) {
+            Tag("h2", attrs().id("heading")) { Text(heading) }
+            Tag("label", attrs()) {
+                Text("Название задачи")
+                field(input).bindValue(draft)
+            }
+            Tag("footer", attrs()) {
+                button(attrs().attr("type", "button"), "Отмена").onClick(js! {
+                    root.close()
+                })
+                Button("Сохранить")
+            }
+        }.onSubmit(js! {
+            event.preventDefault()
+            if (!state.content.trim()) return refs.title.focus()
+            actions.save(state.content.trim())
+        })
+    }
+}
+
+fn Review() -> View {
+    mut dialog = component("dialog").key("review").id("review").attr("aria-labelledby", "question")
+    ro question = signal(dialog, "", name: "heading")
+    ro title = signal(dialog, "", name: "content")
+    Tag("dialog", dialog) {
+        Tag("h2", attrs().id("question")) { Text(question) }
+        Tag("p", attrs()) { Text(title) }
+        Tag("footer", attrs()) {
+            Button("Отмена").onClick(js! {
+                actions.finish('cancel')
+            })
+            Button("Переместить").onClick(js! {
+                actions.finish('confirm')
+            })
+        }
+    }.onCancel(js! {
+        event.preventDefault()
+        actions.finish('cancel')
+    })
+}
+
+fn App() -> View {
+    Fragment {
+        Board()
+        Editor()
+        Review()
+    }
+}
+
 fn main() Io -> () {
     ro page = renderApp(App(), [
         controller("board", js! {
@@ -65,6 +120,28 @@ fn main() Io -> () {
                     working: host.lane('InProgress'),
                     done: host.lane('Done')
                 })
+            }
+        }),
+        controller("dialog", js! {
+            let patch = {}
+            const update = values => {
+                patch = values
+                refresh()
+                patch = {}
+            }
+            onCleanup(host.attach(key, {
+                get open() { return root.open },
+                show(heading, content) {
+                    update({heading, content})
+                    root.showModal()
+                    root.querySelector('input')?.select()
+                },
+                error: heading => update({heading}),
+                close: () => root.close()
+            }))
+            return {
+                snapshot: () => patch,
+                actions: key === 'editor' ? {save: host.saveTitle} : {finish: host.finish}
             }
         }),
         controller("card", js! {

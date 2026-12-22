@@ -119,7 +119,7 @@ function initialize(inst, signal) {
 }
 
 const selector = '[data-bind-text],[data-bind-value],[data-bind-disabled],[data-bind-visible],' +
-  '[data-action],[data-on-input],[data-on-change],[data-on-keydown],[data-on-submit]'
+  '[data-action],[data-on-input],[data-on-change],[data-on-keydown],[data-on-submit],[data-on-cancel]'
 
 function connect(inst, entry, factory, data, batch) {
   if (entry.controller) {
@@ -176,7 +176,7 @@ function events(root, inst, node, handlers, entry, defaults) {
     node.addEventListener(type, fn)
     cleanup.push(() => node.removeEventListener(type, fn))
   }
-  for (const type of ['change', 'keydown', 'submit']) {
+  for (const type of ['change', 'keydown', 'submit', 'cancel']) {
     const index = node.getAttribute('data-on-' + type)
     if (index !== null) listen(type, callback(type, index))
   }

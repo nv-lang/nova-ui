@@ -205,7 +205,11 @@ fn View @binding(kind str, key str, initial str) -> View {
 }
 
 export fn Field(source TextSignal) -> View =>
-    Field().binding("value", source.key, source.initial)
+    Field().bindValue(source)
+
+/// Bind a text or search field while preserving its own attributes.
+export fn View @bindValue(source TextSignal) -> View =>
+    @binding("value", source.key, source.initial)
 
 export fn Button(label str, disabled BoolSignal) -> View =>
     Button(label).binding("disabled", disabled.key, if disabled.initial { "1" } else { "0" })
@@ -227,6 +231,7 @@ export fn View @onClick(script JsCode) -> View => @listen("click", script)
 export fn View @onInput(script JsCode) -> View => @listen("input", script)
 export fn View @onChange(script JsCode) -> View => @listen("change", script)
 export fn View @onSubmit(script JsCode) -> View => @listen("submit", script)
+export fn View @onCancel(script JsCode) -> View => @listen("cancel", script)
 export fn View @onKeyDown(script JsCode) -> View => @listen("keydown", script)
 
 fn View @listen(kind str, script JsCode) -> View {
@@ -261,6 +266,9 @@ export fn Style(code CssCode) -> View => one(Sheet(code))
 
 /// Plain escaped text without an extra element.
 export fn Text(value str) -> View => one(Characters(value))
+
+/// Collect sibling views without adding a wrapper element.
+export fn Fragment(content fn() -> View) -> View => content()
 
 export fn Button(label str) -> View {
     Tag("button", attrs().class("ui-button")) {

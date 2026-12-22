@@ -4,9 +4,6 @@ import handlers, {controllers} from './handlers.js'
 import {machines} from './machines.mjs'
 
 const status = document.querySelector('#status')
-const editor = document.querySelector('#editor')
-const input = editor.querySelector('input')
-const review = document.querySelector('#review')
 const labels = new Map([['Todo', 'В планах'], ['InProgress', 'В работе'], ['Done', 'Готово']])
 const next = {Todo: 'InProgress', InProgress: 'Done', Done: 'InProgress'}
 const storageKey = 'novaui.kanban.v1'
@@ -20,6 +17,7 @@ function start({decide, move}) {
     cards: [...labels.keys()].map((phase, i) => ({key: String(i), phase, title: seed[i]}))
   } : JSON.parse(saved)
   let editing, dragging, opener
+  const dialogs = new Map()
   const listeners = new Set()
   const find = id => board.cards.find(card => card.key === id)
   const validTitle = s => typeof s === 'string' && s.length <= 160 && s.trim() !== ''
@@ -51,9 +49,7 @@ function start({decide, move}) {
     const {card, target} = restore()
     const focused = document.activeElement
     opener = focused.closest('article')?.dataset.key === card.key ? focused : null
-    review.querySelector('h2').textContent = 'Переместить в «' + labels.get(target) + '»?'
-    review.querySelector('p').textContent = card.title
-    review.showModal()
+    dialogs.get('review').show('Переместить в «' + labels.get(target) + '»?', card.title)
   }
 
   function save(cards, pending = null) {
@@ -65,8 +61,7 @@ function start({decide, move}) {
     } catch {
       const message = 'Не удалось сохранить. Проверьте хранилище и обновите страницу.'
       status.textContent = message
-      const dialog = document.querySelector('dialog[open]')
-      if (dialog) dialog.querySelector('h2').textContent = message
+      for (const dialog of dialogs.values()) if (dialog.open) dialog.error(message)
       return false
     }
     saved = json
@@ -78,7 +73,7 @@ function start({decide, move}) {
 
   function propose(key, target) {
     const card = find(key)
-    if (!card || board.pending || editor.open || card.phase === target) return
+    if (!card || board.pending || dialogs.get('editor').open || card.phase === target) return
     if (!allowed(card, target)) {
       status.textContent = 'Такой переход недоступен. Перемещайте задачу по одному этапу.'
       return
@@ -90,7 +85,7 @@ function start({decide, move}) {
   }
 
   function finish(event) {
-    if (!board.pending) return
+    if (!board.pending || !dialogs.get('review').open) return
     const {session, card, target} = restore()
     const {snapshot} = session.transition(event)
     const apply = event === 'confirm'
@@ -98,7 +93,7 @@ function start({decide, move}) {
               : snapshot.state !== 'Ready') throw Error('Invalid result')
     const cards = board.cards.map(c => apply && c === card ? {...c, phase: target} : c)
     if (!save(cards)) return
-    review.close()
+    dialogs.get('review').close()
     const row = [...document.querySelectorAll('article')].find(el => el.dataset.key === card.key)
     const focus = !apply && opener?.isConnected ? opener : row?.querySelector('button')
     opener = null
@@ -106,12 +101,19 @@ function start({decide, move}) {
   }
 
   function edit(key = null) {
+    const editor = dialogs.get('editor')
     if (board.pending || editor.open) return
     editing = key
-    editor.querySelector('h2').textContent = key === null ? 'Новая задача' : 'Изменить задачу'
-    input.value = key === null ? '' : find(key).title
-    editor.showModal()
-    input.select()
+    editor.show(key === null ? 'Новая задача' : 'Изменить задачу', key === null ? '' : find(key).title)
+  }
+
+  function saveTitle(title) {
+    const editor = dialogs.get('editor')
+    if (!editor.open || board.pending || !validTitle(title)) return
+    const cards = editing === null
+      ? [...board.cards, {key: crypto.randomUUID(), phase: 'Todo', title}]
+      : board.cards.map(c => c.key === editing ? {...c, title} : c)
+    if (save(cards)) editor.close()
   }
 
   function lane(phase) {
@@ -123,7 +125,12 @@ function start({decide, move}) {
 
   if (board.pending !== null) restore()
   const host = {
-    edit, propose, lane,
+    edit, propose, lane, saveTitle, finish,
+    attach(key, dialog) {
+      if (dialogs.has(key)) throw Error('Duplicate dialog')
+      dialogs.set(key, dialog)
+      return () => dialogs.delete(key)
+    },
     nextPhase: key => next[find(key).phase],
     subscribe(refresh) {
       listeners.add(refresh)
@@ -131,20 +138,6 @@ function start({decide, move}) {
     }
   }
   bindReactive(document, handlers, signals, controllers(host))
-
-  editor.querySelector('button').onclick = () => editor.close()
-  editor.querySelector('form').onsubmit = e => {
-    e.preventDefault()
-    const title = input.value.trim()
-    if (!validTitle(title)) return input.focus()
-    const cards = editing === null
-      ? [...board.cards, {key: crypto.randomUUID(), phase: 'Todo', title}]
-      : board.cards.map(c => c.key === editing ? {...c, title} : c)
-    if (save(cards)) editor.close()
-  }
-  review.querySelector('button').onclick = () => finish('cancel')
-  review.querySelector('button:last-child').onclick = () => finish('confirm')
-  review.oncancel = e => { e.preventDefault(); finish('cancel') }
 
   const main = document.querySelector('main')
   main.ondragstart = e => {
