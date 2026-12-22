@@ -1,6 +1,6 @@
 module kanban_min
 
-import ui.{View, Tag, Text, Button, Field, Visible, Mount, ForEach, Collection, itemRows, ItemField, itemField, component, signal, collection, renderInteractive}
+import ui.{View, Tag, Article, Text, Button, Field, Visible, Mount, ForEach, Collection, itemRows, ItemField, itemField, attrs, signal, collection, renderInteractive}
 
 type Step { title ItemField }
 type Task { id ItemField, title ItemField, completed ItemField, steps Collection[Step] }
@@ -13,7 +13,7 @@ fn taskFields() -> Task => {
 }
 
 fn Editor() -> View {
-    mut editor = component("editor")
+    mut editor = attrs()
     ro draft = signal(editor, "")
     Tag("section", editor) {
         Field(draft)
@@ -22,16 +22,13 @@ fn Editor() -> View {
 }
 
 fn Card(task Task) -> View {
-    mut card = component("card")
-    ro draft = signal(card, "")
-    Tag("article", card) {
+    Article {
         Text(task.title)
         Visible(task.completed) { Text("Done") }
         ForEach(task.steps) { |step|
-            Tag("section", component("step")) { Text(step.title) }
+            Tag("section", attrs()) { Text(step.title) }
         }
-        Field(draft)
-        Text(draft)
+        Editor()
         Button("Select").onClick(js! {
             root.dataset.selected = item.id
         })
@@ -39,7 +36,7 @@ fn Card(task Task) -> View {
 }
 
 fn App() -> View {
-    mut board = component("board")
+    mut board = attrs()
     ro editing = signal(board, true, name: "editing")
     ro extra = signal(board, false, name: "extra")
     ro fields = taskFields()

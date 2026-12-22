@@ -160,6 +160,21 @@ test "Mount ships an active component or an inert template and ForEach ships one
     assert(render(list) == "<div data-each=\"tasks\"><template><article data-nova=\"card\"><span data-item-text=\"title\"></span></article></template></div>")
 }
 
+test "automatic boundaries preserve static views and named controllers" {
+    mut scope = attrs()
+    ro show = signal(scope, true)
+    ro list = rows(scope, "rows")
+    ro article = Article { Text("Hello") }
+    ro mounted = Mount(show) { article }
+    ro repeated = ForEach(list) { article }
+    assert(render(article) == "<article>Hello</article>")
+    assert(render(mounted).contains("<article data-nova=\"@local\">Hello</article>"))
+    assert(render(repeated).contains("<article data-nova=\"@local\">Hello</article>"))
+    assert(render(tag("main", scope, [])).contains("data-nova=\"@local\""))
+    ro named = Mount(show) { tag("section", component("custom"), []) }
+    assert(render(named).contains("<section data-nova=\"custom\">"))
+}
+
 test "typed signals supply initial HTML before the client runs" {
     mut scope = attrs().component("editor")
     ro busy = signal(scope, true)

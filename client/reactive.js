@@ -310,7 +310,8 @@ function bindScope(root, handlers, signals, controllers, incremental) {
     for (const dispose of cleanup.splice(0)) dispose()
     try {
       const defaults = inputs(inst.el)
-      connect(inst, entry, Object.hasOwn(controllers, inst.name) ? controllers[inst.name] : null, defaults, batch)
+      const named = inst.name !== '@local' && Object.hasOwn(controllers, inst.name)
+      connect(inst, entry, named ? controllers[inst.name] : null, defaults, batch)
       const active = new Set([...inst.el.querySelectorAll(regions)].filter(node =>
         node.closest('[data-nova]') === inst.el))
       for (const [node, child] of entry.regions) {

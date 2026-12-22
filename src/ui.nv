@@ -88,7 +88,7 @@ export fn[T] itemRows(name str, fields T) -> Collection[T] =>
     { source: { key: name }, fields, nested: true }
 
 fn Attributes mut @declare_signal(name str, encoded str) -> str {
-    assert(@values.contains("data-nova"))
+    if !@values.contains("data-nova") { ro _ = @component("@local") }
     mut key = name
     if key == "" {
         mut i = 0
@@ -115,9 +115,27 @@ export fn signal(mut scope Attributes, initial int, name str = "") -> IntSignal 
 export fn rows(mut scope Attributes, name str) -> RowsSignal =>
     { key: scope.declare_signal(name, "rows:") }
 
+// A region owns its root. Preserve an explicit controller and never
+// change the attributes of a view that is also used outside the region.
+fn region_root(child View) -> View {
+    assert(child.parts.len() == 1)
+    match child.parts[0] {
+        Characters(_) => { assert(false); View.new() }
+        Element(name, base, m, cs, body, control, events) => {
+            if m.values.contains("data-nova") {
+                child
+            } else {
+                mut copy = component("@local")
+                for (k, v) in m.values.iter() { ro _ = copy.values.insert(k, v) }
+                one(Element(name, base, copy, cs, body, control, events))
+            }
+        }
+    }
+}
+
 /// Render the initial child on the server, or keep an inert blueprint.
 export fn Mount(flag BoolSignal, content fn() -> View) -> View {
-    ro child = content()
+    ro child = region_root(content())
     ro region = attrs().attr("data-mount", flag.key)
     if flag.initial {
         tag("div", region, [child])
@@ -128,7 +146,7 @@ export fn Mount(flag BoolSignal, content fn() -> View) -> View {
 
 /// The template supplies one component per key.
 export fn ForEach(items RowsSignal, content fn() -> View) -> View =>
-    tag("div", attrs().attr("data-each", items.key), [tag("template", attrs(), [content()])])
+    tag("div", attrs().attr("data-each", items.key), [tag("template", attrs(), [region_root(content())])])
 
 export fn[T] ForEach(items Collection[T], content fn(T) -> View) -> View =>
     items.each(content)
@@ -143,7 +161,7 @@ fn Collection[T] @renderRows(identity str, content fn(T) -> View) -> View {
     assert(identity != "")
     ro name = if @nested { "data-item-each" } else { "data-each" }
     ro region = attrs().attr(name, @source.key).attr("data-each-key", identity)
-    tag("div", region, [tag("template", attrs(), [content(@fields)])])
+    tag("div", region, [tag("template", attrs(), [region_root(content(@fields))])])
 }
 
 export fn Visible(flag ItemField, content fn() -> View) -> View =>
@@ -229,6 +247,9 @@ fn View @listen(kind str, script str) -> View {
 /// A block is evaluated once. Its roots become direct children of the tag.
 export fn Tag(name str, m Attributes, content fn() -> View) -> View =>
     tag(name, m, roots(content()))
+
+export fn Article(content fn() -> View) -> View =>
+    tag("article", attrs(), roots(content()))
 
 /// Plain escaped text without an extra element.
 export fn Text(value str) -> View => one(Characters(value))

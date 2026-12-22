@@ -58,6 +58,13 @@ fn Editor() -> View {
 }
 ```
 
+Use `attrs()` for local state. The first `signal` or `rows` declaration adds
+a local component boundary. `Mount` and `ForEach` also mark their single
+root element automatically, preserving an explicit name. A static
+`Article { Text("Hello") }` renders just `<article>Hello</article>`.
+Use `component("editor")` when attaching a named controller. The internal
+name `@local` is reserved and never resolves a controller.
+
 Declare each signal on the attributes of its nearest component root before
 building the block. The initial value selects TextSignal, BoolSignal or
 IntSignal. Separate declarations get separate keys even for identical values.
@@ -79,7 +86,7 @@ type Task { title ItemField }
 fn taskFields() -> Task => { title: itemField("title") }
 
 fn Board() -> View {
-    mut board = component("board")
+    mut board = attrs()
     ro editing = signal(board, false, name: "editing")
     ro tasks = collection(board, "tasks", taskFields())
     Tag("main", board) {
@@ -95,7 +102,7 @@ fn Board() -> View {
 }
 
 fn Card(task Task) -> View {
-    Tag("article", component("card")) {
+    Article {
         Text(task.title)
     }
 }
@@ -132,11 +139,11 @@ and `steps: itemRows("steps", stepFields())` in `taskFields()`.
 ro fields = taskFields()
 ro tasks = collection(board, "tasks", fields)
 ForEach(tasks, fields.id) { |task|
-    Tag("article", component("card")) {
+    Article {
         Text(task.title)
         Visible(task.completed) { Text("Done") }
         ForEach(task.steps) { |step|
-            Tag("section", component("step")) { Text(step.title) }
+            Tag("section", attrs()) { Text(step.title) }
         }
     }
 }
