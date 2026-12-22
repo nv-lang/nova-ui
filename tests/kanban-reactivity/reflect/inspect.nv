@@ -1,0 +1,30 @@
+module kanban_min
+
+import std.reflect.{TypeShape}
+
+fn describe(shape TypeShape) Io -> () {
+    match shape {
+        Record(name, fields) => {
+            println("record ${name}")
+            for (key, field) in fields {
+                match field {
+                    Str => println("str ${key}")
+                    Bool => println("bool ${key}")
+                    Sum(kind, repr, variants) => {
+                        match repr { External => (), _ => assert(false) }
+                        println("enum ${key} ${kind}")
+                        for (label, payload) in variants {
+                            match payload { Unit => println("case ${label}"), _ => assert(false) }
+                        }
+                    }
+                    _ => assert(false)
+                }
+            }
+        }
+        _ => assert(false)
+    }
+}
+
+fn main() Io -> () {
+    describe(Task.reflect())
+}

@@ -1,0 +1,19 @@
+module kanban_min
+
+import ui.{View, Text, Visible, Article, Tag, ForEach, component, collection, render}
+
+fn Card(task TaskFields) -> View {
+    Article {
+        Text(task.title)
+        Visible(task.canReturn) { Text(task.nextLabel) }
+    }
+}
+
+fn main() Io -> () {
+    mut board = component("board")
+    ro tasks = collection(board, "tasks", taskFields())
+    ro page = Tag("main", board) {
+        ForEach(tasks.filter(|t| t.phase.eq(Todo))) { |task| Card(task) }
+    }
+    println(render(page))
+}

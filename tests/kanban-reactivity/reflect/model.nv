@@ -1,0 +1,22 @@
+module kanban_min
+
+import std.reflect.{Reflect}
+
+#impl(Reflect)
+type Phase enum
+    | Todo
+    | InProgress
+    | Done
+
+#impl(Reflect)
+type Task {
+    key str,
+    title str,
+    phase Phase,
+    #serde(rename = "nextLabel")
+    next_label str,
+    #serde(rename = "canReturn")
+    can_return bool,
+    #serde(skip)
+    private_note str
+}

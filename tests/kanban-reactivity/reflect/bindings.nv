@@ -1,0 +1,9 @@
+module ui
+
+export type TextColumn { name str }
+export type FlagColumn { name str }
+
+export fn Text(field TextColumn) -> View => ItemText(field.name)
+
+export fn Visible(flag FlagColumn, content fn() -> View) -> View =>
+    Visible(itemField(flag.name), content)
