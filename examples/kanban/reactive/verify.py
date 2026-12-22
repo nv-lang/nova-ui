@@ -1,0 +1,91 @@
+"""Exercise the generated static site in Chromium, without network access."""
+from pathlib import Path
+import sys
+from playwright.sync_api import sync_playwright, expect
+
+out = Path(sys.argv[1]).resolve()
+origin = 'http://127.0.0.1/'
+storage = 'novaui.kanban.v1'
+
+
+def serve(route):
+    url = route.request.url
+    if not url.startswith(origin):
+        return route.abort()
+    path = (out / (url[len(origin):] or 'index.html')).resolve()
+    if out not in path.parents or not path.is_file():
+        print("Missing", url)
+        return route.fulfill(status=404)
+    mime = {'.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json',
+            '.html': 'text/html', '.css': 'text/css'}[path.suffix]
+    route.fulfill(body=path.read_bytes(), content_type=mime + '; charset=utf-8')
+
+
+def exercise(browser, width):
+    context = browser.new_context(viewport={'width': width, 'height': 860})
+    context.route('**/*', serve)
+    errors = []
+    context.on('weberror', lambda e: errors.append(str(e.error)))
+    page = context.new_page()
+    diagnostics = []
+    page.on('console', lambda msg: diagnostics.append(msg.text) if msg.type == 'error' else None)
+    page.set_default_timeout(4000)
+    page.goto(origin)
+    expect(page.locator('article')).to_have_count(3)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.locator('header button').click()
+    page.locator('input').fill('Первая версия')
+    page.locator('input').press('Enter')
+    card = page.locator('article').filter(has_text='Первая версия')
+    card.get_by_text('Изменить').click()
+    title = '<b>Сверить выпуск</b>'
+    page.locator('input').fill(title)
+    page.get_by_text('Сохранить', exact=True).click()
+    card = page.locator('article').filter(has_text=title)
+    expect(card.locator('b')).to_have_count(0)
+    if width > 800:
+        card.drag_to(page.locator('[data-lane=Done] h2'))
+        expect(page.locator('#status')).to_contain_text('недоступен')
+        card.drag_to(page.locator('[data-lane=InProgress] h2'))
+    else:
+        card.locator('.next').click()
+    question = page.locator('#review')
+    expect(question).to_be_visible()
+    page.reload()
+    expect(question.locator('p')).to_have_text(title)
+    page.keyboard.press('Escape')
+    expect(question).to_be_hidden()
+    expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
+    for phase in ['InProgress', 'Done', 'InProgress']:
+        card.locator('.next').click()
+        question.locator('button:last-child').click()
+        page.reload()
+        expect(page.locator('[data-lane=' + phase + ']')).to_contain_text(title)
+        expect(page.locator('article')).to_have_count(4)
+    other = context.new_page()
+    other.goto(origin)
+    expect(other.locator('article')).to_have_count(4)
+    card.locator('.next').click()
+    other.locator('header button').click()
+    other.locator('input').fill('Не перезаписывать')
+    other.locator('input').press('Enter')
+    expect(other.locator('#editor h2')).to_contain_text('Не удалось')
+    page.evaluate("""key => {
+      const data = JSON.parse(localStorage.getItem(key))
+      data.pending.target = 'Todo'
+      localStorage.setItem(key, JSON.stringify(data))
+    }""", storage)
+    page.reload()
+    expect(page.locator('#status')).to_contain_text('недоступна')
+    assert page.evaluate("document.querySelector('main').inert")
+    assert not errors, errors
+    assert len(diagnostics) == 1 and 'Invalid pending move' in diagnostics[0], diagnostics
+    context.close()
+    print(width, 'OK')
+
+
+with sync_playwright() as pw:
+    chromium = pw.chromium.launch()
+    for size in (1280, 390):
+        exercise(chromium, size)
+    chromium.close()

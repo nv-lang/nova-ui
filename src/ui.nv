@@ -488,7 +488,7 @@ export fn renderInteractive(v View) -> Interactive {
     consume js = StringBuilder.new(cap: 128)
     js.append("export default [\n")
     for script in handlers {
-        js.append("({state,data,item,el,event,root,refs}) => {\n")
+        js.append("({state,data,item,el,event,root,refs,actions}) => {\n")
         js.append(script)
         js.append("\n},\n")
     }

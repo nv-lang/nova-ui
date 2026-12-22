@@ -131,7 +131,10 @@ function connect(inst, entry, factory, data, batch) {
   }
   if (!factory) return
   if (typeof batch !== 'function') throw new TypeError('Controllers require batch')
-  const {actions, snapshot} = factory({data, key: inst.key, root: inst.el, onCleanup: inst.onCleanup})
+  function refresh() {
+    if (entry.controller?.publish === publish && inst.isCurrent()) publish()
+  }
+  const {actions, snapshot} = factory({data, refresh, key: inst.key, root: inst.el, onCleanup: inst.onCleanup})
   if (!actions || typeof snapshot !== 'function') throw new TypeError('Invalid controller')
   function publish() {
     const patch = snapshot()
@@ -166,7 +169,7 @@ function events(root, inst, node, handlers, entry, defaults) {
       if (!current() || event.target?.closest?.('[data-nova]') !== inst.el) return
       if (type !== 'click' && node.getAttribute('data-on-' + type) !== index) return
       if (type === 'keydown' && (event.isComposing || event.keyCode === 229)) return
-      handle({state, data, item: items.get(inst.el), el: node, event, root: inst.el, refs: inst.refs})
+      handle({state, data, actions: entry.controller?.actions, item: items.get(inst.el), el: node, event, root: inst.el, refs: inst.refs})
     }
   }
   function listen(type, fn) {

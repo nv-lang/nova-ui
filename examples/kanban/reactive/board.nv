@@ -1,0 +1,53 @@
+module kanban_min
+
+import ui.{View, Tag, Text, Button, ForEach, Collection, ItemField, itemField, attrs, component, collection, renderInteractive}
+
+type Task { title ItemField, nextLabel ItemField }
+
+fn Card(task Task) -> View {
+    Tag("article", component("card").attr("draggable", "true")) {
+        Tag("h3", attrs()) { Text(task.title) }
+        Button("Изменить").onClick(js! {
+            actions.edit(item.key)
+        })
+        Tag("button", attrs().class("next")) {
+            Text(task.nextLabel)
+        }.onClick(js! {
+            actions.next(item.key)
+        })
+    }
+}
+
+fn Lane(phase str, label str, tasks Collection[Task]) -> View {
+    Tag("section", attrs().attr("data-lane", phase)) {
+        Tag("h2", attrs()) { Text(label) }
+        ForEach(tasks) { |task| Card(task) }
+    }
+}
+
+fn App() -> View {
+    mut board = component("board")
+    ro fields = Task { title: itemField("title"), nextLabel: itemField("nextLabel") }
+    ro todo = collection(board, "todo", fields)
+    ro working = collection(board, "working", fields)
+    ro done = collection(board, "done", fields)
+    Tag("main", board) {
+        Tag("header", attrs()) {
+            Tag("h1", attrs()) { Text("Доска задач") }
+            Button("+ Новая задача").onClick(js! {
+                actions.create()
+            })
+        }
+        Tag("div", attrs().class("lanes")) {
+            Lane("Todo", "В планах", todo)
+            Lane("InProgress", "В работе", working)
+            Lane("Done", "Готово", done)
+        }
+    }
+}
+
+fn main() Io -> () {
+    ro page = renderInteractive(App())
+    println(page.html)
+    println(page.client)
+}

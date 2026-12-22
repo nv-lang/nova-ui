@@ -1,0 +1,25 @@
+* { box-sizing: border-box }
+body { margin: auto; max-width: 1300px; padding: 4vw; font: 16px/1.45 system-ui, sans-serif; background: #f6f7fa; color: #202939 }
+nav, #status { color: #58687e; font-size: .9rem }
+header, footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap }
+h1 { font-size: clamp(1.5rem, 4vw, 2.3rem); letter-spacing: -.04em }
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 16px 0 }
+section { background: #eaeef5; padding: 14px; min-height: 18rem; border-radius: 18px }
+h2 { margin: 0 0 12px; font-size: 1.1rem }
+section h2::before { content: ""; display: inline-block; margin-right: 9px; width: 10px; height: 10px; border-radius: 50%; background: #697891 }
+section:nth-child(2) h2::before { background: #df8421 }
+section:nth-child(3) h2::before { background: #16937a }
+article, dialog { background: white; border: 0; border-radius: 12px; padding: 16px; box-shadow: 0 2px 6px #192a4310; overflow-wrap: anywhere }
+article { margin-top: 12px; cursor: grab }
+h3 { margin: 0 0 16px; font-size: 1rem }
+button, input { font: inherit; border-radius: 9px; padding: 10px 12px; min-height: 44px }
+button { border: 0; background: transparent; cursor: pointer; color: #465571; font-size: .9rem; font-weight: 600 }
+button:hover, .next { background: #eff0ff; color: #4138ac }
+header button, footer button:last-child { background: #5146c9; color: white }
+dialog { width: min(410px, 94vw); padding: 24px }
+dialog::backdrop { background: #16223866 }
+input { display: block; border: 1px solid #8894ae; width: 100%; margin: 6px 0 24px }
+@media (max-width: 800px) {
+  .lanes { grid-template-columns: 1fr }
+  section { min-height: 7rem }
+}
