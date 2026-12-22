@@ -116,14 +116,37 @@ to the client. Keep access control on the server.
 Mount and keyed lists require one component root per block. A row has
 its own signals, refs and handlers. The list starts empty. Replace the
 whole array to update it. Rows are frozen copies of plain records with
-string, boolean or safe integer fields and a unique nonempty string
-`key`. Reordering reuses components by key. Removing a key disposes its
+string, boolean or safe integer fields, declared child lists and a unique
+nonempty string key. The default key field is `key`. Reordering reuses components by key. Removing a key disposes its
 instance. Nova calls the block once to build a template. Its parameter
 contains field descriptors, so Nova checks `task.title` against `Task`.
 The browser reads the property named by `itemField("title")` on each
 record. A missing property renders as empty text. Handlers can read the
 current record as `item`. For dynamic field names use `rows(board, "tasks")`
 with `ForEach(tasks) { Card() }` and `ItemText("title")` inside the card.
+To use a different key, pass the field descriptor from the same template.
+For example, define `id: itemField("id")`, `completed: itemField("completed")`
+and `steps: itemRows("steps", stepFields())` in `taskFields()`.
+
+```nova
+ro fields = taskFields()
+ro tasks = collection(board, "tasks", fields)
+ForEach(tasks, fields.id) { |task|
+    Tag("article", component("card")) {
+        Text(task.title)
+        Visible(task.completed) { Text("Done") }
+        ForEach(task.steps) { |step|
+            Tag("section", component("step")) { Text(step.title) }
+        }
+    }
+}
+```
+
+Each parent owns a separate list of steps. Reusing a step key under another
+parent creates a separate component. An absent list is empty. An absent
+visibility flag hides its content, and a present flag must be boolean.
+The browser validates all levels before replacing the signal. Use one
+component root per row and keep its field bindings in that component.
 See the [complete example](tests/kanban-reactivity/list.nv).
 
 ## Component inputs and events

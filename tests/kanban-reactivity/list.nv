@@ -1,10 +1,16 @@
 module kanban_min
 
-import ui.{View, Tag, Text, Button, Field, Visible, Mount, ForEach, ItemField, itemField, component, signal, collection, renderInteractive}
+import ui.{View, Tag, Text, Button, Field, Visible, Mount, ForEach, Collection, itemRows, ItemField, itemField, component, signal, collection, renderInteractive}
 
-type Task { title ItemField }
+type Step { title ItemField }
+type Task { id ItemField, title ItemField, completed ItemField, steps Collection[Step] }
 
-fn taskFields() -> Task => { title: itemField("title") }
+fn stepFields() -> Step => { title: itemField("title") }
+
+fn taskFields() -> Task => {
+    id: itemField("id"), title: itemField("title"), completed: itemField("completed"),
+    steps: itemRows("steps", stepFields())
+}
 
 fn Editor() -> View {
     mut editor = component("editor")
@@ -20,10 +26,14 @@ fn Card(task Task) -> View {
     ro draft = signal(card, "")
     Tag("article", card) {
         Text(task.title)
+        Visible(task.completed) { Text("Done") }
+        ForEach(task.steps) { |step|
+            Tag("section", component("step")) { Text(step.title) }
+        }
         Field(draft)
         Text(draft)
         Button("Select").onClick(js! {
-            root.dataset.selected = item.key
+            root.dataset.selected = item.id
         })
     }
 }
@@ -32,7 +42,8 @@ fn App() -> View {
     mut board = component("board")
     ro editing = signal(board, true, name: "editing")
     ro extra = signal(board, false, name: "extra")
-    ro tasks = collection(board, "tasks", taskFields())
+    ro fields = taskFields()
+    ro tasks = collection(board, "tasks", fields)
     Tag("main", board) {
         Button("Toggle").onClick(js! {
             state.editing = !state.editing
@@ -42,9 +53,12 @@ fn App() -> View {
         Mount(editing) { Editor() }
         Mount(extra) { Editor() }
         Button("Load").onClick(js! {
-            state.tasks = [{key: "a", title: "First"}, {key: "b", title: "Second"}]
+            state.tasks = [
+                {id: "a", title: "First", completed: true, steps: [{key: "one", title: "Step A"}]},
+                {id: "b", title: "Second", steps: [{key: "one", title: "Step B"}]}
+            ]
         })
-        ForEach(tasks) { |task| Card(task) }
+        ForEach(tasks, fields.id) { |task| Card(task) }
     }
 }
 

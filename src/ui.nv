@@ -75,14 +75,17 @@ export type TextSignal priv { key str, initial str }
 export type BoolSignal priv { key str, initial bool }
 export type IntSignal priv { key str, initial int }
 export type RowsSignal priv { key str }
-export type Collection[T] priv { source RowsSignal, fields T }
+export type Collection[T] priv { source RowsSignal, fields T, nested bool }
 export type ItemField priv { name str }
 
 export fn itemField(name str) -> ItemField => { name }
 export fn Text(source ItemField) -> View => ItemText(source.name)
 
 export fn[T] collection(mut scope Attributes, name str, fields T) -> Collection[T] =>
-    { source: rows(scope, name), fields }
+    { source: rows(scope, name), fields, nested: false }
+
+export fn[T] itemRows(name str, fields T) -> Collection[T] =>
+    { source: { key: name }, fields, nested: true }
 
 fn Attributes mut @declare_signal(name str, encoded str) -> str {
     assert(@values.contains("data-nova"))
@@ -130,8 +133,21 @@ export fn ForEach(items RowsSignal, content fn() -> View) -> View =>
 export fn[T] ForEach(items Collection[T], content fn(T) -> View) -> View =>
     items.each(content)
 
+export fn[T] ForEach(items Collection[T], key ItemField, content fn(T) -> View) -> View =>
+    items.renderRows(key.name, content)
+
 export fn Collection[T] @each(content fn(T) -> View) -> View =>
-    tag("div", attrs().attr("data-each", @source.key), [tag("template", attrs(), [content(@fields)])])
+    @renderRows("key", content)
+
+fn Collection[T] @renderRows(identity str, content fn(T) -> View) -> View {
+    assert(identity != "")
+    ro name = if @nested { "data-item-each" } else { "data-each" }
+    ro region = attrs().attr(name, @source.key).attr("data-each-key", identity)
+    tag("div", region, [tag("template", attrs(), [content(@fields)])])
+}
+
+export fn Visible(flag ItemField, content fn() -> View) -> View =>
+    tag("span", attrs().attr("data-item-visible", flag.name), [content()])
 
 export fn ItemText(name str) -> View =>
     tag("span", attrs().attr("data-item-text", name), [])

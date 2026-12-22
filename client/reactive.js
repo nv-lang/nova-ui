@@ -5,19 +5,54 @@ import {keyedList} from './keyed-list.js'
 const instances = new WeakMap()
 const items = new WeakMap()
 const templates = new WeakMap()
-const regions = '[data-mount],[data-each]'
+const regions = '[data-mount],[data-each],[data-item-each]'
 
-function records(rows) {
-  if (!Array.isArray(rows)) throw new TypeError('Expected a list of records')
+function owned(root, selector) {
+  return [...root.querySelectorAll(selector)].filter(node => node.closest('[data-nova]') === root)
+}
+
+// Inspect inert templates before accepting a snapshot. Each list has its own key space.
+function rowSchema(nodes) {
   const keys = new Set()
+  const flags = new Set()
+  const children = new Map()
+  for (const node of nodes) {
+    keys.add(node.dataset.eachKey ?? 'key')
+    const root = templates.get(node) ?? node.firstElementChild?.content?.firstElementChild
+    if (!root?.dataset.nova) throw new TypeError('Expected a row template')
+    for (const flag of owned(root, '[data-item-visible]')) flags.add(flag.dataset.itemVisible)
+    for (const child of owned(root, '[data-item-each]')) {
+      const name = child.dataset.itemEach
+      if (!children.has(name)) children.set(name, [])
+      children.get(name).push(child)
+    }
+  }
+  for (const [name, group] of children) children.set(name, rowSchema(group))
+  return {keys: keys.size ? [...keys] : ['key'], flags, children}
+}
+
+function records(rows, schema) {
+  if (!Array.isArray(rows)) throw new TypeError('Expected a list of records')
+  const seen = schema.keys.map(() => new Set())
   return Object.freeze(Array.from(rows, row => {
     if (!row || Object.getPrototypeOf(row) !== Object.prototype)
       throw new TypeError('Expected a plain record')
     const copy = {...row}
-    if (typeof copy.key !== 'string' || !copy.key || keys.has(copy.key))
-      throw new TypeError('Expected unique nonempty string keys')
-    keys.add(copy.key)
-    for (const value of Object.values(copy)) {
+    schema.keys.forEach((field, i) => {
+      const id = Object.hasOwn(copy, field) && copy[field]
+      if (typeof id !== 'string' || !id || seen[i].has(id))
+        throw new TypeError('Expected unique nonempty string keys')
+      seen[i].add(id)
+    })
+    for (const flag of schema.flags) {
+      if (Object.hasOwn(copy, flag) && typeof copy[flag] !== 'boolean')
+        throw new TypeError('Expected a boolean row field')
+    }
+    for (const [name, value] of Object.entries(copy)) {
+      if (schema.children.has(name)) {
+        copy[name] = records(value, schema.children.get(name))
+        continue
+      }
       if (typeof value === 'number') integer(value)
       else if (typeof value !== 'string' && typeof value !== 'boolean')
         throw new TypeError('Expected primitive item values')
@@ -52,23 +87,27 @@ function inputs(node, defaults = null) {
 
 function initialize(inst, signal) {
   const state = Object.create(null)
+  const schemas = new Map()
   for (const {name, value} of inst.el.attributes) {
     if (!name.startsWith('data-state-')) continue
     const key = name.slice('data-state-'.length)
     if (!/^[a-z][a-z0-9_-]*$/.test(key))
       throw new TypeError('Invalid state declaration')
     const initial = decode(value)
+    if (Array.isArray(initial)) {
+      schemas.set(key, rowSchema(owned(inst.el, '[data-each]').filter(node => node.dataset.each === key)))
+    }
     const cell = signal(initial)
     Object.defineProperty(state, key, {
       enumerable: true,
       get: () => cell.value,
       set: next => {
         if (typeof next !== typeof initial) throw new TypeError('Wrong signal type: ' + key)
-        cell.value = Array.isArray(initial) ? records(next) : typeof next === 'number' ? integer(next) : next
+        cell.value = Array.isArray(initial) ? records(next, schemas.get(key)) : typeof next === 'number' ? integer(next) : next
       }
     })
   }
-  const entry = {state: Object.seal(state), cleanup: [], regions: new Map()}
+  const entry = {state: Object.seal(state), schemas, cleanup: [], regions: new Map()}
   instances.set(inst, entry)
   inst.onCleanup(() => {
     for (const dispose of entry.cleanup.splice(0)) dispose()
@@ -102,7 +141,7 @@ function connect(inst, entry, factory, data, batch) {
     for (const [key, value] of changes) {
       if (!Object.hasOwn(entry.state, key) || typeof entry.state[key] !== typeof value)
         throw new TypeError('Invalid controller signal: ' + key)
-      if (Array.isArray(entry.state[key])) records(value)
+      if (Array.isArray(entry.state[key])) records(value, entry.schemas.get(key))
       if (typeof value === 'number') integer(value)
     }
     batch(() => {
@@ -217,27 +256,34 @@ function region(node, state, signals, bindChildren) {
     }}
   }
   const name = node.dataset.each
-  if (!Array.isArray(state[name])) throw new TypeError('Expected a rows signal')
+  const nested = node.dataset.itemEach !== undefined
+  if (!nested && !Array.isArray(state[name])) throw new TypeError('Expected a rows signal')
   const list = keyedList(node, {
-    key: row => row.key,
+    key: row => row[node.dataset.eachKey ?? 'key'],
     create: () => original.cloneNode(true),
     bindRoot: update,
-    patch({el}, row) {
+    patch(inst, row) {
+      const {el} = inst
       items.set(el, row)
-      for (const text of el.querySelectorAll('[data-item-text]')) {
-        if (text.closest('[data-nova]') !== el) continue
+      for (const text of owned(el, '[data-item-text]')) {
         const field = text.dataset.itemText
         const value = Object.hasOwn(row, field) ? String(row[field]) : ''
         if (text.textContent !== value) text.textContent = value
       }
+      for (const flag of owned(el, '[data-item-visible]')) {
+        const field = flag.dataset.itemVisible
+        flag.hidden = !Object.hasOwn(row, field) || !row[field]
+      }
+      for (const [child, region] of instances.get(inst).regions) {
+        const field = child.dataset.itemEach
+        if (field !== undefined) region.draw(Object.hasOwn(row, field) ? row[field] : [])
+      }
     }
   })
-  const stop = signals.effect(() => {
-    const rows = state[name]
-    signals.untracked(() => list.update(list.revision + 1, rows))
-  })
-  return {refresh, destroy() {
-    stop()
+  const draw = rows => signals.untracked(() => list.update(list.revision + 1, rows))
+  const stop = nested ? null : signals.effect(() => { draw(state[name]) })
+  return {refresh, draw, destroy() {
+    stop?.()
     list.destroy()
     for (const inst of live.values()) inst.destroy()
     node.replaceChildren()
