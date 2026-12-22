@@ -1,0 +1,38 @@
+module kanban_min
+
+import std.reflect.{TypeShape, Reflect}
+
+#impl(Reflect)
+type LocalTask {
+    #serde(rename = "task-id")
+    task_id i32,
+    #serde(skip)
+    local_note str
+}
+
+#impl(Reflect)
+type ImportedTask {
+    #serde(rename = "task-id")
+    external_id i64
+}
+
+// Both fields have the same serialized name and shape. Their record owners,
+// source names and declared integer widths are different.
+fn check_wire(shape TypeShape, owner str) -> () {
+    match shape {
+        Record(name, fields) => {
+            assert(name == owner)
+            assert(fields.len() == 1)
+            ro (wire, kind) = fields[0]
+            assert(wire == "task-id")
+            match kind { Int => (), _ => assert(false) }
+        }
+        _ => assert(false)
+    }
+}
+
+fn main() Io -> () {
+    check_wire(LocalTask.reflect(), "LocalTask")
+    check_wire(ImportedTask.reflect(), "ImportedTask")
+    println("Both fields: task-id Int")
+}
