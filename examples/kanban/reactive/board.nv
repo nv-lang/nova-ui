@@ -1,46 +1,41 @@
 module kanban_min
 
-import ui.{View, Fragment, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, controller, renderApp, field, button, signal}
+import ui.{View, Draggable, DropZone, Fragment, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, controller, renderApp, field, button, signal}
 
 type Task { title ItemField, nextLabel ItemField, canReturn ItemField }
 
 fn Card(task Task) -> View {
-    Tag("article", component("card").attr("draggable", "true")) {
-        Tag("h3", attrs()) { Text(task.title) }
-        Button("Изменить").onClick(js! {
-            actions.edit(item.key)
-        })
-        Visible(task.canReturn) {
-            Button("← В планах").onClick(js! {
-                actions.returnToPlan(item.key)
+    Draggable("task") {
+        Tag("article", component("card")) {
+            Tag("h3", attrs()) { Text(task.title) }
+            Button("Изменить").onClick(js! {
+                actions.edit(item.key)
+            })
+            Visible(task.canReturn) {
+                Button("← В планах").onClick(js! {
+                    actions.returnToPlan(item.key)
+                })
+            }
+            Tag("button", attrs().class("next")) {
+                Text(task.nextLabel)
+            }.onClick(js! {
+                actions.next(item.key)
             })
         }
-        Tag("button", attrs().class("next")) {
-            Text(task.nextLabel)
-        }.onClick(js! {
-            actions.next(item.key)
-        })
-    }.onDragStart(js! {
-        actions.beginDrag(event, item.key)
-    }).onDragEnd(js! {
-        actions.endDrag()
-    })
+    }
 }
 
 fn Lane(phase str, label str, tasks Collection[Task]) -> View {
-    Tag("section", attrs().attr("data-lane", phase)) {
-        Tag("h2", attrs()) { Text(label) }
-        ForEach(tasks) { |task| Card(task) }
-    }.onDragOver(js! {
-        if (actions.accepts(event)) event.preventDefault()
-    }).onDrop(js! {
-        event.preventDefault()
-        actions.drop(event, el.dataset.lane)
-    })
+    DropZone("task", phase, "move") {
+        Tag("section", attrs()) {
+            Tag("h2", attrs()) { Text(label) }
+            ForEach(tasks) { |task| Card(task) }
+        }
+    }
 }
 
 fn Board() -> View {
-    mut board = component("board")
+    mut board = component("board").dragScope()
     ro fields = Task {
         title: itemField("title"), nextLabel: itemField("nextLabel"),
         canReturn: itemField("canReturn")
@@ -122,21 +117,10 @@ fn main() Io -> () {
     ro page = renderApp(App(), [
         controller("board", js! {
             onCleanup(host.subscribe(refresh))
-            const accepts = event => {
-                const drag = host.drags.get(root)
-                return drag && root.contains(drag.source) && drag.source.dataset.key === drag.id &&
-                    event.dataTransfer?.types.includes(drag.type)
-            }
             return {
                 actions: {
                     create: () => host.edit(),
-                    accepts,
-                    drop(event, phase) {
-                        if (!accepts(event)) return
-                        const {id} = host.drags.get(root)
-                        host.drags.delete(root)
-                        host.propose(id, phase)
-                    }
+                    move: ({key, target}) => host.propose(key, target)
                 },
                 snapshot: () => ({
                     todo: host.lane('Todo'),
@@ -168,21 +152,8 @@ fn main() Io -> () {
             }
         }),
         controller("card", js! {
-            const board = root.closest('[data-nova="board"]')
-            const endDrag = () => {
-                if (host.drags.get(board)?.source === root) host.drags.delete(board)
-            }
-            onCleanup(endDrag)
             return {
                 actions: {
-                    beginDrag(event, id) {
-                        if (!board || event.target !== root || !event.dataTransfer) return
-                        const type = 'application/x-novaui-card-' + crypto.randomUUID()
-                        event.dataTransfer.effectAllowed = 'move'
-                        event.dataTransfer.setData(type, 'move')
-                        host.drags.set(board, {source: root, id, type})
-                    },
-                    endDrag,
                     edit: host.edit,
                     next: id => host.propose(id, host.nextPhase(id)),
                     returnToPlan: id => host.propose(id, 'Todo')

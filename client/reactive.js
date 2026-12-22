@@ -119,8 +119,59 @@ function initialize(inst, signal) {
 }
 
 const directEvents = ['change', 'keydown', 'submit', 'cancel', 'dragstart', 'dragend', 'dragover', 'drop']
+const dragScopes = new WeakMap()
+const dropZone = '[data-drop-kind],[data-on-dragover],[data-on-drop]'
 const selector = '[data-bind-text],[data-bind-value],[data-bind-disabled],[data-bind-visible],' +
-  '[data-action],[data-on-input],' + directEvents.map(type => '[data-on-' + type + ']').join(',')
+  '[data-action],[data-on-input],[data-drag-kind],[data-drop-kind],' +
+  directEvents.map(type => '[data-on-' + type + ']').join(',')
+
+function bindDrag(inst, node, entry, current, listen) {
+  const {dragKind, dropKind, dropTarget, dropAction} = node.dataset
+  const scope = node.closest('[data-drag-scope]')
+  if (!scope) throw new TypeError('Draggable and DropZone require a drag scope')
+  const live = () => current() && node.closest('[data-drag-scope]') === scope
+  if (dragKind !== undefined) {
+    const key = inst.key
+    if (!dragKind || node !== inst.el || !key || node.hasAttribute('data-on-dragstart') ||
+        node.hasAttribute('data-on-dragend'))
+      throw new TypeError('Draggable requires a keyed component without manual drag handlers')
+    const valid = () => live() && node.dataset.dragKind === dragKind && node.draggable
+    function end() {
+      if (dragScopes.get(scope)?.source === node) dragScopes.delete(scope)
+    }
+    listen('dragstart', event => {
+      if (!valid() || event.defaultPrevented || !event.dataTransfer || event.target !== node) return
+      const type = 'application/x-novaui-' + crypto.randomUUID()
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData(type, 'move')
+      dragScopes.set(scope, {source: node, key, kind: dragKind, type, valid})
+    })
+    listen('dragend', event => { if (event.target === node) end() })
+    entry.cleanup.push(end)
+  }
+  if (dropKind === undefined) return
+  const controller = entry.controller
+  if (!dropKind || !dropTarget || !dropAction || !controller ||
+      !Object.hasOwn(controller.actions, dropAction) || typeof controller.actions[dropAction] !== 'function' ||
+      node.hasAttribute('data-on-dragover') || node.hasAttribute('data-on-drop'))
+    throw new TypeError('DropZone requires a target and a controller action without manual drop handlers')
+  function receive(event) {
+    if (!live() || event.defaultPrevented || event.target.closest(dropZone) !== node ||
+        event.target.closest('[data-drag-scope]') !== scope ||
+        node.dataset.dropKind !== dropKind || node.dataset.dropTarget !== dropTarget ||
+        node.dataset.dropAction !== dropAction) return
+    const drag = dragScopes.get(scope)
+    if (!drag || drag.kind !== dropKind || !drag.valid() || !event.dataTransfer?.types.includes(drag.type)) return
+    event.preventDefault()
+    if (event.type !== 'drop') return
+    dragScopes.delete(scope)
+    const result = controller.actions[dropAction]({key: drag.key, target: dropTarget})
+    if (result?.then) throw new TypeError('Expected a synchronous component action')
+    if (live()) controller.publish()
+  }
+  listen('dragover', receive)
+  listen('drop', receive)
+}
 
 function connect(inst, entry, factory, data, batch) {
   if (entry.controller) {
@@ -170,7 +221,7 @@ function events(root, inst, node, handlers, entry, defaults) {
       if (!current()) return
       // A lane owns drops on its child cards. Only the nearest declared zone handles them.
       if (type === 'dragover' || type === 'drop') {
-        if (event.target?.closest?.('[data-on-dragover],[data-on-drop]') !== node) return
+        if (event.target?.closest?.(dropZone) !== node) return
       } else if (event.target?.closest?.('[data-nova]') !== inst.el) return
       if (type !== 'click' && node.getAttribute('data-on-' + type) !== index) return
       if (type === 'keydown' && (event.isComposing || event.keyCode === 229)) return
@@ -181,6 +232,8 @@ function events(root, inst, node, handlers, entry, defaults) {
     node.addEventListener(type, fn)
     cleanup.push(() => node.removeEventListener(type, fn))
   }
+  if (node.dataset.dragKind !== undefined || node.dataset.dropKind !== undefined)
+    bindDrag(inst, node, entry, current, listen)
   for (const type of directEvents) {
     const index = node.getAttribute('data-on-' + type)
     if (index !== null) listen(type, callback(type, index))

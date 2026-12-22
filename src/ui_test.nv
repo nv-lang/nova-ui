@@ -1,5 +1,26 @@
 module ui
 
+test "drag wrappers preserve root and key without mutating the original view" {
+    ro original = Tag("article", component("card").key("one")) { Text("One") }
+    ro page = renderInteractive(Tag("main", component("board").dragScope()) {
+        DropZone("task", "work&play", "move") {
+            Tag("section", attrs()) {
+                Draggable("task") { original }
+            }
+        }
+    })
+    assert(page.html.contains("data-drag-scope=\"\""))
+    assert(page.html.contains("<section data-drop-kind=\"task\""))
+    assert(page.html.contains("data-drop-target=\"work&amp;play\""))
+    assert(page.html.contains("data-drop-action=\"move\""))
+    assert(page.html.contains("data-drag-kind=\"task\""))
+    assert(page.html.contains("data-key=\"one\""))
+    assert(page.html.contains("draggable=\"true\""))
+    assert(page.html.contains("One</article></section></main>"))
+    assert(!render(original).contains("draggable"))
+    assert(!page.html.contains("data-on-"))
+}
+
 test "drag source and drop zone emit indexed handlers in the client module" {
     ro page = renderInteractive(Tag("section", attrs()) {
         Tag("article", attrs().attr("draggable", "true")) {

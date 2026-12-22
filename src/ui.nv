@@ -236,6 +236,40 @@ export fn View @onDragStart(script JsCode) -> View => @listen("dragstart", scrip
 export fn View @onDragEnd(script JsCode) -> View => @listen("dragend", script)
 export fn View @onDragOver(script JsCode) -> View => @listen("dragover", script)
 export fn View @onDrop(script JsCode) -> View => @listen("drop", script)
+
+/// Isolate native moves to this component instance.
+export fn Attributes mut @dragScope() -> @ {
+    ro _ = @attr("data-drag-scope", "")
+}
+
+/// The source key comes from a keyed component or ForEach row.
+export fn Draggable(kind str, content fn() -> View) -> View =>
+    drag_part(content(), kind, "", "")
+
+/// Invoke the owning controller's action with {key, target}.
+export fn DropZone(kind str, target str, action str, content fn() -> View) -> View {
+    assert(target != "" && action != "")
+    drag_part(content(), kind, target, action)
+}
+
+fn drag_part(v View, kind str, target str, action str) -> View {
+    assert(kind != "" && v.parts.len() == 1)
+    match v.parts[0] {
+        Characters(_) | Markup(_) | Sheet(_) => { assert(false); View.new() }
+        Element(name, base, m, cs, body, control, events) => {
+            mut copy = attrs()
+            for (k, value) in m.values.iter() { ro _ = copy.values.insert(k, value) }
+            if action == "" {
+                assert(!copy.values.contains("data-drag-kind"))
+                ro _ = copy.attr("draggable", "true").attr("data-drag-kind", kind)
+            } else {
+                assert(!copy.values.contains("data-drop-kind"))
+                ro _ = copy.attr("data-drop-kind", kind).attr("data-drop-target", target).attr("data-drop-action", action)
+            }
+            one(Element(name, base, copy, cs, body, control, events))
+        }
+    }
+}
 export fn View @onKeyDown(script JsCode) -> View => @listen("keydown", script)
 
 fn View @listen(kind str, script JsCode) -> View {

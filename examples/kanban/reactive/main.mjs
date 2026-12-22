@@ -126,7 +126,6 @@ function start({decide, move}) {
   if (board.pending !== null) restore()
   const host = {
     edit, propose, lane, saveTitle, finish,
-    drags: new WeakMap(),
     attach(key, dialog) {
       if (dialogs.has(key)) throw Error('Duplicate dialog')
       dialogs.set(key, dialog)

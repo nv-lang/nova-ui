@@ -33,11 +33,12 @@ def check_controllers(page):
         const html = await (await fetch('./index.html')).text()
         const board = new DOMParser().parseFromString(html, 'text/html').querySelector('main')
         root.append(board)
+        const otherKind = document.createElement('section')
+        Object.assign(otherKind.dataset, {dropKind: 'file', dropTarget: 'Files', dropAction: 'move'})
+        board.append(otherKind)
         let notify
         let title = 'Independent'
-        const drags = new WeakMap()
         const factories = controllers({
-            drags,
             propose: (key, phase) => events.push([key, phase]),
             subscribe(refresh) {
                 events.push('subscribe')
@@ -57,7 +58,7 @@ def check_controllers(page):
         notify()
         events.push(board.querySelector('h3').textContent)
         const source = board.querySelector('article')
-        const zone = board.querySelector('[data-lane=InProgress] h2')
+        const zone = board.querySelector('[data-drop-target=InProgress] h2')
         const fire = (node, type, dataTransfer) =>
             node.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer}))
         const external = new DataTransfer()
@@ -65,30 +66,54 @@ def check_controllers(page):
         fire(zone, 'drop', external)
         const transfer = new DataTransfer()
         fire(source, 'dragstart', transfer)
-        if (!drags.has(board) || transfer.getData('text/plain')) throw Error('Invalid drag source')
+        if (!transfer.types.length || transfer.getData('text/plain')) throw Error('Invalid drag source')
         if (!fire(zone, 'dragover', external)) throw Error('External drag accepted')
         fire(zone, 'drop', external)
+        if (!fire(otherKind, 'dragover', transfer)) throw Error('Wrong kind accepted')
+        fire(otherKind, 'drop', transfer)
         fire(document.querySelector('main h2'), 'drop', transfer)
         if (document.querySelector('#review').open) throw Error('Cross-board move')
         if (fire(zone, 'dragover', transfer)) throw Error('Missing dragover handler')
         fire(zone, 'drop', transfer)
         fire(zone, 'drop', transfer)
-        if (drags.has(board)) throw Error('Drag survived drop')
+        if (!fire(zone, 'dragover', transfer)) throw Error('Drag survived drop')
         const cancelled = new DataTransfer()
         fire(source, 'dragstart', cancelled)
         fire(source, 'dragend', cancelled)
         fire(zone, 'drop', cancelled)
-        if (drags.has(board)) throw Error('Drag survived dragend')
-        fire(source, 'dragstart', new DataTransfer())
+        if (!fire(zone, 'dragover', cancelled)) throw Error('Drag survived dragend')
+        const stale = new DataTransfer()
+        fire(source, 'dragstart', stale)
+        const lane = zone.closest('section')
+        lane.dataset.dropTarget = 'Done'
+        fire(zone, 'drop', stale)
+        lane.dataset.dropTarget = 'InProgress'
+        source.dataset.key = 'different'
+        fire(zone, 'drop', stale)
+        source.dataset.key = 'own'
+        source.dataset.dragKind = 'other'
+        fire(zone, 'drop', stale)
+        source.dataset.dragKind = 'task'
+        const nested = document.createElement('div')
+        nested.dataset.dropKind = 'other'
+        lane.append(nested)
+        if (!fire(nested, 'dragover', stale)) throw Error('Outer zone accepted nested event')
+        fire(nested, 'drop', stale)
+        nested.remove()
         board.remove()
         bind()
-        if (drags.has(board)) throw Error('Drag survived cleanup')
+        root.append(board)
+        bind()
+        fire(zone, 'drop', stale)
+        if (!fire(zone, 'dragover', stale)) throw Error('Drag survived cleanup')
+        board.remove()
+        bind()
         edit.click()
         notify()
         root.remove()
         return events
     }""")
-    assert observed == ['subscribe', 'own', 'Updated', ['own', 'InProgress'], 'cleanup'], observed
+    assert observed == ['subscribe', 'own', 'Updated', ['own', 'InProgress'], 'cleanup', 'subscribe', 'cleanup'], observed
 
 
 def exercise(browser, width):
@@ -134,7 +159,7 @@ def exercise(browser, width):
     card = page.locator('article').filter(has_text=title)
     expect(card.locator('b')).to_have_count(0)
     if width > 800:
-        target = page.locator('[data-lane=InProgress] article h3 span')
+        target = page.locator('[data-drop-target=InProgress] article h3 span')
         card.evaluate("""node => {
             window.dragTrace = []
             for (const type of ['dragstart', 'dragend']) {
@@ -149,13 +174,13 @@ def exercise(browser, width):
         page.wait_for_function("window.dragTrace.length === 2")
         assert page.evaluate("window.dragTrace") == ['dragstart', 'dragend']
         expect(page.locator('#review')).to_be_hidden()
-        expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
-        card.drag_to(page.locator('[data-lane=Done] h2'))
+        expect(page.locator('[data-drop-target=Todo]')).to_contain_text(title)
+        card.drag_to(page.locator('[data-drop-target=Done] h2'))
         expect(page.locator('#status')).to_contain_text('недоступен')
         card.drag_to(target)
         expect(page.locator('#review p')).to_have_text(title)
         page.locator('#review button:first-child').click()
-        card.drag_to(page.locator('[data-lane=InProgress] h2'))
+        card.drag_to(page.locator('[data-drop-target=InProgress] h2'))
     else:
         card.locator('.next').click()
     question = page.locator('#review')
@@ -165,7 +190,7 @@ def exercise(browser, width):
     expect(question.locator('b')).to_have_count(0)
     page.keyboard.press('Escape')
     expect(question).to_be_hidden()
-    expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
+    expect(page.locator('[data-drop-target=Todo]')).to_contain_text(title)
     edit = card.get_by_role('button', name='Изменить')
     back = card.get_by_role('button', name='← В планах')
     expect(edit).to_be_focused()
@@ -175,7 +200,7 @@ def exercise(browser, width):
         question.locator('button:last-child').click()
         expect(edit).to_be_focused()
         page.reload()
-        expect(page.locator('[data-lane=' + phase + ']')).to_contain_text(title)
+        expect(page.locator('[data-drop-target=' + phase + ']')).to_contain_text(title)
         expect(page.locator('article')).to_have_count(4)
         expect(back).to_have_count(int(phase == 'InProgress'))
     back.press('Enter')
@@ -190,9 +215,9 @@ def exercise(browser, width):
         page.keyboard.press('Tab')
         page.keyboard.press('Enter')
     expect(edit).to_be_focused()
-    expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
+    expect(page.locator('[data-drop-target=Todo]')).to_contain_text(title)
     page.reload()
-    expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
+    expect(page.locator('[data-drop-target=Todo]')).to_contain_text(title)
     card.locator('.next').click()
     question.locator('button:last-child').click()
     expect(back).to_be_visible()
