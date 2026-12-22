@@ -1,8 +1,8 @@
 module kanban_min
 
-import ui.{View, Tag, Text, Button, ForEach, Collection, ItemField, itemField, attrs, component, collection, renderInteractive}
+import ui.{View, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, renderInteractive}
 
-type Task { title ItemField, nextLabel ItemField }
+type Task { title ItemField, nextLabel ItemField, canReturn ItemField }
 
 fn Card(task Task) -> View {
     Tag("article", component("card").attr("draggable", "true")) {
@@ -10,6 +10,11 @@ fn Card(task Task) -> View {
         Button("Изменить").onClick(js! {
             actions.edit(item.key)
         })
+        Visible(task.canReturn) {
+            Button("← В планах").onClick(js! {
+                actions.returnToPlan(item.key)
+            })
+        }
         Tag("button", attrs().class("next")) {
             Text(task.nextLabel)
         }.onClick(js! {
@@ -27,7 +32,10 @@ fn Lane(phase str, label str, tasks Collection[Task]) -> View {
 
 fn App() -> View {
     mut board = component("board")
-    ro fields = Task { title: itemField("title"), nextLabel: itemField("nextLabel") }
+    ro fields = Task {
+        title: itemField("title"), nextLabel: itemField("nextLabel"),
+        canReturn: itemField("canReturn")
+    }
     ro todo = collection(board, "todo", fields)
     ro working = collection(board, "working", fields)
     ro done = collection(board, "done", fields)

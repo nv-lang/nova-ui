@@ -19,7 +19,7 @@ function start({decide, move}) {
     version: 1, pending: null,
     cards: [...labels.keys()].map((phase, i) => ({key: String(i), phase, title: seed[i]}))
   } : JSON.parse(saved)
-  let refresh, editing, dragging
+  let refresh, editing, dragging, opener
   const find = id => board.cards.find(card => card.key === id)
   const validTitle = s => typeof s === 'string' && s.length <= 160 && s.trim() !== ''
   const keys = new Set()
@@ -48,6 +48,8 @@ function start({decide, move}) {
 
   function showReview() {
     const {card, target} = restore()
+    const focused = document.activeElement
+    opener = focused.closest('article')?.dataset.key === card.key ? focused : null
     review.querySelector('h2').textContent = 'Переместить в «' + labels.get(target) + '»?'
     review.querySelector('p').textContent = card.title
     review.showModal()
@@ -94,7 +96,12 @@ function start({decide, move}) {
     if (apply ? snapshot.state !== 'Applied' || snapshot.answer !== token(card, target)
               : snapshot.state !== 'Ready') throw Error('Invalid result')
     const cards = board.cards.map(c => apply && c === card ? {...c, phase: target} : c)
-    if (save(cards)) review.close()
+    if (!save(cards)) return
+    review.close()
+    const row = [...document.querySelectorAll('article')].find(el => el.dataset.key === card.key)
+    const focus = !apply && opener?.isConnected ? opener : row?.querySelector('button')
+    opener = null
+    focus?.focus()
   }
 
   function edit(key = null) {
@@ -107,8 +114,9 @@ function start({decide, move}) {
   }
 
   function lane(phase) {
+    const canReturn = decide({phase, input_event: 'Return'}).name === 'Todo'
     return board.cards.filter(c => c.phase === phase).map(c => ({
-      key: c.key, title: c.title, nextLabel: labels.get(next[phase]) + ' →'
+      key: c.key, title: c.title, canReturn, nextLabel: labels.get(next[phase]) + ' →'
     }))
   }
 
@@ -122,7 +130,11 @@ function start({decide, move}) {
       }
     },
     card: () => ({
-      actions: {edit, next: key => propose(key, next[find(key).phase])},
+      actions: {
+        edit,
+        next: key => propose(key, next[find(key).phase]),
+        returnToPlan: key => propose(key, 'Todo')
+      },
       snapshot: () => ({})
     })
   })

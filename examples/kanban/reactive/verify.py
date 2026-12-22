@@ -22,7 +22,7 @@ def serve(route):
 
 
 def exercise(browser, width):
-    context = browser.new_context(viewport={'width': width, 'height': 860})
+    context = browser.new_context(viewport={'width': width, 'height': 860}, has_touch=width <= 800)
     context.route('**/*', serve)
     errors = []
     context.on('weberror', lambda e: errors.append(str(e.error)))
@@ -56,12 +56,36 @@ def exercise(browser, width):
     page.keyboard.press('Escape')
     expect(question).to_be_hidden()
     expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
+    edit = card.get_by_role('button', name='Изменить')
+    back = card.get_by_role('button', name='← В планах')
+    expect(edit).to_be_focused()
+    expect(back).to_have_count(0)
     for phase in ['InProgress', 'Done', 'InProgress']:
         card.locator('.next').click()
         question.locator('button:last-child').click()
+        expect(edit).to_be_focused()
         page.reload()
         expect(page.locator('[data-lane=' + phase + ']')).to_contain_text(title)
         expect(page.locator('article')).to_have_count(4)
+        expect(back).to_have_count(int(phase == 'InProgress'))
+    back.press('Enter')
+    expect(question.locator('h2')).to_contain_text('В планах')
+    page.keyboard.press('Escape')
+    expect(back).to_be_focused()
+    if width <= 800:
+        back.tap()
+        question.locator('button:last-child').tap()
+    else:
+        back.press('Space')
+        page.keyboard.press('Tab')
+        page.keyboard.press('Enter')
+    expect(edit).to_be_focused()
+    expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
+    page.reload()
+    expect(page.locator('[data-lane=Todo]')).to_contain_text(title)
+    card.locator('.next').click()
+    question.locator('button:last-child').click()
+    expect(back).to_be_visible()
     other = context.new_page()
     other.goto(origin)
     expect(other.locator('article')).to_have_count(4)
