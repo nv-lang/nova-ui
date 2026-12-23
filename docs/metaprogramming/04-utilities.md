@@ -17,13 +17,13 @@ export type Omit[T, const keys []str] {
 
 export type Partial[T] {
     for f in T {
-        if f.type.is_option { f }
-        else { f Option[f.type] }
+        if f.type.is_option { f = None }
+        else { f Option[f.type] = None }
     }
 }
 
 export type Patch[T] {
-    for f in T { f Option[f.type] }
+    for f in T { f Option[f.type] = None }
 }
 
 type UserPatch alias Partial[Omit[User, ["id", "password"]]]
