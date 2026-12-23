@@ -39,6 +39,8 @@ type UserPatch alias Partial[Omit[User, ["id", "password"]]]
 
 ## Partial и Patch
 
+[Контроль применения к непустой модели](patch-presence.ru.md) разделяет проверку в памяти, штатный декодер D342 и чтение с учётом присутствия ключа. Для приёмки штатного Patch сравнивать результат применения на всех трёх состояниях и пустой строке.
+
 | Исходное поле | Partial | Patch |
 |---|---|---|
 | name str | Option[str] | Option[str] |
