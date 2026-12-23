@@ -1,5 +1,7 @@
 # NovaUI
 
+[Канон задач](docs/tasks/README.md) · [Единая модель данных](docs/tasks/001-model/input/message.md) · [Дочерние задачи](docs/tasks/001-model/input/children.md)
+
 ## Declarative components
 
 Use an experimental Oracle build with D511, D512 and typed D513 blocks.
