@@ -1,0 +1,45 @@
+module probe
+
+import std.collections.set.{Set}
+
+type Fields { title str }
+
+fn left(key str) Io -> str {
+    println("L")
+    key
+}
+
+fn right() Io -> Fields {
+    println("R")
+    Fields { title: "title" }
+}
+
+fn Fields @contains(key str) Io -> bool {
+    println("contains")
+    key == @title
+}
+
+fn probe(key str) Io -> bool {
+    left(key) in right()
+}
+
+fn absent(key str) Io -> bool {
+    left(key) !in right()
+}
+
+fn main() Io -> () {
+    mut keys = Set[str].new()
+    if "title" in keys { println("bad-empty") }
+    if "title" !in keys { println("empty") }
+    keys.insert("title")
+    if "title" in keys { println("hit") }
+    if "phase" !in keys { println("miss") }
+    if "title" !in keys { println("bad-hit") }
+    if "phase" in keys { println("bad-miss") }
+    if probe("title") { println("yes") }
+    if absent("phase") { println("no") }
+    if probe("phase") { println("bad-phase") }
+    if absent("title") { println("bad-title") }
+    if false && probe("title") { println("bad-and") }
+    if true || probe("phase") { println("short") }
+}

@@ -150,6 +150,54 @@ def check_controllers(page):
     assert observed == ['subscribe', 'own', 'Updated', ['own', 'InProgress'], 'cleanup', 'subscribe', 'cleanup'], observed
 
 
+def title_baseline(browser, width):
+    """Measure the existing form and storage separately, without clipping test input."""
+    context = browser.new_context(viewport={'width': width, 'height': 860})
+    context.route('**/*', serve)
+    page = context.new_page()
+    page.set_default_timeout(4000)
+    page.goto(origin)
+    expect(page.locator('article')).to_have_count(3)
+    editor = page.get_by_role('dialog', name='Новая задача')
+    field = editor.get_by_label('Название задачи')
+    for raw, saved in [('я' * 160, 'я' * 160), ('😀' * 80, '😀' * 80),
+                       ('😀' * 81, None), ('a' * 160 + ' ', 'a' * 160),
+                       ('\u00a0', None), ('e\u0301' * 80, 'e\u0301' * 80)]:
+        page.locator('header button').click()
+        expect(field).to_be_focused()
+        before = page.evaluate('key => localStorage.getItem(key)', storage)
+        field.evaluate("""(el, value) => {
+            el.value = value
+            el.dispatchEvent(new Event('input', {bubbles: true}))
+        }""", raw)
+        expect(field).to_have_value(raw)
+        field.press('Enter')
+        if saved is None:
+            expect(editor).to_be_visible()
+            assert page.evaluate('key => localStorage.getItem(key)', storage) == before
+            page.keyboard.press('Escape')
+        else:
+            expect(editor).to_be_hidden()
+            actual = page.evaluate('key => JSON.parse(localStorage.getItem(key)).cards.at(-1).title', storage)
+            assert actual == saved, (raw, actual)
+            page.reload()
+            expect(page.locator('article h3').filter(has_text=saved)).to_have_count(1)
+    for invalid in ('😀' * 81, 'a' * 160 + ' ', '\u00a0'):
+        stored = page.evaluate("""([key, title]) => {
+            const board = JSON.parse(localStorage.getItem(key))
+            board.cards[0].title = title
+            const raw = JSON.stringify(board)
+            localStorage.setItem(key, raw)
+            return raw
+        }""", [storage, invalid])
+        page.reload()
+        expect(page.locator('#status')).to_contain_text('недоступна')
+        assert page.evaluate("document.querySelector('main').inert")
+        assert page.evaluate('key => localStorage.getItem(key)', storage) == stored
+    context.close()
+    print(width, 'title baseline OK')
+
+
 def exercise(browser, width):
     context = browser.new_context(viewport={'width': width, 'height': 860}, has_touch=width <= 800)
     context.route('**/*', serve)
@@ -281,5 +329,6 @@ def exercise(browser, width):
 with sync_playwright() as pw:
     chromium = pw.chromium.launch()
     for size in (1280, 390):
+        title_baseline(chromium, size)
         exercise(chromium, size)
     chromium.close()
