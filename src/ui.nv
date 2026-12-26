@@ -789,18 +789,23 @@ export fn[T] OptionalField(c FormControl[T, Option[int]]) -> View =>
 /// An enum's serialized value is independent of its translated caption.
 export type Choice { wire str, label str }
 
-export fn[T, V] ChoiceField(c FormControl[T, V], values []V, describe fn(V) -> Choice) -> View {
-    ro caption = if c.settings.label == "" { c.source } else { c.settings.label }
+fn checkedChoices[V](wire str, values []V, describe fn(V) -> Choice) -> []Choice {
     mut seen = IndexMap[str, bool].new()
     mut choices = []Choice.new()
     for value in values {
         ro item = describe(value)
         if seen.contains(item.wire) {
-            panic("duplicate choice wire for ${c.wire}: ${item.wire}")
+            panic("duplicate choice wire for ${wire}: ${item.wire}")
         }
         ro _ = seen.insert(item.wire, true)
         choices.push(item)
     }
+    choices
+}
+
+export fn[T, V] ChoiceField(c FormControl[T, V], values []V, describe fn(V) -> Choice) -> View {
+    ro caption = if c.settings.label == "" { c.source } else { c.settings.label }
+    ro choices = checkedChoices(c.wire, values, describe)
     Tag("label", attrs()) {
         Text(caption)
         Tag("select", attrs().attr("name", c.wire).attr("data-source", c.source)) {
