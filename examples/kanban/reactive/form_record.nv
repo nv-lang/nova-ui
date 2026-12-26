@@ -2,15 +2,35 @@ module kanban_min
 
 import ui.{Ui, View, FormFields, FormControl, Form, Fragment, AutoField, OptionalField, Choice, ChoiceField, RecordField, attrs, button, render}
 
-type Status enum
-    | Planned
-    | Active
-    | Done
+#attr(variant)
+type Menu {
+    wire str
+    label str
+    hidden bool = false
+}
 
-fn describe(status Status) -> Choice => match status {
-    Planned => Choice { wire: "planned", label: "Запланировано" }
-    Active => Choice { wire: "active", label: "В работе" }
-    Done => Choice { wire: "done", label: "Готово" }
+#impl(Equal)
+type Status enum
+    | #menu(wire: "planned", label: "Запланировано") Planned
+    | #menu(wire: "internal", label: "Служебный", hidden: true) Internal
+    | #menu(wire: "active", label: "В работе") Active
+    | #menu(wire: "done", label: "Готово") Done
+
+fn visibleStatuses() -> []Status {
+    mut items = []Status.new()
+    for v in Status.variants {
+        if !v.menu.hidden { items.push(v.value) }
+    }
+    return items
+}
+
+fn describe(status Status) -> Choice {
+    for v in Status.variants {
+        if status == v.value {
+            return Choice { wire: v.menu.wire, label: v.menu.label }
+        }
+    }
+    panic("invalid status")
 }
 
 type Address {
@@ -49,7 +69,7 @@ fn Editor(c FormControl[Task, Address]) -> View {
     RecordField(c, controls, AddressFields)
 }
 fn Editor(c FormControl[Task, Status]) -> View =>
-    ChoiceField(c, [Planned, Active, Done], describe)
+    ChoiceField(c, visibleStatuses(), describe)
 fn Editor(c FormControl[Task, Option[int]]) -> View => OptionalField(c)
 
 fn main() Io -> () {

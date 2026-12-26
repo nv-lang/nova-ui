@@ -33,9 +33,15 @@ def main():
             assert check.returncode == 1 and re.search(pattern, log), log
             print('PASS', code, detail, 'line', line)
 
-        reject('    | Done', '    | Done\n    | Archived', 'match status',
-               'E_MATCH_NON_EXHAUSTIVE', 'Archived')
-        reject('[Planned, Active, Done]', '[1, 2, 3]', 'ChoiceField(c,',
+        # Keep the exhaustiveness check independent of the automatic choices.
+        reject('type Address {', """fn stale(status Status) -> int => match status {
+    Planned => 0
+    Active => 1
+    Done => 2
+}
+
+type Address {""", 'match status', 'E_MATCH_NON_EXHAUSTIVE', 'Internal')
+        reject('visibleStatuses(), describe', '[1, 2, 3], describe', 'ChoiceField(c,',
                'E7301', '[]Status')
         reject('ro controls FormFields[Address]', 'ro controls FormFields[Task]',
                'RecordField(c,', 'E7301', 'FormFields[Address]')

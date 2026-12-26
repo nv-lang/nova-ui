@@ -239,10 +239,15 @@ JavaScript's safe integer range. Keep identifiers requiring more precision
 as strings.
 
 The [record example](examples/kanban/reactive/form_record.nv) also covers
-three cases that need explicit choices from the application.
+three choices made by the application. This example requires both D531 and D532
+from the Nova 0.1.20 candidate.
 
 - `ChoiceField` takes a list of typed variants and a function mapping each
-  variant to its wire value and caption. Use an exhaustive `match`. The client
+  variant to its wire value and caption. The example uses `Status.variants`
+  and a `#menu` attribute on each declaration. Add a unit variant with its
+  caption and wire value to extend the menu in declaration order. Hidden
+  variants are omitted. A variant with data needs an explicit constructor
+  and cannot be selected through `v.value`. The client
   accepts only the wire values present at binding time. Validate them on the
   server too.
 - `OptionalField` maps an empty `Option[int]` input to JSON `null`. An explicit

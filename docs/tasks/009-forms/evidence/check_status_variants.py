@@ -10,38 +10,6 @@ from playwright.sync_api import expect, sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'examples/kanban/reactive'))
 from build import HERE, UI, compile_board
 
-STATUS = '''#attr(variant)
-type Menu {
-    wire str
-    label str
-    hidden bool = false
-}
-
-#impl(Equal)
-type Status enum
-    | #menu(wire: "planned", label: "Запланировано") Planned
-    | #menu(wire: "internal", label: "Служебный", hidden: true) Internal
-    | #menu(wire: "active", label: "В работе") Active
-    | #menu(wire: "done", label: "Готово") Done
-
-fn visibleStatuses() -> []Status {
-    mut items = []Status.new()
-    for v in Status.variants {
-        if !v.menu.hidden { items.push(v.value) }
-    }
-    return items
-}
-
-fn describe(status Status) -> Choice {
-    for v in Status.variants {
-        if status == v.value {
-            return Choice { wire: v.menu.wire, label: v.menu.label }
-        }
-    }
-    panic("invalid status")
-}
-
-'''
 ARCHIVED = '    | #menu(wire: "archived", label: "В архиве") Archived\n'
 
 
@@ -97,10 +65,8 @@ def reject_payload(root, source):
 
 def main():
     source = (HERE / 'form_record.nv').read_text('utf8')
-    start, end = source.index('type Status enum'), source.index('type Address {')
-    source = source[:start] + STATUS + source[end:]
-    assert source.count('[Planned, Active, Done]') == 1
-    source = source.replace('[Planned, Active, Done]', 'visibleStatuses()')
+    assert 'for v in Status.variants' in source
+    assert '[Planned, Active, Done]' not in source
     pos = source.index('    | #menu(wire: "done"')
     extended = source[:pos] + ARCHIVED + source[pos:]
     choices = [['planned', 'Запланировано'], ['active', 'В работе'], ['done', 'Готово']]

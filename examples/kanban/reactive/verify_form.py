@@ -227,7 +227,7 @@ def verify(markup, ordered=False, record=False):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--d531', action='store_true',
-                     help='Compare the experimental field traversal with the explicit form')
+                     help='Compare D531 and explicit forms, then test ordered fields and D532 choices')
     args = cli.parse_args()
     markup = compile_board(HERE / 'form.nv')
     if args.d531:
