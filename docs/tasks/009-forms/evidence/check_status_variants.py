@@ -13,7 +13,7 @@ from build import HERE, UI, compile_board
 ARCHIVED = '    | #menu(wire: "archived", label: "В архиве") Archived\n'
 
 
-def verify(markup, choices):
+def verify(markup, choices, selected):
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page()
@@ -26,59 +26,86 @@ def verify(markup, choices):
         page.goto('http://127.0.0.1/')
         select = page.get_by_role('combobox', name='Статус')
         expect(select).to_have_count(1)
-        assert select.locator('option').evaluate_all(
-            'options => options.map(o => [o.value, o.textContent])') == choices
+        actual = select.locator('option').evaluate_all(
+            'options => options.map(o => [o.value, o.textContent])')
+        if actual != choices:
+            raise AssertionError((actual, choices))
         page.evaluate("""async () => {
           const {bindForm} = await import('/form.mjs')
+          const form = document.querySelector('form')
+          const initial = {status:'active', estimate:null, address:{city:'Омск', street:'Мира'}}
+          const choices = form.elements.namedItem('state')
+          const original = Array.from(choices.options)
           window.calls = []
-          window.stopForm = bindForm(document.querySelector('form'),
-            {status:'active', estimate:null, address:{city:'Омск', street:'Мира'}},
-            async patch => { calls.push(patch); return {ok:true} })
+          const save = async patch => { calls.push(patch); return {ok:true} }
+          for (const invalid of ['duplicate', 'empty', 'hidden']) {
+            choices.replaceChildren(...original.map(option => option.cloneNode(true)))
+            if (invalid === 'duplicate') choices.options[0].value = 'active'
+            if (invalid === 'empty') choices.replaceChildren()
+            const data = invalid === 'hidden' ? {...initial, status:'internal'} : initial
+            let rejected = false
+            try { bindForm(form, data, save) }
+            catch (e) { if (!(e instanceof TypeError)) throw e; rejected = true }
+            if (!rejected || calls.length || form.querySelector('[role=alert]'))
+              throw Error('Invalid choice configuration was bound: ' + invalid)
+          }
+          choices.replaceChildren(...original)
+          window.stopForm = bindForm(form, initial, save)
         }""")
         expect(select).to_have_value('active')
-        value, label = choices[-2] if len(choices) == 4 else choices[-1]
-        select.select_option(label=label)
+        select.select_option(label=dict(choices)[selected])
         page.get_by_role('button', name='Сохранить').click()
-        assert page.evaluate('calls') == [{'state': value}]
+        calls = page.evaluate('calls')
+        if calls != [{'state': selected}]:
+            raise AssertionError(calls)
         page.evaluate('stopForm()')
         browser.close()
 
 
-def reject_payload(root, source):
+def reject_invalid_choices(root, source):
     subprocess.run(['git', 'init', '-q', root], check=True, timeout=20)
     package = root / 'examples/kanban_min'
     (package / 'src').mkdir(parents=True)
     shutil.copy(UI / 'nova.toml', root)
     shutil.copytree(UI / 'src', root / 'src')
     shutil.copy(UI / 'examples/kanban_min/nova.toml', package)
-    bad = source.replace(' Archived\n', ' Archived(str)\n')
-    assert bad != source
-    (package / 'src/kanban_min.nv').write_text(bad, encoding='utf8')
-    line = bad[:bad.index('items.push(v.value)')].count('\n') + 1
-    result = subprocess.run(['nova', 'check', 'src/kanban_min.nv'], cwd=package, timeout=180,
-                            capture_output=True, encoding='utf8', errors='replace')
-    output = result.stdout + result.stderr
-    assert result.returncode == 1 and any(
-        f':{line}:' in s and '[E_VARIANT_VALUE_PAYLOAD]' in s for s in output.splitlines()), output
-    print('PASS payload rejected at v.value')
+    for old, new, code in [
+        (' Archived\n', ' Archived(str)\n', 'E_VARIANT_VALUE_PAYLOAD'),
+        (' Internal\n', ' Internal(str)\n', 'E_VARIANT_VALUE_PAYLOAD'),
+        ('items.push(v.value)', 'items.push(v)', 'E_VARIANT_DESCRIPTOR_SCOPE'),
+    ]:
+        if source.count(old) != 1:
+            raise AssertionError(old)
+        bad = source.replace(old, new)
+        (package / 'src/kanban_min.nv').write_text(bad, encoding='utf8')
+        line = bad[:bad.index('items.push(')].count('\n') + 1
+        result = subprocess.run(['nova', 'check', 'src/kanban_min.nv'], cwd=package, timeout=180,
+                                capture_output=True, encoding='utf8', errors='replace')
+        output = result.stdout + result.stderr
+        if result.returncode != 1 or not any(
+                f'kanban_min.nv:{line}:' in s and f'[{code}]' in s for s in output.splitlines()):
+            raise AssertionError(output)
+        print('PASS', new.strip(), code, 'line', line)
 
 
 def main():
     source = (HERE / 'form_record.nv').read_text('utf8')
-    assert 'for v in Status.variants' in source
-    assert '[Planned, Active, Done]' not in source
+    if 'for v in Status.variants' not in source or '[Planned, Active, Done]' in source:
+        raise AssertionError('Expected automatic status choices')
     pos = source.index('    | #menu(wire: "done"')
     extended = source[:pos] + ARCHIVED + source[pos:]
     choices = [['planned', 'Запланировано'], ['active', 'В работе'], ['done', 'Готово']]
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         path = root / 'form.nv'
-        for program, expected in [(source, choices),
-                                  (extended, choices[:2] + [['archived', 'В архиве']] + choices[2:])]:
+        for program, expected, selected in [
+            (source, choices, 'done'),
+            (extended, choices[:2] + [['archived', 'В архиве']] + choices[2:], 'archived'),
+        ]:
             path.write_text(program, encoding='utf8')
-            verify(compile_board(path).decode(), expected)
+            verify(compile_board(path).decode(), expected, selected)
             print('PASS', [key for key, _ in expected])
-        reject_payload(root, extended)
+        reject_invalid_choices(root, extended)
 
 
 if __name__ == '__main__':

@@ -11,6 +11,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = ROOT / 'examples/kanban/reactive'
 REFLECT = ROOT / 'tests/kanban-reactivity/reflect'
+FORMS = ROOT / 'docs/tasks/009-forms/evidence'
 
 
 def run(*cmd):
@@ -64,7 +65,10 @@ def main():
     run(*py, 'examples/threads/verify_outbox.py')
     run(*py, 'tests/kanban-reactivity/verify.py', alula)
     run(*py, BOARD / 'limit.py', alula)
-    run(*py, BOARD / 'verify_form.py')
+    run(*py, 'tests/check_projected_serde.py')
+    run(*py, BOARD / 'verify_form.py', '--d531')
+    for check in ('check_extra_field.py', 'check_record_types.py', 'check_status_variants.py'):
+        run(*py, FORMS / check)
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         staged = root / archive.name

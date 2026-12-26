@@ -244,7 +244,10 @@ from the Nova 0.1.20 candidate.
 
 - `ChoiceField` takes a list of typed variants and a function mapping each
   variant to its wire value and caption. The example uses `Status.variants`
-  and a `#menu` attribute on each declaration. Add a unit variant with its
+  and a `#menu` attribute on each declaration. In `for v in Status.variants`,
+  `v` describes one declaration at compile time. For a unit variant such as
+  `Done`, `items.push(v.value)` adds the same `Status` as `items.push(Done)`.
+  Add a unit variant with its
   caption and wire value to extend the menu in declaration order. Hidden
   variants are omitted. A variant with data needs an explicit constructor
   and cannot be selected through `v.value`. The client

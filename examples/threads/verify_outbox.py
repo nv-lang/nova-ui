@@ -15,6 +15,9 @@ ERRORS = []
 def open_page(context, url):
     p = context.new_page()
     p.set_default_timeout(5500)
+    # Loading 160 preview assets also happens on reload and in both tabs.
+    # Keep the shorter deadline for the actual delivery and state checks.
+    p.set_default_navigation_timeout(30000)
     p.on('pageerror', lambda error: ERRORS.append(str(error)))
     p.goto(url)
     if '/demo/' not in url:
