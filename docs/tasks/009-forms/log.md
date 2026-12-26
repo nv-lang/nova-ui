@@ -29,3 +29,5 @@
 2026-12-26 14:22 пуск: tests/release.py на локальной сборке с D532 и исправлением Option. Оба архива проверены, Chromium и Node прошли. Повтор на общей линии остаётся за приёмкой. Результаты в evidence/d532-windows.md.
 
 2026-12-26 20:37 пуск: поверх f208c15 на совместной сборке из evidence/d532-windows.md выполнен python -B docs/tasks/009-forms/evidence/check_status_variants.py. Обе формы прошли в Chromium, три отказа D532 на строке 23 сохранены. Дубль Active и Archived остановил построение до вывода HTML с указанием state и active. В отдельной пробе nova check пропустил одинаковые ключи Active и Done, предложенная операция на Status.variants получила E_STMT_SEP_MISSING. Архивы rc2 предшествуют правке.
+
+2026-12-26 20:42 пуск: поверх 5858f60 на совместной сборке из evidence/d532-windows.md прошли check_status_variants.py и check_record_types.py. Chromium проверил выбор Done и Archived. Три дубликата (видимый, скрытый и полученный из describe) остановили вывод HTML. Все шесть отрицательных проверок компилятора сохранили коды и строки. Проект Nova 101579db0 ожидает согласования. Архивы rc2 не пересобирались.

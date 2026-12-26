@@ -1,5 +1,7 @@
 module kanban_min
 
+import std.collections.index_map.{IndexMap}
+
 import ui.{Ui, View, FormFields, FormControl, Form, Fragment, AutoField, OptionalField, Choice, ChoiceField, RecordField, attrs, button, render}
 
 #attr(variant)
@@ -18,7 +20,14 @@ type Status enum
 
 fn visibleStatuses() -> []Status {
     mut items = []Status.new()
+    mut owners = IndexMap[str, str].new()
     for v in Status.variants {
+        ro wire = v.menu.wire
+        ro name = v.name
+        if Some(first) = owners.get(wire) {
+            panic("duplicate status wire ${wire}: ${first} and ${name}")
+        }
+        ro _ = owners.insert(wire, name)
         if !v.menu.hidden { items.push(v.value) }
     }
     return items
