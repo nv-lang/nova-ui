@@ -7,3 +7,4 @@
 | 006 | дочерняя | Связать сериализацию с полями интерфейса | [docs/tasks/006-serde/](../../006-serde/input/message.md) | feature/typed-blocks-thr_v2hq9nvjqb | UI | готово | serde и формы |
 | 007 | дочерняя | Проверить единый контракт валидации модели | [docs/tasks/007-validation/](../../007-validation/input/message.md) | feature/typed-blocks-thr_v2hq9nvjqb | UI | готово | валидация, адаптеры JS и схемы |
 | 008 | дочерняя | Сопоставить Kanban и изолированный Canopus с контрольными реализациями | [docs/tasks/008-acceptance/](../../008-acceptance/input/message.md) | feature/typed-blocks-thr_v2hq9nvjqb | UI | готово | Kanban, Canopus и Alula.js |
+| 009 | дочерняя | Построить форму из типизированных полей | [docs/tasks/009-forms/](../../009-forms/input/message.md) | feature/typed-blocks-thr_v2hq9nvjqb | UI | идёт | формы, валидация |

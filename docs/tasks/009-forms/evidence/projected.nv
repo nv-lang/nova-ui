@@ -1,0 +1,21 @@
+module kanban_min
+import std.encoding.serde.{Serialize, json_encode}
+import ui.{Ui}
+#impl(Serialize)
+type Meta[T] value {
+    for f in T {
+        if Ui in f.attrs {
+            ro f str = f.ui.label
+        }
+    }
+}
+type Task {
+    #ui(label: "Title")
+    title str
+    done bool
+}
+fn main() Io -> () {
+    ro m Meta[Task] = Meta {}
+    println(m.title)
+    println(json_encode(m)!!)
+}

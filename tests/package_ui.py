@@ -40,7 +40,8 @@ def smoke(root, project, npm):
 import {bind} from 'nova-ui-client'
 import {bindReactive} from 'nova-ui-client/reactive'
 import {setFieldLabel} from 'nova-ui-client/model'
-for (const fn of [bind, bindReactive, setFieldLabel])
+import {bindForm} from 'nova-ui-client/form'
+for (const fn of [bind, bindReactive, setFieldLabel, bindForm])
   if (typeof fn !== 'function') throw Error('missing export')
 """, encoding='utf8')
     subprocess.run(['node', 'check.mjs'], cwd=project, check=True)

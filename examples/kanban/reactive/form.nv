@@ -1,0 +1,26 @@
+module kanban_min
+import ui.{Ui, FormFields, Form, AutoField, attrs, button, render}
+
+type Task {
+    #ui(label: "Название", maxLength: 160)
+    #serde(rename: "task_title")
+    title str
+    #ui(label: "Готово")
+    done bool
+    revision int
+    #ui(hidden: true)
+    private_note str
+    #ui
+    #serde(skip)
+    token str
+}
+
+fn main() Io -> () {
+    ro controls FormFields[Task] = FormFields {}
+    ro view = Form() {
+        AutoField(controls.title)
+        AutoField(controls.done)
+        button(attrs().attr("type", "submit"), "Сохранить")
+    }
+    println(render(view))
+}

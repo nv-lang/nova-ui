@@ -1,0 +1,17 @@
+module kanban_min
+import ui.{Ui, FormFields, Form, AutoField, attrs, button, render}
+
+type Message {
+    #ui(label: "Пример сообщения агента", maxLength: 4096)
+    source str
+    revision int
+}
+
+fn main() Io -> () {
+    ro controls FormFields[Message] = FormFields {}
+    ro view = Form() {
+        AutoField(controls.source)
+        button(attrs().attr("type", "submit"), "Показать в чате")
+    }
+    println(render(view))
+}

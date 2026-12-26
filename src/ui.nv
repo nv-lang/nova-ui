@@ -732,3 +732,46 @@ fn StringBuilder mut @render_attr(name str, value str) -> () {
     @append(escape_html(value))
     @append("\"")
 }
+
+export type FormControl[O, V] value {
+    source str
+    wire str
+    settings Ui
+}
+
+export type FormFields[T] value {
+    for f in T {
+        if Ui in f.attrs {
+            if !f.serde.skip {
+                if !f.ui.hidden {
+                    ro f FormControl[T, f.type] = {
+                        source: f.name,
+                        wire: f.serde.name,
+                        settings: f.ui
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn inputControl(source str, wire str, settings Ui, kind str) -> View {
+    mut input = attrs().attr("type", kind).attr("name", wire).attr("data-source", source)
+    if kind == "text" && settings.maxLength > 0 {
+        ro _ = input.attr("maxlength", settings.maxLength.to_str())
+    }
+    ro caption = if settings.label == "" { source } else { settings.label }
+    Tag("label", attrs()) {
+        Text(caption)
+        tag("input", input, [])
+    }
+}
+
+export fn[T] AutoField(c FormControl[T, str]) -> View =>
+    inputControl(c.source, c.wire, c.settings, "text")
+
+export fn[T] AutoField(c FormControl[T, bool]) -> View =>
+    inputControl(c.source, c.wire, c.settings, "checkbox")
+
+export fn Form(content fn() -> View) -> View =>
+    Tag("form", attrs().attr("data-ui-form", ""), content)

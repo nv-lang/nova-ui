@@ -10,12 +10,14 @@
       "default": "./model.mjs"
     },
     "./reactive": "./reactive.js",
+    "./form": "./form.mjs",
     "./diagram.css": "./diagram.css",
     "./message-blocks.css": "./message-blocks.css"
   },
   "files": [
     "index.js",
     "model.mjs",
+    "form.mjs",
     "model.d.mts",
     "reactive.js",
     "field.js",

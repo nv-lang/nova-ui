@@ -1,0 +1,27 @@
+# Формы из типизированных полей
+
+[Пример на Nova](../../../examples/kanban/reactive/form.nv) и [проверка в Chromium](../../../examples/kanban/reactive/verify_form.py).
+
+Для проверки выполните `python -B examples/kanban/reactive/verify_form.py` в [окружении кандидата](../../kanban-donors.ru.md).
+
+`FormFields[Task]` перечисляет доступные поля с явным Ui, за исключением hidden и skip. Разработчик выбирает порядок вызовами AutoField. Строка даёт текстовое поле, bool даёт флажок. Имена для передачи берутся из serde. Служебные поля приложения нельзя разрешать для записи одной лишь разметкой. Сервер обязан проверить права и версию.
+
+```js
+import {bindForm} from 'nova-ui-client/form'
+
+const dispose = bindForm(document.querySelector('[data-ui-form]'),
+  {title: 'План', done: false},
+  async changes => {
+    const response = await fetch('/task', {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(changes)
+    })
+    return {ok: response.ok}
+  },
+  [row => !row.title.trim() && {field: 'title', message: 'Введите название'}])
+```
+
+Ответ с ok=true подтверждает изменения. Для ошибки поля верните объект с массивом issues, где каждая ошибка содержит path из исходного имени и message. После размонтирования вызовите dispose(). Запрос в примере иллюстративный. Браузерная проверка подставляет локальный обработчик.
+
+[Сравнение с ручной формой](../../../examples/threads/verify_compose_form.py) выполняется в локальном примере с ALULA_JS. Введённую строку получает существующий обработчик скрытой формы. Полностью автоматический обход пока открыт. [Проба сериализации](evidence/projected.nv) на e06f2b19d выводит Title и пустой объект.

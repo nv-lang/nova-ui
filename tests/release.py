@@ -60,9 +60,11 @@ def main():
         if not re.search(rf'^# {key} 0\r?$', report.stdout.decode('utf8', 'replace'), re.M):
             raise RuntimeError('Missing or nonzero Node counter ' + key)
     run(*py, 'examples/threads/verify_canopus.py')
+    run(*py, 'examples/threads/verify_compose_form.py')
     run(*py, 'examples/threads/verify_outbox.py')
     run(*py, 'tests/kanban-reactivity/verify.py', alula)
     run(*py, BOARD / 'limit.py', alula)
+    run(*py, BOARD / 'verify_form.py')
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         staged = root / archive.name
