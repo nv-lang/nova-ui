@@ -5,6 +5,28 @@ the consumer or serve the files together as native ES modules. Import
 `nova-ui-client` in a package-aware application or use the relative
 `./index.js` browser entry. No script runs at import time beyond defining the API.
 
+## Record validation
+
+Import `model` and `setFieldLabel` from `nova-ui-client/model` or serve
+`model.mjs` directly. The package includes TypeScript declarations.
+
+```js
+import {model} from 'nova-ui-client/model'
+
+const edit = model({
+  title: {wire: 'task_title', nonblank: true, maxLength: 160},
+  note: {nullable: true}
+}).partial()
+const result = edit.parse('{"note":null}', {title: 'Plan', note: 'Old'})
+if (!result.issues) console.log(edit.encode(result.value))
+```
+
+Use a previously validated record as the second argument. Omission preserves
+the field, while null explicitly clears a nullable field. Use parse on raw JSON
+to detect repeated keys. Use decode for an already parsed object.
+
+## Components
+
 | Feature | Alula machine role | Host role |
 |---|---|---|
 | bind, keyedList, tree | Optional decision on a user event | Render SSR markup, supply stable keys and snapshots, release handlers |

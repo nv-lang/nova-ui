@@ -17,12 +17,16 @@
 
 ```sh
 npm ci --prefix tests/kanban-reactivity
-python -B tests/release.py target/NovaUI-Kanban-RC.zip
+python -B tests/release.py target/NovaUI-Kanban-RC.zip --library target/NovaUI-Library-RC.zip
 python -m zipfile -e target/NovaUI-Kanban-RC.zip target/preview
 python -B examples/kanban/reactive/measure.py target/preview/site
 ```
 
 Укажите свободное имя архива. Для сравнения с прежней ручной доской передайте `--baseline путь-к-экспорту` проверке release.py. В этом прогоне использован экспорт fc68d9c11. Для изолированной проверки формы не нужен рабочий хаб. В архив входит частная зависимость Alula.js. Сборка предназначена для внутренней приёмки.
+
+## Комплект библиотеки
+
+[Инструкция по установке](install-ui.md) входит в комплект. Архив библиотеки содержит исходники Nova и частный пакет npm. Проверка распаковывает ZIP, устанавливает клиент без сети, проверяет типы TypeScript и импорты ESM и собирает приложение с распакованной библиотекой. Без параметра `--library` та же проверка проходит во временном каталоге.
 
 ## От объявления к форме
 

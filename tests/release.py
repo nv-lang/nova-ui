@@ -21,11 +21,16 @@ def run(*cmd):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
+    parser.add_argument('--library', type=Path, help='Save the tested Nova and npm library kit')
     parser.add_argument('--baseline', type=Path, help='Previous exported board for visual comparison')
     args = parser.parse_args()
     archive = args.archive.resolve()
-    if archive.exists():
-        parser.error('Choose a new archive name')
+    library = args.library.resolve() if args.library else None
+    if library == archive:
+        parser.error('Use different paths for the board and library')
+    for path in (archive, library):
+        if path and (path.suffix != '.zip' or path.exists() or path.with_suffix('.zip.sha256').exists()):
+            parser.error('Choose new .zip names for both archives')
     for key in ('ALULA_JS', 'ALULA_CLI', 'CANOPUS'):
         if not os.environ.get(key) or not Path(os.environ[key]).exists():
             parser.error('Provide ' + key)
@@ -35,7 +40,12 @@ def main():
     run('nova', 'test', 'src', '--toolchain', 'clang')
     run(*py, REFLECT / 'membership/verify.py')
     run(*py, REFLECT / 'check_fields.py', '--toolchain', 'clang')
-    run(*py, REFLECT / 'public_fields.py')
+    # Compile the consumer against the unpacked library, not the source tree.
+    with tempfile.TemporaryDirectory() as work:
+        kit = Path(work) / (library.name if library else 'library.zip')
+        run(*py, 'tests/package_ui.py', kit)
+        kit_bytes = kit.read_bytes()
+        kit_checksum = kit.with_suffix('.zip.sha256').read_bytes()
     run(os.environ.get('DONOR_PYTHON', sys.executable), '-B', 'tests/kanban-donors/verify.py')
     files = sorted(str(p.relative_to(ROOT)) for base in ('tests', 'examples')
                    for p in (ROOT / base).rglob('*.test.mjs')
@@ -69,6 +79,11 @@ def main():
         with archive.open('xb') as out:
             out.write(staged.read_bytes())
         archive.with_suffix('.zip.sha256').write_bytes(staged.with_suffix('.zip.sha256').read_bytes())
+        if library:
+            library.parent.mkdir(parents=True, exist_ok=True)
+            with library.open('xb') as out:
+                out.write(kit_bytes)
+            library.with_suffix('.zip.sha256').write_bytes(kit_checksum)
 
 
 if __name__ == '__main__':

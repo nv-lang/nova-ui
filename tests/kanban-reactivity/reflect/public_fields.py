@@ -50,12 +50,12 @@ fn main() -> () {
 '''
 
 
-def verify():
+def verify(library=ROOT):
     with tempfile.TemporaryDirectory(prefix='ui public ') as temp:
         root = Path(temp)
         subprocess.run(['git', 'init', '-q', temp], check=True)
-        shutil.copy(ROOT / 'nova.toml', root)
-        shutil.copytree(ROOT / 'src', root / 'src')
+        shutil.copy(library / 'nova.toml', root)
+        shutil.copytree(library / 'src', root / 'src')
         app = root / 'examples/kanban_min'
         (app / 'src').mkdir(parents=True)
         shutil.copy(ROOT / 'examples/kanban_min/nova.toml', app)

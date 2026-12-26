@@ -1,5 +1,11 @@
 # NovaUI
 
+The [installation guide](docs/install-ui.md) covers the Nova library and the
+private browser package. Build and verify the library kit with
+`python -B tests/package_ui.py target/NovaUI-Library-RC.zip` after installing
+the [test dependencies](docs/kanban-donors.ru.md). The kit is independent
+of the standalone Kanban demo.
+
 [Канон задач](docs/tasks/README.md) · [Единая модель данных](docs/tasks/001-model/input/message.md) · [Дочерние задачи](docs/tasks/001-model/input/children.md)
 
 ## Declarative components

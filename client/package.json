@@ -5,12 +5,18 @@
   "type": "module",
   "exports": {
     ".": "./index.js",
+    "./model": {
+      "types": "./model.d.mts",
+      "default": "./model.mjs"
+    },
     "./reactive": "./reactive.js",
     "./diagram.css": "./diagram.css",
     "./message-blocks.css": "./message-blocks.css"
   },
   "files": [
     "index.js",
+    "model.mjs",
+    "model.d.mts",
     "reactive.js",
     "field.js",
     "composer.js",

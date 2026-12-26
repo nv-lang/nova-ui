@@ -1,2 +1,4 @@
 # Keep native browser modules stable when packing a Windows checkout.
 *.js text eol=lf
+*.mjs text eol=lf
+*.mts text eol=lf
