@@ -1,5 +1,5 @@
 """Compile the example, then submit it in Chromium against an isolated adapter."""
-from pathlib import Path
+import argparse
 from playwright.sync_api import sync_playwright, expect
 from build import compile_board, HERE, UI
 
@@ -16,6 +16,9 @@ def verify(markup):
         page.route('**/*', serve)
         page.goto('http://127.0.0.1/')
         expect(page.locator('input')).to_have_count(2)
+        assert page.locator('form input').evaluate_all(
+            'xs => xs.map(x => [x.dataset.source, x.name, x.type])'
+        ) == [['title', 'task_title', 'text'], ['done', 'done', 'checkbox']]
         page.evaluate("""async () => {
           const {bindForm} = await import('/form.mjs')
           window.calls = []
@@ -34,11 +37,15 @@ def verify(markup):
         submit.click()
         expect(title).to_be_focused()
         expect(title).to_have_attribute('aria-invalid', 'true')
+        expect(title).to_have_accessible_description('Введите название')
+        assert page.evaluate('calls.length') == 0
         title.fill('Draft')
         done.uncheck()
         submit.click()
         expect(page.get_by_role('alert')).to_contain_text('Не удалось')
+        expect(title).to_have_accessible_description('')
         expect(title).to_have_value('Draft')
+        expect(done).not_to_be_checked()
         submit.click()
         submit.click()
         done.check()
@@ -52,4 +59,15 @@ def verify(markup):
 
 
 if __name__ == '__main__':
-    verify(compile_board(HERE / 'form.nv').decode())
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--d531', action='store_true',
+                     help='Compare the experimental field traversal with the explicit form')
+    args = cli.parse_args()
+    markup = compile_board(HERE / 'form.nv')
+    if args.d531:
+        generated = compile_board(HERE / 'form_fields.nv')
+        if generated != markup:
+            raise AssertionError(f'Explicit form {markup!r} differs from D531 {generated!r}')
+        print('PASS identical markup from explicit controls and D531')
+        markup = generated
+    verify(markup.decode())
