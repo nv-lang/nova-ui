@@ -1,0 +1,28 @@
+module kanban_min
+import std.encoding.serde.{Serialize, json_encode}
+
+type Task { title str, done bool }
+
+#impl(Serialize)
+type Mixed[T] value {
+    fixed str = "fixed"
+    for f in T {
+        ro f str = f.name
+    }
+}
+
+#impl(Serialize)
+type Plain value {
+    fixed str = "fixed"
+    title str = "title"
+    done str = "done"
+}
+
+fn main() Io -> () {
+    ro a Mixed[Task] = Mixed {}
+    ro b Plain = Plain {}
+    println(a.title)
+    println(a.done)
+    println(json_encode(b)!!)
+    println(json_encode(a)!!)
+}
