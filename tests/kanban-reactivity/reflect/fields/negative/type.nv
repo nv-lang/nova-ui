@@ -1,0 +1,9 @@
+module demo
+
+import columns.{Fields}
+import domain.{Task}
+import reader.{readTitle}
+
+// nova:expect E7301 -- The title reader requires a string field.
+fn bad(value Fields[Task]) -> str => readTitle(value.can_return)
+fn main() -> () {}

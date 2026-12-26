@@ -1,0 +1,19 @@
+module demo
+
+import columns.{Fields}
+import domain.{Envelope}
+import producer.{taskSchema, sourceOfTitle}
+import reader.{echo, readTitle, readWire, readPayload, verifyMetadata}
+
+fn main() Io -> () {
+    ro schema = taskSchema()
+    ro returned = echo(schema)
+    ro generic Fields[Envelope[str]] = Fields {}
+    verifyMetadata()
+    println(sourceOfTitle(returned))
+    println(readTitle(schema.title))
+    println(readTitle(schema.next_label))
+    println(schema.next_label.wire)
+    println(readWire(schema))
+    println(readPayload(generic.payload))
+}

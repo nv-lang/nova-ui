@@ -1,0 +1,10 @@
+[package]
+name = "producer"
+version = "0.1.0"
+
+[lib]
+src = "src"
+
+[dependencies]
+columns = { path = "../columns" }
+domain = { path = "../domain" }

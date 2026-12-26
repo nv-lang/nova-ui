@@ -1,0 +1,9 @@
+module demo
+
+import columns.{Fields}
+import domain.{Other}
+import reader.{readWire}
+
+// nova:expect E7301 -- A structurally identical owner is a different type.
+fn bad(value Fields[Other]) -> str => readWire(value)
+fn main() -> () {}

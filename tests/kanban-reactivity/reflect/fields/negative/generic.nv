@@ -1,0 +1,9 @@
+module demo
+
+import columns.{Fields}
+import domain.{Envelope}
+import reader.{readPayload}
+
+// nova:expect E7301 -- A concrete owner includes its type arguments.
+fn bad(value Fields[Envelope[int]]) -> str => readPayload(value.payload)
+fn main() -> () {}

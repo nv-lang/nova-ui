@@ -1,0 +1,28 @@
+module columns
+
+export type RowField[O, V] value {
+    source str
+    wire str
+}
+
+export type Fields[T] value {
+    for f in T {
+        if !f.serde.skip {
+            ro f RowField[T, f.type] = {
+                source: f.name,
+                wire: f.serde.name
+            }
+        }
+    }
+}
+
+export type Mirror[T] value {
+    for f in T {
+        if !f.serde.skip {
+            ro f RowField[T, f.type] = {
+                source: f.name,
+                wire: f.serde.name
+            }
+        }
+    }
+}

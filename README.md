@@ -4,7 +4,7 @@
 
 ## Declarative components
 
-Use an experimental Oracle build with D511, D512 and typed D513 blocks.
+Use Oracle with D511, D512 and D525–D527. The released 0.1.19 compiler cannot build this tree. See the [candidate build and test instructions](docs/kanban-donors.ru.md).
 Components return a single public `View` type. A block collects its results
 in order without adding a wrapper. `Text` escapes plain content. The older
 `text(attrs(), label)` constructor also supplies a styled span.
@@ -41,6 +41,25 @@ safe integers and synchronous event handlers. Each component has its own
 state. Call `bindReactive` again after changing the DOM to refresh bindings
 and dispose removed instances. A new key or root element resets the state.
 Use `render` for static views. See the [two-counter test](tests/kanban-reactivity/counter.nv).
+
+## Typed record fields
+
+```nova
+type Task {
+    #ui(label: "Title", maxLength: 160)
+    title str
+    #serde(rename: "isDone")
+    done bool
+}
+```
+
+Import `Ui`, `Fields`, `FieldSettings`, `FieldAttributes`, `textField` and `flagField` from `ui`.
+Construct `ro fields Fields[Task] = Fields {}` and pass `textField(fields.title)` or
+`flagField(fields.done)` to bindings. The compiler checks the field type. The wire key
+of `done` is `isDone`. Skipped and inaccessible fields are excluded.
+`FieldSettings[Task]` supplies Ui defaults. `FieldAttributes[Task]` preserves absence.
+See the [working board](examples/kanban/reactive/board.nv) and the
+[JS record codec](client/model.mjs).
 
 ## Typed signals
 
@@ -222,7 +241,7 @@ are reserved for inline source handlers.
 The [Kanban controller](tests/kanban-reactivity/move.mjs) validates both
 Alula contracts, shares one Task decision and creates a Move session per
 card. The [Nova view](tests/kanban-reactivity/move.nv) contains no JS.
-## Typed source blocks (experimental Oracle D513)
+## Typed source blocks (D526, candidate compiler)
 
 This branch requires the matching Oracle compiler and standard library.
 The 0.1.19 string form of `js!` cannot supply a typed handler.

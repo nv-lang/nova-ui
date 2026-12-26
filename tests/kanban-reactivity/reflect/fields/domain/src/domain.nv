@@ -1,0 +1,36 @@
+module domain
+
+import display.{Ui}
+import audit.{Audit}
+
+export type Task {
+    key str
+    #ui(label: "Название", hidden: false)
+    #audit(key: "task.title")
+    title str
+    #ui
+    #serde(rename: "nextLabel")
+    next_label str
+    phase str
+    #serde(rename: "canReturn")
+    can_return bool
+    #serde(skip)
+    private_note str
+}
+
+export type Other {
+    key str
+    title str
+    next_label str
+    phase str
+    can_return bool
+    private_note str
+}
+
+export type Secret priv {
+    token str
+}
+
+export type Envelope[T] {
+    payload T
+}

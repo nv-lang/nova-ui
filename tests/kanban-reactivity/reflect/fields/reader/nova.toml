@@ -1,0 +1,12 @@
+[package]
+name = "reader"
+version = "0.1.0"
+
+[lib]
+src = "src"
+
+[dependencies]
+columns = { path = "../columns" }
+domain = { path = "../domain" }
+display = { path = "../display" }
+audit = { path = "../audit" }

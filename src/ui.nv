@@ -79,6 +79,51 @@ export type IntSignal priv { key str, initial int }
 export type RowsSignal priv { key str }
 export type RowFilter priv { field str, value str }
 export type Collection[T] priv { source RowsSignal, fields T, nested bool, filters []RowFilter }
+/// Static display settings. An absent Ui differs from an explicit #ui.
+#attr(field)
+export type Ui {
+    label str = ""
+    hidden bool = false
+    maxLength int = 0
+}
+
+/// O is the declaring model and V is the original value type.
+export type RowField[O, V] value {
+    source str
+    wire str
+}
+
+/// One descriptor for each visible, serialized field in T.
+export type Fields[T] value {
+    for f in T {
+        if !f.serde.skip {
+            ro f RowField[T, f.type] = {
+                source: f.name,
+                wire: f.serde.name
+            }
+        }
+    }
+}
+
+export type FieldSettings[T] value {
+    for f in T {
+        if !f.serde.skip {
+            ro f Ui = f.ui
+        }
+    }
+}
+
+export type FieldAttributes[T] value {
+    for f in T {
+        if !f.serde.skip {
+            ro f Option[Ui] = f.attrs[Ui]
+        }
+    }
+}
+
+export fn[T] textField(source RowField[T, str]) -> ItemField => { name: source.wire }
+export fn[T] flagField(source RowField[T, bool]) -> ItemField => { name: source.wire }
+
 export type ItemField priv { name str }
 
 export fn itemField(name str) -> ItemField => { name }

@@ -1,0 +1,11 @@
+module producer
+
+import columns.{Fields}
+import domain.{Task}
+
+export fn taskSchema() -> Fields[Task] {
+    ro schema Fields[Task] = Fields {}
+    schema
+}
+
+export fn sourceOfTitle(schema Fields[Task]) -> str => schema.title.source

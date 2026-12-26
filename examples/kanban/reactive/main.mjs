@@ -1,3 +1,4 @@
+import {model} from './model.mjs'
 import * as signals from './signals.js'
 import {bindReactive} from './reactive.js'
 import handlers, {controllers} from './handlers.js'
@@ -11,6 +12,7 @@ const seed = ['Подготовить макеты', 'Собрать прото�
 const tree = async path => (await fetch(path)).json()
 
 function start({decide, move}) {
+  if (!navigator.locks || !crypto.randomUUID) throw Error('A secure browser with Web Locks is required')
   let saved = localStorage.getItem(storageKey)
   let board = saved === null ? {
     version: 1, pending: null,
@@ -20,7 +22,10 @@ function start({decide, move}) {
   const dialogs = new Map()
   const listeners = new Set()
   const find = id => board.cards.find(card => card.key === id)
-  const validTitle = s => typeof s === 'string' && s.length <= 160 && s.trim() !== ''
+  const limit = document.querySelector('#editor input[maxlength]')?.maxLength
+  if (!Number.isSafeInteger(limit) || limit < 1) throw Error('Invalid title constraint')
+  const editable = model({title: {maxLength: limit, nonblank: true}})
+  const validTitle = title => !editable.decode({title}).issues
   const keys = new Set()
   if (board.version !== 1 || !Array.isArray(board.cards)) throw Error('Invalid board')
   for (const {key, phase, title} of board.cards) {
@@ -52,17 +57,29 @@ function start({decide, move}) {
     dialogs.get('review').show('Переместить в «' + labels.get(target) + '»?', card.title)
   }
 
-  function save(cards, pending = null) {
-    const value = {version: 1, cards, pending}
+  // Serialize the read/compare/write across tabs. A revision distinguishes
+  // two snapshots that have the same cards after an intervening edit.
+  let committing = false
+  async function save(cards, pending = null, current = () => true) {
+    if (committing) return false
+    const value = {version: 1, revision: crypto.randomUUID(), cards, pending}
     const json = JSON.stringify(value)
+    committing = true
     try {
-      if (localStorage.getItem(storageKey) !== saved) throw Error('Stale board')
-      localStorage.setItem(storageKey, json)
+      const written = await navigator.locks.request(storageKey, () => {
+        if (!current()) return false
+        if (localStorage.getItem(storageKey) !== saved) throw Error('Stale board')
+        localStorage.setItem(storageKey, json)
+        return true
+      })
+      if (!written) return false
     } catch {
       const message = 'Не удалось сохранить. Проверьте хранилище и обновите страницу.'
       status.textContent = message
       for (const dialog of dialogs.values()) if (dialog.open) dialog.error(message)
       return false
+    } finally {
+      committing = false
     }
     saved = json
     board = value
@@ -71,7 +88,7 @@ function start({decide, move}) {
     return true
   }
 
-  function propose(key, target) {
+  async function propose(key, target) {
     const card = find(key)
     if (!card || board.pending || dialogs.get('editor').open || card.phase === target) return
     if (!allowed(card, target)) {
@@ -81,10 +98,10 @@ function start({decide, move}) {
     const session = move.create()
     const {snapshot} = session.transition('drop', token(card, target))
     if (snapshot.state !== 'Waiting') throw Error('Move did not open')
-    if (save(board.cards, {key, target, checkpoint: session.checkpoint()})) showReview()
+    if (await save(board.cards, {key, target, checkpoint: session.checkpoint()})) showReview()
   }
 
-  function finish(event) {
+  async function finish(event) {
     if (!board.pending || !dialogs.get('review').open) return
     const {session, card, target} = restore()
     const {snapshot} = session.transition(event)
@@ -92,7 +109,7 @@ function start({decide, move}) {
     if (apply ? snapshot.state !== 'Applied' || snapshot.answer !== token(card, target)
               : snapshot.state !== 'Ready') throw Error('Invalid result')
     const cards = board.cards.map(c => apply && c === card ? {...c, phase: target} : c)
-    if (!save(cards)) return
+    if (!await save(cards)) return
     dialogs.get('review').close()
     const row = [...document.querySelectorAll('article')].find(el => el.dataset.key === card.key)
     const focus = !apply && opener?.isConnected ? opener : row?.querySelector('button')
@@ -102,18 +119,28 @@ function start({decide, move}) {
 
   function edit(key = null) {
     const editor = dialogs.get('editor')
-    if (board.pending || editor.open) return
+    if (committing || board.pending || editor.open) return
     editing = key
     editor.show(key === null ? 'Новая задача' : 'Изменить задачу', key === null ? '' : find(key).title)
   }
 
-  function saveTitle(title) {
+  async function saveTitle(title) {
     const editor = dialogs.get('editor')
     if (!editor.open || board.pending || !validTitle(title)) return
     const cards = editing === null
       ? [...board.cards, {key: crypto.randomUUID(), phase: 'Todo', title}]
       : board.cards.map(c => c.key === editing ? {...c, title} : c)
-    if (save(cards)) editor.close()
+    const input = document.querySelector('#editor input')
+    const draft = input.value
+    let changed = false
+    const invalidate = () => { changed = true }
+    input.addEventListener('input', invalidate)
+    const current = () => editor.open && !changed && input.value === draft
+    try {
+      if (await save(cards, null, current) && current()) editor.close()
+    } finally {
+      input.removeEventListener('input', invalidate)
+    }
   }
 
   function tasks() {
@@ -125,8 +152,15 @@ function start({decide, move}) {
   }
 
   if (board.pending !== null) restore()
+  // Component callbacks are synchronous. Observe background failures here.
+  const action = operation => (...args) => {
+    operation(...args).catch(error => {
+      status.textContent = 'Не удалось выполнить действие. Обновите страницу.'
+      console.error(error)
+    })
+  }
   const host = {
-    edit, propose, tasks, saveTitle, finish,
+    edit, tasks, propose: action(propose), saveTitle: action(saveTitle), finish: action(finish),
     attach(key, dialog) {
       if (dialogs.has(key)) throw Error('Duplicate dialog')
       dialogs.set(key, dialog)

@@ -1,0 +1,16 @@
+[package]
+name = "demo"
+version = "0.1.0"
+
+[lib]
+src = "src"
+
+[[bin]]
+name = "demo"
+path = "src/demo.nv"
+
+[dependencies]
+columns = { path = "../columns" }
+domain = { path = "../domain" }
+producer = { path = "../producer" }
+reader = { path = "../reader" }

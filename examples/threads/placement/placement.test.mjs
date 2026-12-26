@@ -375,7 +375,7 @@ test('CLI parity: the 768 cases pass at once as a folder of tests', runOptions, 
   const run = spawnSync(cli, ['test', out], {timeout: 120000, encoding: 'utf8'})
   const report = run.stdout + run.stderr
   assert.equal(run.status, 0, report)
-  assert.ok(report.split('\n').includes(`${cases.length} of ${cases.length} tests passed`), report)
+  assert.ok(report.split(/\r?\n/).includes(`${cases.length} of ${cases.length} tests passed`), report)
   assert.doesNotMatch(report, /^FAIL\b/m, report)
   assert.doesNotMatch(report, /\bdifferences?\b/, report)
   assert.equal((report.match(/tests passed/g) ?? []).length, 1, report)

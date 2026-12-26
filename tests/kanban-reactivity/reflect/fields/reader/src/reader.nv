@@ -1,0 +1,61 @@
+module reader
+
+import columns.{Fields as Shape, RowField}
+import domain.{Task as Work, Envelope}
+import display.{Ui}
+import audit.{Audit}
+
+export type Settings[T] value {
+    for f in T {
+        if !f.serde.skip {
+            ro f bool = Ui in f.attrs
+        }
+    }
+}
+
+export type Values[T] value {
+    for f in T {
+        if !f.serde.skip {
+            ro f Option[Ui] = f.attrs[Ui]
+        }
+    }
+}
+
+export type Defaults[T] value {
+    for f in T {
+        if !f.serde.skip {
+            ro f Ui = f.ui
+        }
+    }
+}
+
+export type Audited[T] value {
+    for f in T {
+        if Audit in f.attrs {
+            ro f str = f.audit.key
+        }
+    }
+}
+
+export fn echo(schema Shape[Work]) -> Shape[Work] => schema
+export fn readTitle(field RowField[Work, str]) -> str => field.source
+export fn readWire(schema Shape[Work]) -> str => schema.can_return.wire
+export fn readPayload(field RowField[Envelope[str], str]) -> str => field.source
+
+export fn verifyMetadata() -> () {
+    ro present Settings[Work] = Settings {}
+    ro values Values[Work] = Values {}
+    ro defaults Defaults[Work] = Defaults {}
+    ro recorded Audited[Work] = Audited {}
+    assert(present.title)
+    assert(present.next_label)
+    assert(!present.phase)
+    assert(values.title.is_some())
+    assert(values.next_label.is_some())
+    assert(!values.phase.is_some())
+    assert(!defaults.title.hidden)
+    assert(!defaults.next_label.hidden)
+    assert(!defaults.phase.hidden)
+    assert(defaults.title.label == "Название")
+    assert(recorded.title == "task.title")
+}

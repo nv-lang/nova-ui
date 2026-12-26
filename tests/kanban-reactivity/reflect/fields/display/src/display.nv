@@ -1,0 +1,8 @@
+module display
+
+#attr(field)
+export type Ui {
+    label str = ""
+    hidden bool = false
+    order int = 0
+}

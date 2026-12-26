@@ -162,7 +162,8 @@ def title_baseline(browser, width):
     field = editor.get_by_label('Название задачи')
     for raw, saved in [('я' * 160, 'я' * 160), ('😀' * 80, '😀' * 80),
                        ('😀' * 81, None), ('a' * 160 + ' ', 'a' * 160),
-                       ('\u00a0', None), ('e\u0301' * 80, 'e\u0301' * 80)]:
+                       ('\u00a0', None), ('e\u0301' * 80, 'e\u0301' * 80),
+                       ('\ufeff', None), ('\u0085', '\u0085')]:
         page.locator('header button').click()
         expect(field).to_be_focused()
         before = page.evaluate('key => localStorage.getItem(key)', storage)
@@ -294,6 +295,8 @@ def exercise(browser, width):
         question.locator('button:last-child').tap()
     else:
         back.press('Space')
+        # The confirmation opens after the pending move acquires the Web Lock.
+        expect(question).to_be_visible()
         page.keyboard.press('Tab')
         page.keyboard.press('Enter')
     expect(edit).to_be_focused()

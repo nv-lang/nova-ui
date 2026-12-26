@@ -1,23 +1,32 @@
 module kanban_min
 
-import ui.{View, Draggable, DropZone, Fragment, Tag, Text, Button, Visible, ForEach, Collection, ItemField, itemField, attrs, component, collection, controller, renderApp, field, button, signal}
+import ui.{View, Draggable, DropZone, Fragment, Tag, Text, Button, Visible, ForEach, Collection, Fields, Ui, FieldSettings, textField, flagField, attrs, component, collection, controller, renderApp, field, button, signal}
 
-type Task { title ItemField, phase ItemField, nextLabel ItemField, canReturn ItemField }
+type Task {
+    key str
+    #ui(label: "Название задачи", maxLength: 160)
+    title str
+    phase str
+    #serde(rename: "nextLabel")
+    next_label str
+    #serde(rename: "canReturn")
+    can_return bool
+}
 
-fn Card(task Task) -> View {
+fn Card(task Fields[Task]) -> View {
     Draggable("task") {
         Tag("article", component("card")) {
-            Tag("h3", attrs()) { Text(task.title) }
+            Tag("h3", attrs()) { Text(textField(task.title)) }
             Button("Изменить").onClick(js! {
                 actions.edit(item.key)
             })
-            Visible(task.canReturn) {
+            Visible(flagField(task.can_return)) {
                 Button("← В планах").onClick(js! {
                     actions.returnToPlan(item.key)
                 })
             }
             Tag("button", attrs().class("next")) {
-                Text(task.nextLabel)
+                Text(textField(task.next_label))
             }.onClick(js! {
                 actions.next(item.key)
             })
@@ -25,21 +34,18 @@ fn Card(task Task) -> View {
     }
 }
 
-fn Lane(phase str, label str, tasks Collection[Task]) -> View {
+fn Lane(phase str, label str, tasks Collection[Fields[Task]]) -> View {
     DropZone("task", phase, "move") {
         Tag("section", attrs()) {
             Tag("h2", attrs()) { Text(label) }
-            ForEach(tasks.filter(|t| t.phase.eq(phase))) { |task| Card(task) }
+            ForEach(tasks.filter(|t| textField(t.phase).eq(phase))) { |task| Card(task) }
         }
     }
 }
 
 fn Board() -> View {
     mut board = component("board").dragScope()
-    ro fields = Task {
-        title: itemField("title"), phase: itemField("phase"), nextLabel: itemField("nextLabel"),
-        canReturn: itemField("canReturn")
-    }
+    ro fields Fields[Task] = Fields {}
     ro tasks = collection(board, "tasks", fields)
     Tag("main", board) {
         Tag("header", attrs()) {
@@ -60,12 +66,15 @@ fn Editor() -> View {
     mut dialog = component("dialog").key("editor").id("editor").attr("aria-labelledby", "heading")
     ro heading = signal(dialog, "", name: "heading")
     ro draft = signal(dialog, "", name: "content")
-    ro input = attrs().reference("title").attr("required", "").attr("maxlength", "160").attr("autofocus", "")
+    ro settings FieldSettings[Task] = FieldSettings {}
+    ro titleRule Ui = settings.title
+    ro limit = titleRule.maxLength
+    ro input = attrs().reference("title").attr("required", "").attr("maxlength", "${limit}").attr("autofocus", "")
     Tag("dialog", dialog) {
         Tag("form", attrs()) {
             Tag("h2", attrs().id("heading")) { Text(heading) }
             Tag("label", attrs()) {
-                Text("Название задачи")
+                Text(titleRule.label)
                 field(input).bindValue(draft)
             }
             Tag("footer", attrs()) {

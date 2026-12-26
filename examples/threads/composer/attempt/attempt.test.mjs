@@ -278,7 +278,7 @@ native('the source compiles to the committed tree byte for byte, and renders bac
   for (const file of [source, treeFile]) {
     const result = cli(['check', file], dir)
     assert.equal(result.status, 0, file + ': ' + result.stderr)
-    assert.equal(result.stdout, 'ok\n', file)
+    assert.match(result.stdout, /^ok\r?\n$/, file)
   }
 })
 
@@ -287,7 +287,7 @@ native('every scenario passes the native tester from the tree and from the sourc
     for (const machine of [treeFile, source]) {
       const result = run(['run', machine, join(here, file)])
       assert.equal(result.status, 0, `${file} on ${machine}: ${result.stdout}${result.stderr}`)
-      assert.equal(result.stdout, 'ok\n', file)
+      assert.match(result.stdout, /^ok\r?\n$/, file)
     }
   }
 })

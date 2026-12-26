@@ -429,7 +429,7 @@ native('the source compiles to the committed tree byte for byte, and renders bac
   for (const file of [source, treeFile]) {
     const result = cli(['check', file], dir)
     assert.equal(result.status, 0, file + ': ' + result.stderr)
-    assert.equal(result.stdout, 'ok\n', file)
+    assert.match(result.stdout, /^ok\r?\n$/, file)
   }
   // UTF-8 text, LF only, one newline at the end.
   for (const file of [source, treeFile, fileURLToPath(import.meta.url)]) {

@@ -1,0 +1,8 @@
+module demo
+
+import columns.{Fields}
+import domain.{Secret}
+
+// nova:expect E7320 -- A foreign family cannot expose a private field.
+fn bad(value Fields[Secret]) -> str => value.token.wire
+fn main() -> () {}

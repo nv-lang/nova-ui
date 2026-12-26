@@ -1,6 +1,6 @@
 # Реактивная доска Kanban
 
-Пример требует экспериментального Oracle fc68d9c11 с D43 и типизированными блоками, Clang, Alula.js 1e95569 и Python с Playwright Chromium. Oracle 0.1.19 для этого исходника не подходит.
+Пример требует Oracle с D525, D526 и D527, Clang, Alula.js 1e95569 и Python с Playwright Chromium. Oracle 0.1.19 для этого исходника не подходит.
 
 Из корня NovaUI при настроенном окружении Oracle выполните
 
@@ -8,7 +8,9 @@
 npm ci --prefix tests/kanban-reactivity
 python -B examples/kanban/reactive/build.py ../alula-js target/reactive-board
 python -B examples/kanban/reactive/verify.py target/reactive-board
-python -m http.server 8080 --bind 127.0.0.1 --directory target/reactive-board
+python -B examples/kanban/reactive/races.py target/reactive-board
+python -B examples/kanban/reactive/package_board.py target/reactive-board target/NovaUI-Kanban-RC.zip
+python -B examples/kanban/reactive/serve.py target/reactive-board
 ```
 
 Для сборки нужен пустой каталог назначения. Откройте http://127.0.0.1:8080 в браузере на машине с сервером. Для создания карточек нужен защищённый контекст браузера либо loopback.
@@ -18,7 +20,7 @@ python -m http.server 8080 --bind 127.0.0.1 --directory target/reactive-board
 Доска объявляет `ro tasks = collection(board, "tasks", fields)` один раз. Все три вызова `Lane` получают эту коллекцию. Каждая колонка выбирает карточки своей фазы.
 
 ```nova
-ForEach(tasks.filter(|t| t.phase.eq(phase))) { |task|
+ForEach(tasks.filter(|t| textField(t.phase).eq(phase))) { |task|
     Card(task)
 }
 ```
@@ -96,4 +98,11 @@ Task проверяет переход, Move запоминает запрос �
 
 Escape отменяет перенос и возвращает фокус на исходную кнопку. После подтверждения фокус переходит на «Изменить» в перемещённой карточке. При перезагрузке проверяются дерево, состояние Waiting и связь сохранённого запроса с карточкой и целью. Если отменить восстановленный запрос, фокус перейдёт на «Изменить» в исходной колонке.
 
-Данные хранятся только в localStorage текущего origin. Проверка сохранённой строки обнаруживает уже записанные изменения другой вкладки. Одновременные записи не атомарны. Доска рассчитана на одного пользователя. Контрольная точка не удостоверяет происхождение данных.
+Данные хранятся только в localStorage текущего origin. Проверка сохранённой строки обнаруживает уже записанные изменения другой вкладки. Вкладки доски берут общую блокировку Web Locks и сверяют ревизию перед записью. При конфликте черновик остаётся в редакторе. Без Web Locks запись недоступна. Другие программы, записывающие данные напрямую, не участвуют в блокировке. Доска рассчитана на одного пользователя. Контрольная точка не удостоверяет происхождение данных.
+
+
+## Запуск из архива
+
+Распакуйте ZIP и запустите `python serve.py`. Для этого достаточно Python 3 и актуального Chromium. Сервер слушает только loopback. Сохраните тот же адрес и порт для доступа к прежним карточкам. Скрипты проверяются по SHA-384 в браузере с поддержкой integrity в import map. HTML нужно получать из доверенного источника.
+
+Заголовок и предел длины редактора задаёт `#ui` на `Task.title`. Проверка `limit.py ../alula-js` пересобирает пример с пределом 40 вместо 160 и проверяет ввод и восстановление. Подробности в [отчёте](../../../docs/kanban-donors.ru.md).

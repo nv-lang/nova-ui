@@ -1,0 +1,9 @@
+module demo
+
+import columns.{Mirror}
+import domain.{Task}
+import reader.{readWire}
+
+// nova:expect E7301 -- Independently declared families are nominally distinct.
+fn bad(value Mirror[Task]) -> str => readWire(value)
+fn main() -> () {}

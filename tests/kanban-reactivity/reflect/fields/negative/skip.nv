@@ -1,0 +1,8 @@
+module demo
+
+import columns.{Fields}
+import domain.{Task}
+
+// nova:expect E7320 -- The template excluded the skipped field.
+fn bad(value Fields[Task]) -> str => value.private_note.wire
+fn main() -> () {}
