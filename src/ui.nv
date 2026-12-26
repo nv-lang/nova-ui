@@ -791,11 +791,20 @@ export type Choice { wire str, label str }
 
 export fn[T, V] ChoiceField(c FormControl[T, V], values []V, describe fn(V) -> Choice) -> View {
     ro caption = if c.settings.label == "" { c.source } else { c.settings.label }
+    mut seen = IndexMap[str, bool].new()
+    mut choices = []Choice.new()
+    for value in values {
+        ro item = describe(value)
+        if seen.contains(item.wire) {
+            panic("duplicate choice wire for ${c.wire}: ${item.wire}")
+        }
+        ro _ = seen.insert(item.wire, true)
+        choices.push(item)
+    }
     Tag("label", attrs()) {
         Text(caption)
         Tag("select", attrs().attr("name", c.wire).attr("data-source", c.source)) {
-            for value in values {
-                ro item = describe(value)
+            for item in choices {
                 Tag("option", attrs().attr("value", item.wire)) { Text(item.label) }
             }
         }

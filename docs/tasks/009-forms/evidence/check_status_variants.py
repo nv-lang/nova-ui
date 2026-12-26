@@ -69,6 +69,18 @@ def reject_invalid_choices(root, source):
     shutil.copy(UI / 'nova.toml', root)
     shutil.copytree(UI / 'src', root / 'src')
     shutil.copy(UI / 'examples/kanban_min/nova.toml', package)
+    # Dynamic values must also be checked when building the static HTML.
+    duplicate = source.replace('wire: "archived"', 'wire: "active"')
+    if duplicate == source:
+        raise AssertionError('missing Archived wire')
+    (package / 'src/kanban_min.nv').write_text(duplicate, encoding='utf8')
+    subprocess.run(['nova', 'build', '--toolchain', 'clang', 'src/kanban_min.nv',
+                    '-o', 'duplicate'], cwd=package, check=True, timeout=240)
+    result = subprocess.run([package / 'duplicate'], cwd=package, timeout=10,
+                            capture_output=True, encoding='utf8', errors='replace')
+    if not result.returncode or result.stdout or 'duplicate choice wire for state: active' not in result.stderr:
+        raise AssertionError((result.returncode, result.stdout, result.stderr))
+    print('PASS duplicate wire rejected before HTML output')
     for old, new, code in [
         (' Archived\n', ' Archived(str)\n', 'E_VARIANT_VALUE_PAYLOAD'),
         (' Internal\n', ' Internal(str)\n', 'E_VARIANT_VALUE_PAYLOAD'),
