@@ -85,6 +85,7 @@ export type Ui {
     label str = ""
     hidden bool = false
     maxLength int = 0
+    order int = 0
 }
 
 /// O is the declaring model and V is the original value type.
@@ -756,7 +757,11 @@ export type FormFields[T] value {
 }
 
 fn inputControl(source str, wire str, settings Ui, kind str) -> View {
-    mut input = attrs().attr("type", kind).attr("name", wire).attr("data-source", source)
+    ro native = if kind == "integer" { "text" } else { kind }
+    mut input = attrs().attr("type", native).attr("name", wire).attr("data-source", source)
+    if kind == "integer" {
+        ro _ = input.attr("inputmode", "numeric").attr("data-integer", "")
+    }
     if kind == "text" && settings.maxLength > 0 {
         ro _ = input.attr("maxlength", settings.maxLength.to_str())
     }
@@ -772,6 +777,38 @@ export fn[T] AutoField(c FormControl[T, str]) -> View =>
 
 export fn[T] AutoField(c FormControl[T, bool]) -> View =>
     inputControl(c.source, c.wire, c.settings, "checkbox")
+
+export fn[T] AutoField(c FormControl[T, int]) -> View =>
+    inputControl(c.source, c.wire, c.settings, "integer")
+
+/// Keep custom components together as one unit in the form's tab order.
+export type FieldRow priv { priority int, view View }
+
+export fn[T, V] Field(c FormControl[T, V], view View) -> FieldRow =>
+    { priority: c.settings.order, view }
+
+#from_items
+export type FieldList priv { rows []FieldRow }
+
+export fn FieldList.new(cap int = 0) -> Self => { rows: []FieldRow.new(cap) }
+
+export fn FieldList mut @push(row FieldRow) -> () {
+    mut i = @rows.len()
+    @rows.push(row)
+    while i > 0 {
+        ro previous = @rows[i - 1]
+        if previous.priority <= row.priority { break }
+        @rows[i] = previous
+        i -= 1
+    }
+    @rows[i] = row
+}
+
+/// Stable order within this group only. Other controls retain their positions.
+export fn OrderedFields(content fn() -> FieldList) -> View {
+    ro fields = content()
+    for row in fields.rows { row.view }
+}
 
 export fn Form(content fn() -> View) -> View =>
     Tag("form", attrs().attr("data-ui-form", ""), content)

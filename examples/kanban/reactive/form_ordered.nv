@@ -1,0 +1,46 @@
+module kanban_min
+
+import ui.{Ui, View, FormFields, FormControl, Form, OrderedFields, Field, AutoField, Tag, Text, attrs, button, render}
+
+type Task {
+    #ui(label: "Готово", order: 30)
+    done bool
+    #ui(label: "Название", order: 10, maxLength: 160)
+    #serde(rename: "task_title")
+    title str
+    #ui(label: "Оценка", order: 20)
+    #serde(rename: "estimate_points")
+    points int
+    #ui(label: "Примечание", order: 20)
+    note str
+    revision int
+    #ui(hidden: true)
+    internal str
+    #ui
+    #serde(skip)
+    token str
+}
+
+fn Estimate(c FormControl[Task, int]) -> View {
+    Tag("fieldset", attrs().attr("data-estimate", "")) {
+        Tag("legend", attrs()) { Text("Трудоёмкость в баллах") }
+        AutoField(c)
+    }
+}
+
+fn Editor(c FormControl[Task, int]) -> View => Estimate(c)
+fn Editor(c FormControl[Task, str]) -> View => AutoField(c)
+fn Editor(c FormControl[Task, bool]) -> View => AutoField(c)
+
+fn main() Io -> () {
+    ro controls FormFields[Task] = FormFields {}
+    ro view = Form() {
+        OrderedFields() {
+            for f in controls.type.fields {
+                Field(controls[f], Editor(controls[f]))
+            }
+        }
+        button(attrs().attr("type", "submit"), "Сохранить")
+    }
+    println(render(view))
+}

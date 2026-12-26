@@ -217,6 +217,27 @@ Use `event.preventDefault()` explicitly for a client-handled submit.
 The renderer reserves `data-on-*` for handler indices.
 See the [complete form example](tests/kanban-reactivity/events.nv).
 
+### Typed form controls
+
+Use [FormFields and AutoField](examples/kanban/reactive/form.nv) to render
+explicitly annotated fields. Hidden and skipped fields are excluded. The
+client adapter `bindForm` in `nova-ui-client/form` sends changed values under
+their serialized names. Always check permissions and revisions on the server.
+
+An ordinary `Form` follows the order of its children. Inside `OrderedFields`,
+wrap each component in `Field(control, view)`. Lower `#ui(order: ...)` values
+come first, with zero as the default. Ties keep insertion order. Ordering
+happens before HTML rendering, so keyboard navigation follows the same order.
+The [custom estimate example](examples/kanban/reactive/form_ordered.nv)
+uses the experimental D531 compiler to enumerate controls automatically.
+Without D531, list the same rows explicitly.
+
+For `str`, `bool` and `int`, the adapter reads text, a checkbox and a decimal
+integer respectively. Integer input accepts an optional minus and ASCII
+digits. It rejects fractions, exponents, empty input and values outside
+JavaScript's safe integer range. Keep identifiers requiring more precision
+as strings.
+
 ## Named actions and Alula.js
 
 For machine events the view can contain only action names. No executable
