@@ -46,7 +46,123 @@ def check_ordered(page):
     print('PASS stable DOM and tab order, custom component, exact integers and renamed delta')
 
 
-def verify(markup, ordered=False):
+def check_record_paths(page):
+    # Reuse the generated controls in two groups and one deeper group.
+    page.evaluate("""async () => {
+      const {bindForm} = await import('/form.mjs')
+      const form = document.querySelector('form')
+      const group = form.querySelector('fieldset')
+      const other = group.cloneNode(true)
+      other.dataset.record = 'billing'
+      form.append(other)
+      const initial = {status:'planned', estimate:0,
+        address:{city:'A',street:'a'}, billing:{city:'B',street:'b'}}
+      function reject() {
+        try { bindForm(form, initial, () => {}) } catch (e) {
+          if (e instanceof TypeError) return
+          throw e
+        }
+        throw Error('Accepted duplicate name or wire key')
+      }
+      reject()
+      other.dataset.wire = 'billing.address'
+      other.dataset.record = 'address'
+      reject()
+      other.dataset.record = 'billing'
+      const parent = document.createElement('fieldset')
+      parent.dataset.record = 'account'
+      parent.dataset.wire = 'profile'
+      other.replaceWith(parent)
+      parent.append(other)
+      const nested = {account:{billing:initial.billing}, address:initial.address,
+        status:'planned', estimate:0}
+      const changes = []
+      const stop = bindForm(form, nested, async patch => {
+        changes.push(patch)
+        return {ok:true}
+      }, [row => !row.account.billing.city &&
+        {path:['account','billing','city'], message:'Required'}])
+      const first = group.querySelector('input')
+      const second = other.querySelector('input')
+      if (first.value !== 'A' || second.value !== 'B') throw Error('Wrong initial path')
+      second.value = ''
+      form.requestSubmit()
+      if (document.activeElement !== second || changes.length) throw Error('Wrong error path')
+      first.value = 'C'
+      second.value = 'D'
+      form.requestSubmit()
+      await Promise.resolve()
+      stop()
+      window.patches = changes
+    }""")
+    assert page.evaluate('patches') == [{
+        'delivery': {'city_name': 'C'}, 'profile': {'billing.address': {'city_name': 'D'}}
+    }]
+    print('PASS nested groups, duplicate rejection, literal dots and local checks')
+
+
+def check_record(page):
+    status = page.get_by_role('combobox', name='Статус')
+    estimate = page.get_by_role('textbox', name='Оценка')
+    address = page.get_by_role('group', name='Адрес')
+    city = address.get_by_role('textbox', name='Город')
+    street = address.get_by_role('textbox', name='Улица')
+    submit = page.get_by_role('button', name='Сохранить')
+    expect(address.locator('input')).to_have_count(2)
+    expect(status.locator('option')).to_have_text(['Запланировано', 'В работе', 'Готово'])
+    page.evaluate("""async () => {
+      const {bindForm} = await import('/form.mjs')
+      const form = document.querySelector('form')
+      const initial = {status:'active', estimate:null, revision:1,
+        address:{city:'Омск', street:'Мира', owner:'private', token:'secret'}}
+      window.calls = []
+      for (const data of [{...initial, status:'unknown'}, {...initial, estimate:undefined}]) {
+        let failed = false
+        try { bindForm(form, data, () => {}) } catch (e) { failed = e instanceof TypeError }
+        if (!failed) throw Error('Invalid initial state accepted')
+      }
+      window.stopForm = bindForm(form, initial, async (changes, saved) => {
+        if ('owner' in saved.address || 'token' in saved.address || 'revision' in saved)
+          throw Error('Unexpected fields')
+        calls.push(changes)
+        if (calls.length === 2)
+          return {issues:[{path:['address','city'], message:'Неизвестный город'}]}
+        return {ok:true}
+      })
+    }""")
+    expect(status).to_have_value('active')
+    expect(estimate).to_have_value('')
+    expect(city).to_have_value('Омск')
+    expect(street).to_have_value('Мира')
+    submit.click()
+    assert page.evaluate('calls.length') == 0
+    status.select_option(label='Готово')
+    estimate.fill('0')
+    submit.click()
+    estimate.fill('')
+    city.fill('Казань')
+    submit.click()
+    expect(city).to_be_focused()
+    expect(city).to_have_accessible_description('Неизвестный город')
+    expect(city).to_have_value('Казань')
+    submit.click()
+    submit.click()
+    street.fill('Лесная')
+    submit.click()
+    retry = {'estimate': None, 'delivery': {'city_name': 'Казань'}}
+    assert page.evaluate('calls') == [
+        {'state':'done', 'estimate':0}, retry, retry, {'delivery':{'street':'Лесная'}}]
+    status.evaluate("""el => el.add(new Option('Other','forged',false,true))""")
+    submit.click()
+    expect(status).to_be_focused()
+    assert page.evaluate('calls.length') == 4
+    page.evaluate('stopForm()')
+    print('PASS enum choices, null vs zero, nested patch, private fields, retry and focus')
+    page.reload()
+    check_record_paths(page)
+
+
+def verify(markup, ordered=False, record=False):
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page()
@@ -57,6 +173,10 @@ def verify(markup, ordered=False):
             route.fulfill(body=markup, content_type='text/html; charset=utf-8')
         page.route('**/*', serve)
         page.goto('http://127.0.0.1/')
+        if record:
+            check_record(page)
+            browser.close()
+            return
         if ordered:
             check_ordered(page)
             browser.close()
@@ -119,3 +239,4 @@ if __name__ == '__main__':
     verify(markup.decode())
     if args.d531:
         verify(compile_board(HERE / 'form_ordered.nv').decode(), ordered=True)
+        verify(compile_board(HERE / 'form_record.nv').decode(), record=True)

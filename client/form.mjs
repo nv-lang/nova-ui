@@ -12,53 +12,131 @@ function readControl(input, type) {
   return Number.isSafeInteger(value) ? value : NaN
 }
 
+// A path is a list of segments. A literal dot in a wire key is data.
+const keyOf = path => JSON.stringify(path)
+const own = (row, key) => row != null && Object.hasOwn(row, key)
+function at(row, path) {
+  for (const key of path) {
+    if (!own(row, key)) return undefined
+    row = row[key]
+  }
+  return row
+}
+
+function schema(form) {
+  const leaves = new Map(), definitions = []
+  const groups = new Map([[form, {source: [], wire: [], sources: new Set(), wires: new Set()}]])
+  for (const node of form.querySelectorAll('fieldset[data-record],input[data-source],select[data-source]')) {
+    const group = node.tagName === 'FIELDSET'
+    const parent = groups.get(node.parentElement.closest('fieldset[data-record],form'))
+    const name = group ? node.dataset.record : node.dataset.source
+    const key = group ? node.dataset.wire : node.name
+    if (!parent || !name || !key || parent.sources.has(name) || parent.wires.has(key) || node.form !== form)
+      throw TypeError('Invalid or duplicate form path')
+    parent.sources.add(name)
+    parent.wires.add(key)
+    const source = [...parent.source, name], wire = [...parent.wire, key]
+    if (group) {
+      groups.set(node, {source, wire, sources: new Set(), wires: new Set()})
+      continue
+    }
+    const label = node.closest('label')
+    if (!label || !['text', 'checkbox', 'select-one'].includes(node.type)) throw TypeError('Invalid control')
+    const integer = node.hasAttribute('data-integer'), nullable = node.hasAttribute('data-nullable')
+    if ((integer && node.type !== 'text') || (nullable && !integer)) throw TypeError('Invalid numeric control')
+    const type = integer ? 'integer' : node.type === 'checkbox' ? 'boolean' : 'string'
+    const options = node.type === 'select-one' ? new Set(Array.from(node.options, o => o.value)) : null
+    if (options && (!options.size || options.size !== node.options.length)) throw TypeError('Invalid choices')
+    const spec = {type, nullable}
+    if (type === 'string' && node.maxLength >= 0) spec.maxLength = node.maxLength
+    const id = keyOf(source)
+    definitions.push([id, spec])
+    leaves.set(id, {source, wire, input: node, label, type, nullable, options})
+  }
+  if (!leaves.size) throw TypeError('Empty form')
+  const codec = model(Object.fromEntries(definitions))
+  function decode(initial) {
+    const raw = Object.create(null)
+    for (const [id, field] of leaves) {
+      const {input, type, nullable, options} = field
+      const value = initial === undefined
+        ? nullable && input.value === '' ? null : readControl(input, type)
+        : at(initial, field.source)
+      raw[id] = options && (!options.has(value) || (initial === undefined && input.selectedIndex < 0))
+        ? undefined : value
+    }
+    const result = codec.decode(raw)
+    if (!result.issues) return {value: assemble(result.value)}
+    return {issues: result.issues.map(({path: [id], message}) => ({
+      path: leaves.get(id).source,
+      message: Number.isNaN(raw[id]) ? 'Введите целое число от −9007199254740991 до 9007199254740991.'
+        : leaves.get(id).options ? 'Выберите значение из списка.' : message
+    }))}
+  }
+  function assemble(values, previous) {
+    const root = Object.create(null), nodes = [root]
+    for (const [id, field] of leaves) {
+      const value = previous ? at(values, field.source) : values[id]
+      if (previous && value === at(previous, field.source)) continue
+      const path = previous ? field.wire : field.source
+      let row = root
+      for (const segment of path.slice(0, -1)) {
+        if (!own(row, segment)) {
+          row[segment] = Object.create(null)
+          nodes.push(row[segment])
+        }
+        row = row[segment]
+      }
+      row[path.at(-1)] = value
+    }
+    nodes.forEach(Object.freeze)
+    return root
+  }
+  return {leaves, decode, delta: assemble}
+}
+
 // The server must independently check authorization, revision and input.
 export function bindForm(form, initial, save, checks = []) {
   if (active.has(form) || typeof save !== 'function') throw TypeError('Invalid form binding')
-  const controls = [...form.querySelectorAll('input[data-source]')]
-  const names = new Map(), definitions = [], types = new Map()
-  for (const input of controls) {
-    const key = input.dataset.source
-    if (!key || !input.name || names.has(key) || input.form !== form ||
-        !['text', 'checkbox'].includes(input.type)) throw TypeError('Invalid control')
-    names.set(key, input)
-    const integer = input.hasAttribute('data-integer')
-    if (integer && input.type !== 'text') throw TypeError('Invalid integer control')
-    const type = integer ? 'integer' : input.type === 'checkbox' ? 'boolean' : 'string'
-    types.set(key, type)
-    const spec = {type, wire: input.name}
-    if (type === 'string' && input.maxLength >= 0) spec.maxLength = input.maxLength
-    definitions.push([key, spec])
+  const {leaves, decode, delta} = schema(form)
+  const rules = [...checks]
+  if (initial == null) throw TypeError('Invalid initial record')
+  const start = validate(initial)
+  function validate(row) {
+    const result = decode(row)
+    if (result.issues) return result
+    const issues = []
+    for (const rule of rules) {
+      const error = rule(result.value)
+      if (error) issues.push({path: error.path ?? (error.field == null ? [] : [error.field]), message: error.message})
+    }
+    return issues.length ? {issues} : result
   }
-  if (!controls.length) throw TypeError('Empty form')
-  const codec = model(Object.fromEntries(definitions), checks)
-  const read = row => Object.fromEntries([...names].map(([key, input]) =>
-    [input.name, row ? row[key] : readControl(input, types.get(key))]))
-  const start = codec.decode(read(initial))
   if (start.issues) throw TypeError('Invalid initial record')
   let saved = start.value, busy = false, disposed = false
   const status = form.ownerDocument.createElement('div')
   status.setAttribute('role', 'alert')
   form.append(status)
   const errors = new Map()
-  for (const [key, input] of names) {
-    if (input.type === 'checkbox') input.checked = saved[key]
-    else input.value = saved[key]
+  for (const [key, {input, source, label}] of leaves) {
+    const value = at(saved, source)
+    if (input.type === 'checkbox') input.checked = value
+    else input.value = value ?? ''
     const message = form.ownerDocument.createElement('span')
     message.id = 'error-' + crypto.randomUUID()
-    input.closest('label').after(message)
+    label.after(message)
     input.setAttribute('aria-describedby', message.id)
     errors.set(key, message)
   }
   function report(issues = []) {
     status.textContent = ''
-    for (const [key, input] of names) {
+    for (const [key, {input}] of leaves) {
       errors.get(key).textContent = ''
       input.removeAttribute('aria-invalid')
     }
     let focus
     for (const {path, message} of issues) {
-      const key = path[0], input = names.get(key)
+      const key = keyOf(path), input = leaves.get(key)?.input
       if (!input) status.textContent = message
       else {
         input.setAttribute('aria-invalid', 'true')
@@ -71,23 +149,15 @@ export function bindForm(form, initial, save, checks = []) {
   async function submit(event) {
     event.preventDefault()
     if (busy) return
-    const draft = read()
-    const result = codec.decode(draft)
-    for (const issue of result.issues ?? []) {
-      const input = names.get(issue.path[0])
-      if (input && Number.isNaN(draft[input.name])) {
-        issue.message = 'Введите целое число от −9007199254740991 до 9007199254740991.'
-      }
-    }
+    const result = validate()
     report(result.issues)
     if (result.issues) return
-    const delta = Object.fromEntries([...names].filter(([key]) =>
-      result.value[key] !== saved[key]).map(([key, input]) => [input.name, result.value[key]]))
-    if (!Object.keys(delta).length) return
+    const changes = delta(result.value, saved)
+    if (!Object.keys(changes).length) return
     busy = true
     form.setAttribute('aria-busy', 'true')
     try {
-      const reply = await save(Object.freeze(delta), saved)
+      const reply = await save(changes, saved)
       if (disposed) return
       if (reply?.issues?.length) report(reply.issues)
       else if (reply?.ok === true) saved = result.value
@@ -108,7 +178,7 @@ export function bindForm(form, initial, save, checks = []) {
     form.removeEventListener('submit', submit)
     form.removeAttribute('aria-busy')
     status.remove()
-    for (const [key, input] of names) {
+    for (const [key, {input}] of leaves) {
       input.removeAttribute('aria-describedby')
       input.removeAttribute('aria-invalid')
       errors.get(key).remove()

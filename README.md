@@ -238,6 +238,24 @@ digits. It rejects fractions, exponents, empty input and values outside
 JavaScript's safe integer range. Keep identifiers requiring more precision
 as strings.
 
+The [record example](examples/kanban/reactive/form_record.nv) also covers
+three cases that need explicit choices from the application.
+
+- `ChoiceField` takes a list of typed variants and a function mapping each
+  variant to its wire value and caption. Use an exhaustive `match`. The client
+  accepts only the wire values present at binding time. Validate them on the
+  server too.
+- `OptionalField` maps an empty `Option[int]` input to JSON `null`. An explicit
+  zero stays numeric. Supply the initial key even when its value is null.
+- `RecordField` groups nested controls under a legend. The adapter sends a
+  partial nested object, e.g. `{"delivery":{"city_name":"Kazan"}}`. Apply
+  changed leaves on the server to preserve unchanged siblings. Here null
+  means clearing a value. A missing key means no change.
+
+Use source paths such as `{path: ['address', 'city'], message: 'Unknown city'}`
+for local and server errors. A dot inside a serialized name is literal.
+This is the contract of `bindForm`, independent of native browser form encoding.
+
 ## Named actions and Alula.js
 
 For machine events the view can contain only action names. No executable

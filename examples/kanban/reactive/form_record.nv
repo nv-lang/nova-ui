@@ -1,0 +1,62 @@
+module kanban_min
+
+import ui.{Ui, View, FormFields, FormControl, Form, Fragment, AutoField, OptionalField, Choice, ChoiceField, RecordField, attrs, button, render}
+
+type Status enum
+    | Planned
+    | Active
+    | Done
+
+fn describe(status Status) -> Choice => match status {
+    Planned => Choice { wire: "planned", label: "Запланировано" }
+    Active => Choice { wire: "active", label: "В работе" }
+    Done => Choice { wire: "done", label: "Готово" }
+}
+
+type Address {
+    #ui(label: "Город")
+    #serde(rename: "city_name")
+    city str
+    #ui(label: "Улица")
+    street str
+    #ui(hidden: true)
+    owner str
+    #ui
+    #serde(skip)
+    token str
+}
+
+type Task {
+    #ui(label: "Статус")
+    #serde(rename: "state")
+    status Status
+    #ui(label: "Оценка")
+    estimate Option[int]
+    #ui(label: "Адрес")
+    #serde(rename: "delivery")
+    address Address
+    revision int
+}
+
+fn AddressFields(controls FormFields[Address]) -> View {
+    Fragment() {
+        for f in controls.type.fields { AutoField(controls[f]) }
+    }
+}
+
+fn Editor(c FormControl[Task, Address]) -> View {
+    ro controls FormFields[Address] = FormFields {}
+    RecordField(c, controls, AddressFields)
+}
+fn Editor(c FormControl[Task, Status]) -> View =>
+    ChoiceField(c, [Planned, Active, Done], describe)
+fn Editor(c FormControl[Task, Option[int]]) -> View => OptionalField(c)
+
+fn main() Io -> () {
+    ro controls FormFields[Task] = FormFields {}
+    ro view = Form() {
+        for f in controls.type.fields { Editor(controls[f]) }
+        button(attrs().attr("type", "submit"), "Сохранить")
+    }
+    println(render(view))
+}

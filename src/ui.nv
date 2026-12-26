@@ -757,10 +757,12 @@ export type FormFields[T] value {
 }
 
 fn inputControl(source str, wire str, settings Ui, kind str) -> View {
-    ro native = if kind == "integer" { "text" } else { kind }
+    ro integer = kind == "integer" || kind == "optional-integer"
+    ro native = if integer { "text" } else { kind }
     mut input = attrs().attr("type", native).attr("name", wire).attr("data-source", source)
-    if kind == "integer" {
+    if integer {
         ro _ = input.attr("inputmode", "numeric").attr("data-integer", "")
+        if kind == "optional-integer" { ro _ = input.attr("data-nullable", "") }
     }
     if kind == "text" && settings.maxLength > 0 {
         ro _ = input.attr("maxlength", settings.maxLength.to_str())
@@ -780,6 +782,35 @@ export fn[T] AutoField(c FormControl[T, bool]) -> View =>
 
 export fn[T] AutoField(c FormControl[T, int]) -> View =>
     inputControl(c.source, c.wire, c.settings, "integer")
+
+export fn[T] OptionalField(c FormControl[T, Option[int]]) -> View =>
+    inputControl(c.source, c.wire, c.settings, "optional-integer")
+
+/// An enum's serialized value is independent of its translated caption.
+export type Choice { wire str, label str }
+
+export fn[T, V] ChoiceField(c FormControl[T, V], values []V, describe fn(V) -> Choice) -> View {
+    ro caption = if c.settings.label == "" { c.source } else { c.settings.label }
+    Tag("label", attrs()) {
+        Text(caption)
+        Tag("select", attrs().attr("name", c.wire).attr("data-source", c.source)) {
+            for value in values {
+                ro item = describe(value)
+                Tag("option", attrs().attr("value", item.wire)) { Text(item.label) }
+            }
+        }
+    }
+}
+
+/// Keep source and wire segments separate, including names with literal dots.
+export fn[T, V] RecordField(c FormControl[T, V], controls FormFields[V], content fn(FormFields[V]) -> View) -> View {
+    ro children = content(controls)
+    ro caption = if c.settings.label == "" { c.source } else { c.settings.label }
+    Tag("fieldset", attrs().attr("data-record", c.source).attr("data-wire", c.wire)) {
+        Tag("legend", attrs()) { Text(caption) }
+        children
+    }
+}
 
 /// Keep custom components together as one unit in the form's tab order.
 export type FieldRow priv { priority int, view View }
