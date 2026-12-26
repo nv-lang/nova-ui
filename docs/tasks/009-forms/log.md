@@ -5,3 +5,5 @@
 2026-12-26 09:56 документ: Chromium прошёл verify_form.py и verify_compose_form.py. Проектная сборка npm и Nova прошла tests/package_ui.py. Отказы E7320 у private_note, token и revision. Проба evidence/projected.nv выводит Title и пустой объект. Автоматический обход открыт.
 
 2026-12-26 10:00 находка: e06f2b19d теряет поля при сериализации. Вариант mixed.nv без Serialize у семейства аварийно завершается на Windows, 3221226505. Предложение и две строки реестра в локальном коммите Nova 9dc7aaa81. Нужен вердикт интегратора.
+
+2026-12-26 10:14 документ: проверены пять самостоятельных программ без импорта NovaUI на e06f2b19d Windows. plain прошёл, label дал пустой JSON, read и closed завершились кодом 3221226505, generic дал E_FIELD_ITERATION_SOURCE. Для интегратора подготовлен target/Nova-D525-009.zip с check.py и патчем 9dc7aaa81.
