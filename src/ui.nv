@@ -806,12 +806,22 @@ fn checkedChoices[V](wire str, values []V, describe fn(V) -> Choice) -> []Choice
 export fn[T, V] ChoiceField(c FormControl[T, V], values []V, describe fn(V) -> Choice) -> View {
     ro caption = if c.settings.label == "" { c.source } else { c.settings.label }
     ro choices = checkedChoices(c.wire, values, describe)
-    Tag("label", attrs()) {
-        Text(caption)
-        Tag("select", attrs().attr("name", c.wire).attr("data-source", c.source)) {
-            for item in choices {
-                Tag("option", attrs().attr("value", item.wire)) { Text(item.label) }
+    ro empty = choices.is_empty()
+    mut selectAttrs = attrs().attr("name", c.wire).attr("data-source", c.source)
+    if empty {
+        ro _ = selectAttrs.disabled(true).attr("data-empty-choices", "true")
+    }
+    Fragment() {
+        Tag("label", attrs()) {
+            Text(caption)
+            Tag("select", selectAttrs) {
+                for item in choices {
+                    Tag("option", attrs().attr("value", item.wire)) { Text(item.label) }
+                }
             }
+        }
+        if empty {
+            Tag("span", attrs().attr("data-choice-hint", "true")) { Text("Нет доступных вариантов") }
         }
     }
 }

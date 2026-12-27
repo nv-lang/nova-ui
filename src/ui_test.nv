@@ -1,5 +1,27 @@
 module ui
 
+type ChoiceFieldTestModel {
+    #ui(label: "Статус")
+    #serde(rename: "state")
+    status str
+}
+
+fn describeTestChoice(value str) -> Choice {
+    Choice { wire: value, label: "Статус: ${value}" }
+}
+
+test "empty choices render a disabled named select with a separate message" {
+    ro controls FormFields[ChoiceFieldTestModel] = FormFields {}
+    ro empty = render(ChoiceField(controls.status, []str.new(), describeTestChoice))
+    assert(empty == "<label>Статус<select disabled name=\"state\" data-source=\"status\" data-empty-choices=\"true\"></select></label><span data-choice-hint=\"true\">Нет доступных вариантов</span>")
+}
+
+test "nonempty choices keep the enabled select and ordered options" {
+    ro controls FormFields[ChoiceFieldTestModel] = FormFields {}
+    ro populated = render(ChoiceField(controls.status, ["active", "done"], describeTestChoice))
+    assert(populated == "<label>Статус<select name=\"state\" data-source=\"status\"><option value=\"active\">Статус: active</option><option value=\"done\">Статус: done</option></select></label>")
+}
+
 test "derived row filters compose and leave sibling projections independent" {
     mut board = component("board")
     ro tasks = collection(board, "tasks", itemField("phase"))

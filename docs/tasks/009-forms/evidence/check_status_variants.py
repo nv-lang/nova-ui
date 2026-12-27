@@ -13,6 +13,68 @@ from build import HERE, UI, compile_board
 ARCHIVED = '    | #menu(wire: "archived", label: "В архиве") Archived\n'
 
 
+def hide_statuses(source):
+    for wire in ('planned', 'active', 'archived', 'done'):
+        start = source.index(f'    | #menu(wire: "{wire}",')
+        end = source.index(') ', start)
+        source = source[:end] + ', hidden: true' + source[end:]
+    return source
+
+
+def verify_empty_choices(page, select):
+    message = page.get_by_text('Нет доступных вариантов', exact=True)
+
+    def expect_empty_control():
+        expect(select).to_have_count(1)
+        expect(select).to_be_disabled()
+        expect(select).to_have_attribute('name', 'state')
+        expect(select).to_have_attribute('data-empty-choices', 'true')
+        expect(select.locator('option')).to_have_count(0)
+        expect(message).to_be_visible()
+        if message.evaluate("node => node.closest('select') !== null"):
+            raise AssertionError('Empty choices message is inside the select')
+
+    expect_empty_control()
+    page.evaluate("""async () => {
+      const {bindForm} = await import('/form.mjs')
+      window.initial = {status:'active', estimate:null, address:{city:'Омск', street:'Мира'}}
+      window.initialSnapshot = JSON.stringify(initial)
+      window.calls = []
+      window.stopForm = bindForm(document.querySelector('form'), initial,
+        async patch => { calls.push(patch); return {ok:true} })
+    }""")
+    expect_empty_control()
+    expect(select).to_have_accessible_description('Нет доступных вариантов')
+    city = page.get_by_role('textbox', name='Город')
+    expect(city).to_have_value('Омск')
+    city.fill('Томск')
+    prevented = page.evaluate("""() => {
+      const form = document.querySelector('form')
+      let prevented = false
+      form.addEventListener('submit', event => { prevented = event.defaultPrevented }, {once:true})
+      // requestSubmit exercises the handler even if the submit button is disabled.
+      form.requestSubmit()
+      return prevented
+    }""")
+    if not prevented:
+        raise AssertionError('Expected requestSubmit to reach the form handler and be canceled')
+    result = page.evaluate("""() => ({
+      calls, initialUnchanged: JSON.stringify(initial) === initialSnapshot
+    })""")
+    if result != {'calls': [], 'initialUnchanged': True}:
+        raise AssertionError(result)
+    expect_empty_control()
+    page.evaluate('stopForm()')
+    expect_empty_control()
+    page.evaluate("""async () => {
+      const {bindForm} = await import('/form.mjs')
+      window.stopForm = bindForm(document.querySelector('form'), initial, async () => { calls.push(1) })
+    }""")
+    expect_empty_control()
+    expect(select).to_have_accessible_description('Нет доступных вариантов')
+    page.evaluate('stopForm()')
+
+
 def verify(markup, choices, selected):
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -24,7 +86,11 @@ def verify(markup, choices, selected):
             route.fulfill(body=markup, content_type='text/html; charset=utf-8')
         page.route('**/*', serve)
         page.goto('http://127.0.0.1/')
-        select = page.get_by_role('combobox', name='Статус')
+        select = page.get_by_role('combobox', name='Статус', exact=True)
+        if selected is None:
+            verify_empty_choices(page, select)
+            browser.close()
+            return
         expect(select).to_have_count(1)
         actual = select.locator('option').evaluate_all(
             'options => options.map(o => [o.value, o.textContent])')
@@ -69,15 +135,16 @@ def reject_invalid_choices(root, source):
     shutil.copy(UI / 'nova.toml', root)
     shutil.copytree(UI / 'src', root / 'src')
     shutil.copy(UI / 'examples/kanban_min/nova.toml', package)
-    for old, first, second in [
-        ('wire: "archived"', 'Active', 'Archived'),
-        ('wire: "internal"', 'Internal', 'Active'),
-        ('wire: "done"', 'Internal', 'Done'),
+    for variants, old, first, second in [
+        (source, 'wire: "archived"', 'Active', 'Archived'),
+        (source, 'wire: "internal"', 'Internal', 'Active'),
+        (source, 'wire: "done"', 'Internal', 'Done'),
+        (hide_statuses(source), 'wire: "archived"', 'Active', 'Archived'),
     ]:
-        if source.count(old) != 1:
+        if variants.count(old) != 1:
             raise AssertionError(old)
         new = 'wire: "internal"' if second == 'Done' else 'wire: "active"'
-        bad = source.replace(old, new)
+        bad = variants.replace(old, new)
         (package / 'src/kanban_min.nv').write_text(bad, encoding='utf8')
         result = subprocess.run(['nova', 'check', 'src/kanban_min.nv'], cwd=package, timeout=180,
                                 capture_output=True, encoding='utf8', errors='replace')
@@ -89,7 +156,7 @@ def reject_invalid_choices(root, source):
         if (result.returncode != 1 or len(errors) != 1 or position(second) not in errors[0]
                 or not any('note:' in line and position(first) in line for line in output.splitlines())):
             raise AssertionError(output)
-        print('PASS static collision', first, second)
+        print('PASS static collision', first, second, 'all hidden' if variants != source else 'mixed')
 
     # A dynamic mapping can still collapse otherwise distinct static keys.
     old, new = 'wire: v.menu.wire', 'wire: "active"'
@@ -136,10 +203,11 @@ def main():
         for program, expected, selected in [
             (source, choices, 'done'),
             (extended, choices[:2] + [['archived', 'В архиве']] + choices[2:], 'archived'),
+            (hide_statuses(extended), [], None),
         ]:
             path.write_text(program, encoding='utf8')
             verify(compile_board(path).decode(), expected, selected)
-            print('PASS', [key for key, _ in expected])
+            print('PASS', [key for key, _ in expected] if expected else 'all statuses hidden')
         reject_invalid_choices(root, extended)
 
 
