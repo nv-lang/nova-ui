@@ -13,7 +13,7 @@ fn describeTestChoice(value str) -> Choice {
 test "empty choices render a disabled named select with a separate message" {
     ro controls FormFields[ChoiceFieldTestModel] = FormFields {}
     ro empty = render(ChoiceField(controls.status, []str.new(), describeTestChoice))
-    assert(empty == "<label>Статус<select disabled name=\"state\" data-source=\"status\" data-empty-choices=\"true\"></select></label><span>Нет доступных вариантов</span>")
+    assert(empty == "<label>Статус<select disabled name=\"state\" data-source=\"status\" data-empty-choices=\"true\"></select></label><span data-choice-hint=\"true\">Нет доступных вариантов</span>")
 }
 
 test "nonempty choices keep the enabled select and ordered options" {

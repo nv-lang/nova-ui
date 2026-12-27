@@ -129,11 +129,19 @@ export function bindForm(form, initial, save, checks = []) {
   const status = form.ownerDocument.createElement('div')
   status.setAttribute('role', 'alert')
   form.append(status)
-  const errors = new Map()
+  const errors = new Map(), hints = new Set()
   for (const [key, {input, source, label, options}] of leaves) {
     const value = at(saved, source)
     if (input.type === 'checkbox') input.checked = value
     else if (options?.size !== 0) input.value = value ?? ''
+    const hint = options?.size === 0 && label.nextElementSibling
+    if (hint && hint.dataset.choiceHint === 'true' && hint.textContent === emptyChoicesMessage && !hint.id) {
+      hint.id = 'choices-' + crypto.randomUUID()
+      hints.add(hint)
+      input.setAttribute('aria-describedby', hint.id)
+      errors.set(key, hint)
+      continue
+    }
     const message = form.ownerDocument.createElement('span')
     message.id = 'error-' + crypto.randomUUID()
     if (options?.size === 0) message.textContent = emptyChoicesMessage
@@ -194,7 +202,9 @@ export function bindForm(form, initial, save, checks = []) {
     for (const [key, {input}] of leaves) {
       input.removeAttribute('aria-describedby')
       input.removeAttribute('aria-invalid')
-      errors.get(key).remove()
+      const message = errors.get(key)
+      if (hints.has(message)) message.removeAttribute('id')
+      else message.remove()
     }
   }
 }

@@ -821,7 +821,7 @@ export fn[T, V] ChoiceField(c FormControl[T, V], values []V, describe fn(V) -> C
             }
         }
         if empty {
-            Tag("span", attrs()) { Text("Нет доступных вариантов") }
+            Tag("span", attrs().attr("data-choice-hint", "true")) { Text("Нет доступных вариантов") }
         }
     }
 }

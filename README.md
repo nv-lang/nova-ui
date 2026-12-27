@@ -253,6 +253,11 @@ from the Nova 0.1.20 candidate.
   and cannot be selected through `v.value`. The client
   accepts only the wire values present at binding time. Validate them on the
   server too.
+  With no choices, the select is disabled and the form displays
+  “Нет доступных вариантов”. Binding preserves the original value and blocks
+  the entire submission, even when another field changes. Render and bind
+  a fresh form when choices become available. Removing the options from
+  a populated select is rejected.
 - `OptionalField` maps an empty `Option[int]` input to JSON `null`. An explicit
   zero stays numeric. Supply the initial key even when its value is null.
 - `RecordField` groups nested controls under a legend. The adapter sends a

@@ -4,7 +4,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -45,6 +44,7 @@ def verify_empty_choices(page, select):
         async patch => { calls.push(patch); return {ok:true} })
     }""")
     expect_empty_control()
+    expect(select).to_have_accessible_description('Нет доступных вариантов')
     city = page.get_by_role('textbox', name='Город')
     expect(city).to_have_value('Омск')
     city.fill('Томск')
@@ -64,6 +64,14 @@ def verify_empty_choices(page, select):
     if result != {'calls': [], 'initialUnchanged': True}:
         raise AssertionError(result)
     expect_empty_control()
+    page.evaluate('stopForm()')
+    expect_empty_control()
+    page.evaluate("""async () => {
+      const {bindForm} = await import('/form.mjs')
+      window.stopForm = bindForm(document.querySelector('form'), initial, async () => { calls.push(1) })
+    }""")
+    expect_empty_control()
+    expect(select).to_have_accessible_description('Нет доступных вариантов')
     page.evaluate('stopForm()')
 
 
@@ -127,15 +135,16 @@ def reject_invalid_choices(root, source):
     shutil.copy(UI / 'nova.toml', root)
     shutil.copytree(UI / 'src', root / 'src')
     shutil.copy(UI / 'examples/kanban_min/nova.toml', package)
-    for old, first, second in [
-        ('wire: "archived"', 'Active', 'Archived'),
-        ('wire: "internal"', 'Internal', 'Active'),
-        ('wire: "done"', 'Internal', 'Done'),
+    for variants, old, first, second in [
+        (source, 'wire: "archived"', 'Active', 'Archived'),
+        (source, 'wire: "internal"', 'Internal', 'Active'),
+        (source, 'wire: "done"', 'Internal', 'Done'),
+        (hide_statuses(source), 'wire: "archived"', 'Active', 'Archived'),
     ]:
-        if source.count(old) != 1:
+        if variants.count(old) != 1:
             raise AssertionError(old)
         new = 'wire: "internal"' if second == 'Done' else 'wire: "active"'
-        bad = source.replace(old, new)
+        bad = variants.replace(old, new)
         (package / 'src/kanban_min.nv').write_text(bad, encoding='utf8')
         result = subprocess.run(['nova', 'check', 'src/kanban_min.nv'], cwd=package, timeout=180,
                                 capture_output=True, encoding='utf8', errors='replace')
@@ -147,7 +156,7 @@ def reject_invalid_choices(root, source):
         if (result.returncode != 1 or len(errors) != 1 or position(second) not in errors[0]
                 or not any('note:' in line and position(first) in line for line in output.splitlines())):
             raise AssertionError(output)
-        print('PASS static collision', first, second)
+        print('PASS static collision', first, second, 'all hidden' if variants != source else 'mixed')
 
     # A dynamic mapping can still collapse otherwise distinct static keys.
     old, new = 'wire: v.menu.wire', 'wire: "active"'
@@ -188,7 +197,7 @@ def main():
     pos = source.index('    | #menu(wire: "done"')
     extended = source[:pos] + ARCHIVED + source[pos:]
     choices = [['planned', 'Запланировано'], ['active', 'В работе'], ['done', 'Готово']]
-    with tempfile.TemporaryDirectory(dir=UI) as work, patch.object(tempfile, 'tempdir', work):
+    with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         path = root / 'form.nv'
         for program, expected, selected in [
