@@ -807,14 +807,14 @@ export fn[T, V] ChoiceField(c FormControl[T, V], values []V, describe fn(V) -> C
     ro caption = if c.settings.label == "" { c.source } else { c.settings.label }
     ro choices = checkedChoices(c.wire, values, describe)
     ro empty = choices.is_empty()
-    mut select = attrs().attr("name", c.wire).attr("data-source", c.source)
+    mut selectAttrs = attrs().attr("name", c.wire).attr("data-source", c.source)
     if empty {
-        ro _ = select.disabled(true).attr("data-empty-choices", "true")
+        ro _ = selectAttrs.disabled(true).attr("data-empty-choices", "true")
     }
     Fragment() {
         Tag("label", attrs()) {
             Text(caption)
-            Tag("select", select) {
+            Tag("select", selectAttrs) {
                 for item in choices {
                     Tag("option", attrs().attr("value", item.wire)) { Text(item.label) }
                 }
