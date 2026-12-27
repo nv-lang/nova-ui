@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -11,6 +12,59 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'examples/kanban/re
 from build import HERE, UI, compile_board
 
 ARCHIVED = '    | #menu(wire: "archived", label: "В архиве") Archived\n'
+
+
+def hide_statuses(source):
+    for wire in ('planned', 'active', 'archived', 'done'):
+        start = source.index(f'    | #menu(wire: "{wire}",')
+        end = source.index(') ', start)
+        source = source[:end] + ', hidden: true' + source[end:]
+    return source
+
+
+def verify_empty_choices(page, select):
+    message = page.get_by_text('Нет доступных вариантов', exact=True)
+
+    def expect_empty_control():
+        expect(select).to_have_count(1)
+        expect(select).to_be_disabled()
+        expect(select).to_have_attribute('name', 'state')
+        expect(select).to_have_attribute('data-empty-choices', 'true')
+        expect(select.locator('option')).to_have_count(0)
+        expect(message).to_be_visible()
+        if message.evaluate("node => node.closest('select') !== null"):
+            raise AssertionError('Empty choices message is inside the select')
+
+    expect_empty_control()
+    page.evaluate("""async () => {
+      const {bindForm} = await import('/form.mjs')
+      window.initial = {status:'active', estimate:null, address:{city:'Омск', street:'Мира'}}
+      window.initialSnapshot = JSON.stringify(initial)
+      window.calls = []
+      window.stopForm = bindForm(document.querySelector('form'), initial,
+        async patch => { calls.push(patch); return {ok:true} })
+    }""")
+    expect_empty_control()
+    city = page.get_by_role('textbox', name='Город')
+    expect(city).to_have_value('Омск')
+    city.fill('Томск')
+    prevented = page.evaluate("""() => {
+      const form = document.querySelector('form')
+      let prevented = false
+      form.addEventListener('submit', event => { prevented = event.defaultPrevented }, {once:true})
+      // requestSubmit exercises the handler even if the submit button is disabled.
+      form.requestSubmit()
+      return prevented
+    }""")
+    if not prevented:
+        raise AssertionError('Expected requestSubmit to reach the form handler and be canceled')
+    result = page.evaluate("""() => ({
+      calls, initialUnchanged: JSON.stringify(initial) === initialSnapshot
+    })""")
+    if result != {'calls': [], 'initialUnchanged': True}:
+        raise AssertionError(result)
+    expect_empty_control()
+    page.evaluate('stopForm()')
 
 
 def verify(markup, choices, selected):
@@ -24,7 +78,11 @@ def verify(markup, choices, selected):
             route.fulfill(body=markup, content_type='text/html; charset=utf-8')
         page.route('**/*', serve)
         page.goto('http://127.0.0.1/')
-        select = page.get_by_role('combobox', name='Статус')
+        select = page.get_by_role('combobox', name='Статус', exact=True)
+        if selected is None:
+            verify_empty_choices(page, select)
+            browser.close()
+            return
         expect(select).to_have_count(1)
         actual = select.locator('option').evaluate_all(
             'options => options.map(o => [o.value, o.textContent])')
@@ -130,16 +188,17 @@ def main():
     pos = source.index('    | #menu(wire: "done"')
     extended = source[:pos] + ARCHIVED + source[pos:]
     choices = [['planned', 'Запланировано'], ['active', 'В работе'], ['done', 'Готово']]
-    with tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory(dir=UI) as work, patch.object(tempfile, 'tempdir', work):
         root = Path(work)
         path = root / 'form.nv'
         for program, expected, selected in [
             (source, choices, 'done'),
             (extended, choices[:2] + [['archived', 'В архиве']] + choices[2:], 'archived'),
+            (hide_statuses(extended), [], None),
         ]:
             path.write_text(program, encoding='utf8')
             verify(compile_board(path).decode(), expected, selected)
-            print('PASS', [key for key, _ in expected])
+            print('PASS', [key for key, _ in expected] if expected else 'all statuses hidden')
         reject_invalid_choices(root, extended)
 
 
