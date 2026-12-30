@@ -1,0 +1,65 @@
+diff --git a/client/graph.js b/client/graph.js
+index 07609f3..ed04e57 100644
+--- a/client/graph.js
++++ b/client/graph.js
+@@ -482,12 +482,15 @@ export function mountGraph(
+     label = 'Graph',
+     search = false,
+     minimap = false,
++    minimapAxis = 'both',
+     texts = {},
+   } = {},
+ ) {
+   if (typeof label !== 'string' || !label.trim()) throw new TypeError('Invalid graph label');
+   if (typeof search !== 'boolean' || typeof minimap !== 'boolean')
+     throw new TypeError('Invalid graph navigation options')
++  if (minimapAxis !== 'both' && minimapAxis !== 'main')
++    throw new TypeError('Invalid minimap axis')
+   const words = { ...defaultTexts }
+   for (const [k, v] of Object.entries(texts))
+     if (!(k in words) || typeof v !== 'string' || !v.trim())
+@@ -1052,13 +1055,22 @@ export function mountGraph(
+     }))
+       window_.setAttribute(k, value)
+   }
++  // Restrict only minimap input. Search, zoom and canvas panning keep both axes.
++  function moveMini(cx, cy, viewport) {
++    if (minimapAxis === 'main') {
++      if (vertical) cx = viewport.x + viewport.width / 2
++      else cy = viewport.y + viewport.height / 2
++    }
++    centre(cx, cy)
++  }
+   function jump(e) {
+     const state = getViewport(),
+       m = miniScale(state),
+       r = mini.getBoundingClientRect()
+-    centre(
++    moveMini(
+       state.bounds.x + (e.clientX - r.left - m.x(state.bounds.x)) / m.k,
+       state.bounds.y + (e.clientY - r.top - m.y(state.bounds.y)) / m.k,
++      state.viewport,
+     )
+   }
+   const staticPosition =
+@@ -1100,16 +1112,16 @@ export function mountGraph(
+           fit()
+           break
+         case 'ArrowRight':
+-          centre(cx + dx, cy)
++          if (minimapAxis === 'both' || !vertical) centre(cx + dx, cy)
+           break
+         case 'ArrowLeft':
+-          centre(cx - dx, cy)
++          if (minimapAxis === 'both' || !vertical) centre(cx - dx, cy)
+           break
+         case 'ArrowUp':
+-          centre(cx, cy - dy)
++          if (minimapAxis === 'both' || vertical) centre(cx, cy - dy)
+           break
+         case 'ArrowDown':
+-          centre(cx, cy + dy)
++          if (minimapAxis === 'both' || vertical) centre(cx, cy + dy)
+           break
+         default:
+           return
